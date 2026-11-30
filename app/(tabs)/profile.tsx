@@ -414,9 +414,10 @@ export default function ProfileScreen() {
     if (!next) void cancelStreakReminder();
   };
 
-  // Opt-in streak reminder (off by default): one 8 PM nudge, only on the last
-  // day a run can be kept. Local notification, no server.
-  const [streakReminderOn, setStreakReminderOnState] = useState(false);
+  // Streak reminder (on by default, opt-out here): one 10 PM nudge, only on the
+  // last day a run can be kept. Local notification, no server. Shows off when
+  // the phone blocks Kinlo's notifications.
+  const [streakReminderOn, setStreakReminderOnState] = useState(true);
   useEffect(() => {
     getStreakReminderOn().then(setStreakReminderOnState);
   }, []);
@@ -1269,7 +1270,7 @@ export default function ProfileScreen() {
                     </View>
                     <View className="flex-1">
                       <Text className="font-semibold text-base text-on-surface">Streak reminder</Text>
-                      <Text className="text-xs text-on-surface-variant">One gentle nudge at 8 PM, only on a day your Sprout run would end. Off by default.</Text>
+                      <Text className="text-xs text-on-surface-variant">One gentle nudge at 10 PM, only on a day your Sprout run would end.</Text>
                     </View>
                   </View>
                   <View className={`w-12 h-6 rounded-full p-1 flex-row items-center transition-colors ${

@@ -202,7 +202,7 @@ export function milestoneLine(m: number): string {
 // ------------------------------------------------------------ streak reminder
 
 /** Local hour (Asia/Kolkata) the opt-in streak reminder fires. */
-export const REMINDER_HOUR_IST = 20;
+export const REMINDER_HOUR_IST = 22;
 /** Only runs at least this long are worth a reminder (keeps it rare and calm). */
 export const REMINDER_MIN_STREAK = 2;
 
@@ -213,7 +213,7 @@ const DAY = 24 * 60 * 60 * 1000;
  * When the opt-in streak reminder should fire, or null for "do not schedule".
  * The run breaks after two quiet days in a row (one grace day, streakInfo),
  * so the last safe day to log is the day after the last active day. The
- * reminder fires at 20:00 IST on that day, only if it is still in the future
+ * reminder fires at 22:00 IST on that day, only if it is still in the future
  * and the run is at least REMINDER_MIN_STREAK days. Logging moves the last
  * active day forward, so rescheduling on every refresh replaces it.
  */

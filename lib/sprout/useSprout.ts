@@ -100,6 +100,8 @@ export interface UseSproutResult {
   wilt: number;
   /** One-shot: a logged action just ended a quiet spell. */
   justRevived: boolean;
+  /** True once counts from the network (not just the device cache) have landed. */
+  fresh: boolean;
   /** Streak milestone (3, 7, 14, 30, ...) reached since it was last celebrated; null if none. One-shot. */
   milestone: number | null;
   /** What to nudge toward today (Home card line + optional Log button). */
@@ -124,6 +126,7 @@ export function useSprout(overrides: SproutOverrides = {}): UseSproutResult {
   const [counts, setCounts] = useState<SproutCounts | null>(null);
   const [justRevived, setJustRevived] = useState(false);
   const [milestone, setMilestone] = useState<number | null>(null);
+  const [fresh, setFresh] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const reviveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mounted = useRef(true);
@@ -209,6 +212,7 @@ export function useSprout(overrides: SproutOverrides = {}): UseSproutResult {
       void syncStreakReminder(fresh); // opt-in, off by default; no-op unless turned on
       if (mounted.current) {
         lastPoints.current = freshPoints;
+        setFresh(true);
         setPoints(freshPoints);
         setCounts(fresh);
         setCachedLevelState(shown);
@@ -286,6 +290,7 @@ export function useSprout(overrides: SproutOverrides = {}): UseSproutResult {
     daysQuiet,
     wilt: wiltFor(daysQuiet),
     justRevived,
+    fresh,
     milestone,
     nudge: todayNudge(counts, now),
     starter: starterSteps(counts),

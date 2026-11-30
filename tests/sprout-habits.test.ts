@@ -123,18 +123,18 @@ test('reminder: none for runs shorter than two days', () => {
   assert.equal(nextReminderAt(withExpenses([0]), NOW), null);
 });
 
-test('reminder: active today -> tomorrow 20:00 IST (the grace day is the last safe day)', () => {
+test('reminder: active today -> tomorrow 22:00 IST (the grace day is the last safe day)', () => {
   const at = nextReminderAt(withExpenses([0, 1]), NOW);
-  assert.equal(at?.toISOString(), '2026-12-01T14:30:00.000Z');
+  assert.equal(at?.toISOString(), '2026-12-01T16:30:00.000Z');
 });
 
-test('reminder: last active yesterday -> today 20:00 IST', () => {
+test('reminder: last active yesterday -> today 22:00 IST', () => {
   const at = nextReminderAt(withExpenses([1, 2]), NOW);
-  assert.equal(at?.toISOString(), '2026-11-30T14:30:00.000Z');
+  assert.equal(at?.toISOString(), '2026-11-30T16:30:00.000Z');
 });
 
-test('reminder: past 20:00 on the last safe day -> nothing scheduled', () => {
-  const late = new Date('2026-11-30T15:00:00Z'); // 20:30 IST
+test('reminder: past 22:00 on the last safe day -> nothing scheduled', () => {
+  const late = new Date('2026-11-30T17:00:00Z'); // 22:30 IST
   assert.equal(nextReminderAt(withExpenses([1, 2]), late), null);
 });
 
