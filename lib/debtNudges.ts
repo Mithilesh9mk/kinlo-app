@@ -57,13 +57,18 @@ export async function sendDebtNudge(
 export function describeNudgeResult(result: NudgeResult, friendName: string): string {
   switch (result.reason) {
     case 'sent':
-      return `Reminder sent to ${friendName}.`;
+      // Truthful about what happened: the reminder is recorded (and counts
+      // against the daily limit), but delivery of the push is fire-and-forget
+      // and depends on the friend's device having a push token with
+      // notifications on. Neither the RPC nor the dispatcher reports whether a
+      // push actually arrived, so "sent" would overpromise.
+      return `Reminder saved. We can't confirm it reached ${friendName} yet.`;
     case 'cooldown': {
       const next = result.nextAllowedAt ? new Date(result.nextAllowedAt) : null;
       const when = next && !Number.isNaN(next.getTime())
         ? next.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
         : 'later';
-      return `You already reminded ${friendName} today. Try again after ${when}.`;
+      return `You already reminded ${friendName} in the last 24 hours. Try again after ${when}.`;
     }
     case 'no_debt':
       return `You're already square with ${friendName}.`;

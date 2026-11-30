@@ -206,7 +206,7 @@ export default function PermissionsScreen() {
               <View className="flex-1">
                 <Text className="font-bold text-sm text-primary">Notifications</Text>
                 <Text className="text-xs text-on-surface-variant/80 leading-relaxed mt-0.5">
-                  Know the moment a friend adds an expense or settles up with you.
+                  Lets Kinlo notify you when a friend adds an expense, settles up with you or sends a reminder.
                 </Text>
                 {statusLine(notifState) && (
                   <Text className="text-xs font-bold mt-1" style={{ color: notifState === 'granted' ? '#004c22' : '#b45309' }}>
@@ -250,7 +250,7 @@ export default function PermissionsScreen() {
               <View className="flex-1">
                 <Text className="font-bold text-sm text-primary">Contacts</Text>
                 <Text className="text-xs text-on-surface-variant/80 leading-relaxed mt-0.5">
-                  Find friends already on Kinlo. Your contacts' phone numbers are checked on our server; names stay on your phone.
+                  Find which of your contacts already use Kinlo. Their phone numbers are sent to our server to check for matches. Names stay on your phone.
                 </Text>
                 {statusLine(contactsState) && (
                   <Text className="text-xs font-bold mt-1" style={{ color: contactsState === 'granted' ? '#004c22' : '#b45309' }}>
