@@ -1,13 +1,13 @@
 # Kinlo — Automated Architecture & Graph Report
-> **Last Generated:** 31/10/2026, 12:02:26 pm
+> **Last Generated:** 23/11/2026, 10:26:20 pm
 
 ## 📊 Repository Summary
-- **Total Tracked System Nodes:** 179
-- **UI Screens (`app/`):** 52
-- **Components (`components/`):** 13
-- **Business Logic (`lib/` & `context/`):** 39
-- **SQL Migrations (`supabase/migrations/`):** 70
-- **Edge Functions (`supabase/functions/`):** 5
+- **Total Tracked System Nodes:** 214
+- **UI Screens (`app/`):** 56
+- **Components (`components/`):** 28
+- **Business Logic (`lib/` & `context/`):** 52
+- **SQL Migrations (`supabase/migrations/`):** 72
+- **Edge Functions (`supabase/functions/`):** 6
 
 ---
 
@@ -21,6 +21,7 @@
 - `app/activity.tsx`
 - `app/connect/[id].tsx`
 - `app/connect/_layout.tsx`
+- `app/dev/sprout-preview.tsx`
 - `app/expense/amount.tsx`
 - `app/expense/details.tsx`
 - `app/expense/payer.tsx`
@@ -40,6 +41,8 @@
 - `app/group/create.tsx`
 - `app/group/[id].tsx`
 - `app/group/_layout.tsx`
+- `app/invite/[token].tsx`
+- `app/invite/_layout.tsx`
 - `app/legal/[doc].tsx`
 - `app/legal/_layout.tsx`
 - `app/mfa-challenge.tsx`
@@ -61,6 +64,7 @@
 - `app/security/_layout.tsx`
 - `app/settle-success.tsx`
 - `app/settle-up.tsx`
+- `app/sprout.tsx`
 - `app/statement.tsx`
 - `app/transaction/[id].tsx`
 - `app/_layout.tsx`
@@ -71,6 +75,7 @@
 - `lib/accountDeletion.ts`
 - `lib/activity.ts`
 - `lib/analytics.ts`
+- `lib/appUpdates.ts`
 - `lib/authThrottle.ts`
 - `lib/avatarPresets.ts`
 - `lib/balances.ts`
@@ -84,6 +89,8 @@
 - `lib/featureFlags.ts`
 - `lib/format.ts`
 - `lib/friendFetcher.ts`
+- `lib/friendInvites.ts`
+- `lib/groupInvites.ts`
 - `lib/groups.ts`
 - `lib/idempotency.ts`
 - `lib/imagePrep.ts`
@@ -96,12 +103,22 @@
 - `lib/personalTransactions.ts`
 - `lib/plan.ts`
 - `lib/pushDispatcher.ts`
+- `lib/qrCodec.ts`
+- `lib/qrImage.ts`
+- `lib/qrMatrix.ts`
 - `lib/recalculateSettlements.ts`
 - `lib/receiptDrafts.ts`
 - `lib/recurrence.ts`
 - `lib/recurringExpenses.ts`
 - `lib/reminders.ts`
 - `lib/splitCalculator.ts`
+- `lib/sprout/friends.ts`
+- `lib/sprout/lines.ts`
+- `lib/sprout/model.ts`
+- `lib/sprout/prefs.ts`
+- `lib/sprout/stats.ts`
+- `lib/sprout/useSprout.ts`
+- `lib/sprout/useSproutTalk.ts`
 - `lib/statementCsv.ts`
 - `lib/supabase.ts`
 - `lib/useFirstRunHints.ts`
@@ -178,4 +195,6 @@
 - `supabase/migrations/0068_close_relationship_gaps.sql`
 - `supabase/migrations/0069_record_expense_participant_check.sql`
 - `supabase/migrations/0070_connection_request_preview_consent.sql`
-- `supabase/migrations/0071_push_token_coupon_billing_events_hardening.sql`
+- `supabase/migrations/0072_friend_invites.sql`
+- `supabase/migrations/0073_group_invites.sql`
+- `supabase/migrations/0074_sprout_stats.sql`
