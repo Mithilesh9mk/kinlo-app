@@ -40,7 +40,8 @@ export default function FinanceEntryScreen() {
   const params = useLocalSearchParams<{ id: string; path?: string; autoScan?: string; editId?: string }>();
   const { showToast } = useToast();
   const { showAlert } = useAlert();
-  const sprout = useSprout();
+  // Only draws Sprout (curious while scanning): cached counts, no network fetch.
+  const sprout = useSprout({ network: false });
 
   const isReview = !!params.path;
   const [txId] = useState(params.id || String(Date.now()));

@@ -30,6 +30,8 @@ import { formatINR } from '../../lib/format';
 import * as Device from 'expo-device';
 import { getHidden as getSproutHidden, setHiddenPref as setSproutHiddenPref } from '../../lib/sprout/prefs';
 import { setMySproutShown } from '../../lib/sprout/friends';
+import { cancelStreakReminder, getStreakReminderOn, setStreakReminderOn } from '../../lib/sprout/reminder';
+import { getCachedCounts } from '../../lib/sprout/stats';
 import { checkAndDownloadUpdate, restartToApplyUpdate, openStoreListing, STORE_LISTING_URL } from '../../lib/appUpdates';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -408,6 +410,32 @@ export default function ProfileScreen() {
     setSproutShown(next);
     void setSproutHiddenPref(!next);
     void setMySproutShown(next);
+    // Hiding Sprout also silences its reminder; showing it again re-plans on the next refresh.
+    if (!next) void cancelStreakReminder();
+  };
+
+  // Streak reminder (on by default, opt-out here): one 10 PM nudge, only on the
+  // last day a run can be kept. Local notification, no server. Shows off when
+  // the phone blocks Kinlo's notifications.
+  const [streakReminderOn, setStreakReminderOnState] = useState(true);
+  useEffect(() => {
+    getStreakReminderOn().then(setStreakReminderOnState);
+  }, []);
+  const handleToggleStreakReminder = async () => {
+    const next = !streakReminderOn;
+    setStreakReminderOnState(next);
+    let counts = null;
+    if (next) {
+      const { supabase } = await import('../../lib/supabase');
+      const { data } = await supabase.auth.getSession();
+      const uid = data.session?.user?.id;
+      if (uid) counts = await getCachedCounts(uid);
+    }
+    const ok = await setStreakReminderOn(next, counts);
+    if (next && !ok) {
+      setStreakReminderOnState(false);
+      triggerToast('Turn on notifications for Kinlo in your phone settings to get the reminder');
+    }
   };
 
   // 5. Enterprise Support FAQ sheet & Bug report
@@ -1226,6 +1254,32 @@ export default function ProfileScreen() {
               </AnimatedPressable>
               </Animated.View>
               </View>
+
+              {sproutShown ? (
+                <AnimatedPressable
+                  onPress={handleToggleStreakReminder}
+                  activeOpacity={0.8}
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: streakReminderOn }}
+                  accessibilityLabel="Streak reminder"
+                  className="flex-row items-center justify-between py-3 border-b border-outline-variant/30 pb-4"
+                >
+                  <View className="flex-row items-center gap-4 flex-1 pr-3">
+                    <View className="w-10 h-10 rounded-xl bg-secondary-container items-center justify-center">
+                      <MaterialIcons name="notifications-none" size={20} color="#004c22" />
+                    </View>
+                    <View className="flex-1">
+                      <Text className="font-semibold text-base text-on-surface">Streak reminder</Text>
+                      <Text className="text-xs text-on-surface-variant">One gentle nudge at 10 PM, only on a day your Sprout run would end.</Text>
+                    </View>
+                  </View>
+                  <View className={`w-12 h-6 rounded-full p-1 flex-row items-center transition-colors ${
+                    streakReminderOn ? 'bg-primary justify-end' : 'bg-outline-variant/60 justify-start'
+                  }`}>
+                    <View className="w-4 h-4 bg-white rounded-full shadow-sm" />
+                  </View>
+                </AnimatedPressable>
+              ) : null}
 
               {/* Downloads a newer over-the-air update if one exists for this
                   build. Store builds cannot be installed from here; see

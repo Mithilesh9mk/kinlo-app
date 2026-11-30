@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +13,8 @@ import { SproutToday } from '../components/sprout/SproutToday';
 import { useSprout } from '../lib/sprout/useSprout';
 import { useSproutTalk } from '../lib/sprout/useSproutTalk';
 import { todayCountsFrom } from '../lib/sprout/lines';
+import { milestoneLine, nextMilestone } from '../lib/sprout/habits';
+import { STEP_ROUTES } from '../lib/sprout/stepRoutes';
 
 const INK = '#1c1c19';
 const MUTED = '#404940';
@@ -28,10 +30,16 @@ export default function SproutScreen() {
   const {
     stage, level, levelName, mood, points, blossoms, growth, fraction, toNext, tickKey,
     hidden, markSeen, refresh, loading, userId, counts, wilt, streakDays, daysQuiet, justRevived, era, bigMoment,
+    milestone, starter,
   } = useSprout();
 
   const next = { remaining: toNext.remaining, nextName: toNext.nextName };
   const talk = useSproutTalk({ userId, points, level, toNext: next, counts, hidden, loading, mood, justRevived });
+
+  const { sayText } = talk;
+  useEffect(() => {
+    if (milestone != null) sayText(milestoneLine(milestone), 8000);
+  }, [milestone, sayText]);
 
   useFocusEffect(
     useCallback(() => {
@@ -42,6 +50,8 @@ export default function SproutScreen() {
   const animating = mood === 'celebrate' || mood === 'growing';
   const today = todayCountsFrom(counts, new Date());
   const summary = `${toNext.remaining} to go to ${toNext.nextName}`;
+  const nextMs = nextMilestone(streakDays);
+  const stepsLeft = starter.filter((s) => !s.done).length;
 
   // Both Show Sprout rows land on the Sprout setting in Profile (same `t` trick as Home).
   const openSproutSetting = () =>
@@ -142,7 +152,48 @@ export default function SproutScreen() {
                   ? `Sprout has had ${daysQuiet} quiet days and is a little wilted. A quick log perks it right up. Your level and points are safe.`
                   : 'Logging an expense, a settle-up, a scan or a new friend on a day keeps Sprout bright. One missed day is fine.'}
               </Text>
+              {streakDays >= 1 && daysQuiet < 2 ? (
+                <Text style={[{ fontSize: 13, fontWeight: '600', color: '#9a3f1c', marginTop: 8 }]}>
+                  {nextMs.remaining === 1
+                    ? `One more day to reach ${nextMs.target} days in a row`
+                    : `${nextMs.remaining} more days to reach ${nextMs.target} days in a row`}
+                </Text>
+              ) : null}
             </View>
+
+            {stepsLeft > 0 ? (
+              <>
+                <Text style={sectionStyle}>First steps</Text>
+                <View className="liquid-glass rounded-2xl" style={[{ paddingVertical: 6, paddingHorizontal: 16 }]}>
+                  {starter.map((s, i) => (
+                    <Pressable
+                      key={s.id}
+                      onPress={s.done ? undefined : () => router.push(STEP_ROUTES[s.id])}
+                      disabled={s.done}
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: s.done, checked: s.done }}
+                      accessibilityLabel={`${s.label}, ${s.done ? 'done' : `plus ${s.points} growth`}`}
+                      style={[{ flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: 'rgba(0,76,34,0.08)' }]}
+                    >
+                      <MaterialIcons
+                        name={s.done ? 'check-circle' : 'radio-button-unchecked'}
+                        size={22}
+                        color={s.done ? '#166534' : '#707a6f'}
+                      />
+                      <Text style={[{ flex: 1, marginLeft: 12, fontSize: 15, color: s.done ? MUTED : INK, textDecorationLine: s.done ? 'line-through' : 'none' }]}>
+                        {s.label}
+                      </Text>
+                      {s.done ? null : (
+                        <>
+                          <Text style={[{ fontSize: 12, fontWeight: '700', color: '#166534', marginRight: 4 }]}>+{s.points}</Text>
+                          <MaterialIcons name="chevron-right" size={20} color="#707a6f" />
+                        </>
+                      )}
+                    </Pressable>
+                  ))}
+                </View>
+              </>
+            ) : null}
 
             <Text style={sectionStyle}>The journey</Text>
             <SproutJourney level={level} points={points} />

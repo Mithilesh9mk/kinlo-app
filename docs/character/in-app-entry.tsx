@@ -638,6 +638,13 @@ function App() {
             era={era}
             bigMoment={bigMoment}
             streakDays={streakDays}
+            action={
+              points < 15
+                ? { text: 'Next step: Add a friend (+2 growth)', button: 'Add', onPress: () => go('friend') }
+                : streakDays >= 2
+                  ? { text: `Log one thing today to keep your ${streakDays} days in a row.`, button: 'Log one', onPress: () => {} }
+                  : { text: 'Log one thing today to start a run.', button: 'Log one', onPress: () => {} }
+            }
           />
         </Card>
       )}

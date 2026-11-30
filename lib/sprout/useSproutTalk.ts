@@ -36,6 +36,8 @@ interface Args {
   mood?: SproutMood;
   /** One-shot: a logged action just ended a quiet spell (says the revive line). Optional. */
   justRevived?: boolean;
+  /** false = skip the greeting on mount (success screens lead with the growth line). Default true. */
+  greet?: boolean;
 }
 
 const LINE_MS = 7000;
@@ -54,6 +56,8 @@ export function useSproutTalk(args: Args) {
   const greeted = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chain = useRef<Promise<void>>(Promise.resolve());
+  /** A special line (streak milestone) holds the bubble until this time. */
+  const holdUntil = useRef(0);
 
   useEffect(() => {
     mounted.current = true;
@@ -72,6 +76,7 @@ export function useSproutTalk(args: Args) {
   const say = useCallback((event: LineEvent, lastGain?: number) => {
     const a = latest.current;
     if (a.hidden || !mounted.current) return;
+    if (Date.now() < holdUntil.current) return; // a milestone line is showing
     const quiet: QuietTier | null =
       a.mood === 'droopy' || a.mood === 'sad' || a.mood === 'grumpy' ? a.mood : null;
     // A logged action that ends a quiet spell also gains points: say the revive line.
@@ -96,8 +101,22 @@ export function useSproutTalk(args: Args) {
     }, ms);
   }, []);
 
+  /** Show a specific line (e.g. a streak milestone) and hold it for `ms`. */
+  const sayText = useCallback((text: string, ms: number = GAIN_MS) => {
+    if (latest.current.hidden || !mounted.current) return;
+    holdUntil.current = Date.now() + ms;
+    idRef.current += 1;
+    setLine({ id: idRef.current, text });
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      if (mounted.current) setLine(null);
+    }, ms);
+  }, []);
+
   /** Call when the user taps Sprout. */
   const onTap = useCallback(() => {
+    holdUntil.current = 0; // a tap always gets an answer
     tapCount.current += 1;
     say('tap');
   }, [say]);
@@ -120,6 +139,7 @@ export function useSproutTalk(args: Args) {
 
   // One friendly greeting per mount, once loaded.
   useEffect(() => {
+    if (args.greet === false) return;
     if (loading || hidden || !userId || greeted.current) return;
     greeted.current = true;
     say('open');
@@ -155,5 +175,5 @@ export function useSproutTalk(args: Args) {
       });
   }, [loading, userId, points, say]);
 
-  return { line, pop, onTap, say, dismiss, clearPop };
+  return { line, pop, onTap, say, sayText, dismiss, clearPop };
 }

@@ -36,6 +36,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../supabase';
 import { istDay, type DayCounts, type SproutCounts } from './model';
+import { createFetchGate } from './fetchGate';
 
 /** Newest rows read per type. A heavier history only lowers the local number
  * (the server value never lowers, and the display never regresses). */
@@ -236,10 +237,15 @@ async function friendDays(userId: string): Promise<DayCounts | null> {
   if (earliest.size === 0) return {};
 
   const linked = new Set<string>();
-  for (const ids of chunks(Array.from(earliest.keys()), IN_CHUNK)) {
-    const users = await rows<{ id: string; is_placeholder: boolean | null }>(() =>
-      supabase.from('users').select('id, is_placeholder').in('id', ids),
-    );
+  // Chunks run in parallel (they were sequential): one round trip, not one per 100 friends.
+  const batches = await Promise.all(
+    chunks(Array.from(earliest.keys()), IN_CHUNK).map((ids) =>
+      rows<{ id: string; is_placeholder: boolean | null }>(() =>
+        supabase.from('users').select('id, is_placeholder').in('id', ids),
+      ),
+    ),
+  );
+  for (const users of batches) {
     if (!users) return null;
     for (const u of users) if (u.is_placeholder === false) linked.add(u.id);
   }
@@ -275,10 +281,14 @@ async function circleCounts(
   if (groupIds.length === 0) return { circles: 0, circlesSquared: 0 };
 
   const memberCount = new Map<string, number>();
-  for (const ids of chunks(groupIds, IN_CHUNK)) {
-    const members = await rows<{ group_id: string }>(() =>
-      supabase.from('group_members').select('group_id').in('group_id', ids).limit(MEMBER_ROW_LIMIT),
-    );
+  const memberBatches = await Promise.all(
+    chunks(groupIds, IN_CHUNK).map((ids) =>
+      rows<{ group_id: string }>(() =>
+        supabase.from('group_members').select('group_id').in('group_id', ids).limit(MEMBER_ROW_LIMIT),
+      ),
+    ),
+  );
+  for (const members of memberBatches) {
     if (!members) return null;
     for (const m of members) memberCount.set(m.group_id, (memberCount.get(m.group_id) ?? 0) + 1);
   }
@@ -287,26 +297,30 @@ async function circleCounts(
 
   const withExpense = new Set<string>();
   const open = new Set<string>();
-  for (const ids of chunks(eligible, IN_CHUNK)) {
-    const [exp, bal] = await Promise.all([
-      rows<{ group_id: string }>(() =>
-        supabase
-          .from('transactions')
-          .select('group_id')
-          .in('group_id', ids)
-          .eq('type', 'expense')
-          .neq('status', 'voided')
-          .limit(ROW_LIMIT),
-      ),
-      rows<{ group_id: string }>(() =>
-        supabase
-          .from('simplified_settlements')
-          .select('group_id')
-          .in('group_id', ids)
-          .or(`debtor_id.eq.${userId},creditor_id.eq.${userId}`)
-          .limit(ROW_LIMIT),
-      ),
-    ]);
+  const pairs = await Promise.all(
+    chunks(eligible, IN_CHUNK).map((ids) =>
+      Promise.all([
+        rows<{ group_id: string }>(() =>
+          supabase
+            .from('transactions')
+            .select('group_id')
+            .in('group_id', ids)
+            .eq('type', 'expense')
+            .neq('status', 'voided')
+            .limit(ROW_LIMIT),
+        ),
+        rows<{ group_id: string }>(() =>
+          supabase
+            .from('simplified_settlements')
+            .select('group_id')
+            .in('group_id', ids)
+            .or(`debtor_id.eq.${userId},creditor_id.eq.${userId}`)
+            .limit(ROW_LIMIT),
+        ),
+      ]),
+    ),
+  );
+  for (const [exp, bal] of pairs) {
     if (!exp || !bal) return null;
     for (const r of exp) withExpense.add(r.group_id);
     for (const r of bal) open.add(r.group_id);
@@ -323,7 +337,7 @@ function mergeDays(a: DayCounts, b: DayCounts): DayCounts {
   return out;
 }
 
-export async function fetchSproutCounts(userId: string): Promise<SproutCounts> {
+async function fetchSproutCountsNow(userId: string): Promise<SproutCounts> {
   const cached = await getCachedCounts(userId);
 
   const [expenses, paidSettlements, debtorSettlements, scans, friends, circles] =
@@ -352,4 +366,31 @@ export async function fetchSproutCounts(userId: string): Promise<SproutCounts> {
   };
   await saveCounts(userId, counts);
   return counts;
+}
+
+/**
+ * A result younger than this is reused instead of refetching (see fetchGate.ts).
+ * Short on purpose: long enough to absorb mount + focus + a second Sprout on
+ * the same screen, short enough that a friend or scan added a moment ago is
+ * counted on the next Home visit without wiring every save path.
+ */
+export const COUNTS_TTL_MS = 15 * 1000;
+
+const gate = createFetchGate(fetchSproutCountsNow, COUNTS_TTL_MS);
+
+/**
+ * Fresh counts for the user, shared: callers at the same moment share one
+ * request, and a result under COUNTS_TTL_MS old is reused. Pass
+ * `{ force: true }` right after the user logged something.
+ */
+export function fetchSproutCounts(
+  userId: string,
+  opts?: { force?: boolean },
+): Promise<SproutCounts> {
+  return gate.get(userId, opts);
+}
+
+/** Forget shared results (sign-out, account switch). */
+export function clearSproutCountsCache(): void {
+  gate.clear();
 }
