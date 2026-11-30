@@ -37,6 +37,11 @@ export interface SproutHeroProps {
   bigMoment?: boolean;
   /** Active days in a row; "N days in a row" shows from 2. Optional. */
   streakDays?: number;
+  /**
+   * The one next thing to do, shown as a line with a button under the bar
+   * (starter step for new users, else today's nudge). null/omitted = none.
+   */
+  action?: { text: string; button?: string; onPress?: () => void } | null;
   className?: string;
 }
 
@@ -47,7 +52,7 @@ export interface SproutHeroProps {
  */
 export function SproutHero({
   stage, mood, blossoms, growth, tickKey, levelName, points, toNext, fraction,
-  line, pop, onTap, onDismissLine, onPopDone, onOpen, onAnimationEnd, wilt, era, bigMoment, streakDays = 0, className = '',
+  line, pop, onTap, onDismissLine, onPopDone, onOpen, onAnimationEnd, wilt, era, bigMoment, streakDays = 0, action = null, className = '',
 }: SproutHeroProps) {
   const streakText = streakDays >= 2 ? `${Math.floor(streakDays)} days in a row` : null;
   const subtitle = `${toNext.remaining} to go to ${toNext.nextName}`;
@@ -100,6 +105,25 @@ export function SproutHero({
             <Text style={[{ fontSize: 12, fontWeight: '600', color: '#9a3f1c', marginTop: 6 }]}>{streakText}</Text>
           ) : null}
         </Pressable>
+
+        {action ? (
+          <View
+            style={[{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: 'rgba(0,76,34,0.10)', flexDirection: 'row', alignItems: 'center', gap: 10 }]}
+          >
+            <Text style={[{ flex: 1, fontSize: 13, color: '#1c1c19' }]}>{action.text}</Text>
+            {action.button && action.onPress ? (
+              <Pressable
+                onPress={action.onPress}
+                accessibilityRole="button"
+                accessibilityLabel={action.button}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                style={[{ backgroundColor: '#004c22', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 }]}
+              >
+                <Text style={[{ color: '#ffffff', fontSize: 13, fontWeight: '700' }]}>{action.button}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
       </Pressable>
     </View>
   );

@@ -23,13 +23,17 @@ import {
   type SproutStage,
 } from './model';
 import { fetchSproutCounts, getCachedCounts } from './stats';
+import { syncStreakReminder } from './reminder';
+import { milestoneReached, milestoneToCelebrate, starterSteps, todayNudge, type StarterStep, type TodayNudge } from './habits';
 import type { SproutCounts } from './model';
 import {
   getCachedLevel,
   getHidden,
   getLastOpenAt,
+  getLastMilestone,
   getLastSeenLevel,
   getQuietDays,
+  setLastMilestone,
   setCachedLevel,
   setHiddenPref,
   setLastOpenAt,
@@ -41,6 +45,16 @@ export interface SproutOverrides {
   event?: SproutEvent | null;
   scanning?: boolean;
   hasOpenBalances?: boolean;
+  /**
+   * Skip the shared cache on the first load. Use right after the user logged
+   * something (success screens) so the new row is counted.
+   */
+  force?: boolean;
+  /**
+   * false = read the device cache only, never the network. For screens that
+   * just draw Sprout (the scan screen) and do not need fresh counts.
+   */
+  network?: boolean;
 }
 
 export interface UseSproutResult {
@@ -71,7 +85,7 @@ export interface UseSproutResult {
   /** Record the shown level as celebrated so `growing` fires only once. */
   markSeen: () => void;
   loading: boolean;
-  refresh: () => Promise<void>;
+  refresh: (opts?: { force?: boolean }) => Promise<void>;
   /** Increments when, after the first load, a refresh yields more points. */
   tickKey: number;
   /** Signed-in user id (null until loaded / signed out). */
@@ -86,13 +100,19 @@ export interface UseSproutResult {
   wilt: number;
   /** One-shot: a logged action just ended a quiet spell. */
   justRevived: boolean;
+  /** Streak milestone (3, 7, 14, 30, ...) reached since it was last celebrated; null if none. One-shot. */
+  milestone: number | null;
+  /** What to nudge toward today (Home card line + optional Log button). */
+  nudge: TodayNudge;
+  /** The four first steps for new users and whether each is done. */
+  starter: StarterStep[];
 }
 
 const REVIVE_MS = 3000;
 const NOW_TICK_MS = 5 * 60 * 1000;
 
 export function useSprout(overrides: SproutOverrides = {}): UseSproutResult {
-  const { event, scanning, hasOpenBalances } = overrides;
+  const { event, scanning, hasOpenBalances, force = false, network = true } = overrides;
   const [userId, setUserId] = useState<string | null>(null);
   const [points, setPoints] = useState(0);
   const [cachedLevel, setCachedLevelState] = useState<number | null>(null);
@@ -103,6 +123,7 @@ export function useSprout(overrides: SproutOverrides = {}): UseSproutResult {
   const [tickKey, setTickKey] = useState(0);
   const [counts, setCounts] = useState<SproutCounts | null>(null);
   const [justRevived, setJustRevived] = useState(false);
+  const [milestone, setMilestone] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const reviveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mounted = useRef(true);
@@ -124,7 +145,7 @@ export function useSprout(overrides: SproutOverrides = {}): UseSproutResult {
     return () => clearInterval(id);
   }, []);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (opts?: { force?: boolean }) => {
     try {
       const { data } = await supabase.auth.getSession();
       const uid = data.session?.user?.id ?? null;
@@ -156,11 +177,12 @@ export function useSprout(overrides: SproutOverrides = {}): UseSproutResult {
       }
       if (!openStamped.current) {
         openStamped.current = true;
-        await setLastOpenAt(uid, Date.now());
+        void setLastOpenAt(uid, Date.now()); // not awaited: never delays the fetch
       }
+      if (!network) return;
       // First load only sets the baseline: no tick for it.
       const before = lastPoints.current;
-      const fresh = await fetchSproutCounts(uid);
+      const fresh = await fetchSproutCounts(uid, { force: opts?.force === true });
       const freshPoints = pointsFrom(fresh);
       const shown = displayLevel(levelFor(freshPoints), cLevel);
       await setCachedLevel(uid, shown);
@@ -177,6 +199,14 @@ export function useSprout(overrides: SproutOverrides = {}): UseSproutResult {
         }, REVIVE_MS);
       }
       if (seen == null) await setLastSeenLevel(uid, shown); // first run: nothing to celebrate
+      // Streak milestone: stored the moment it is found, so it fires once
+      // across every Sprout on screen. First run stores a baseline only.
+      const streakNow = streakInfo(fresh, new Date()).streakDays;
+      const lastMs = await getLastMilestone(uid);
+      const ms = milestoneToCelebrate(streakNow, lastMs);
+      if (lastMs == null || ms != null) await setLastMilestone(uid, milestoneReached(streakNow));
+      if (ms != null && mounted.current) setMilestone(ms);
+      void syncStreakReminder(fresh); // opt-in, off by default; no-op unless turned on
       if (mounted.current) {
         lastPoints.current = freshPoints;
         setPoints(freshPoints);
@@ -188,10 +218,13 @@ export function useSprout(overrides: SproutOverrides = {}): UseSproutResult {
     } catch {
       if (mounted.current) setLoading(false);
     }
-  }, []);
+  }, [network]);
 
+  // Callers that also refresh on focus share this request (fetchSproutCounts
+  // joins calls in flight), so mount + focus costs one fetch, not two.
   useEffect(() => {
-    void refresh();
+    void refresh({ force });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refresh]);
 
   const level = displayLevel(levelFor(points), cachedLevel);
@@ -253,5 +286,8 @@ export function useSprout(overrides: SproutOverrides = {}): UseSproutResult {
     daysQuiet,
     wilt: wiltFor(daysQuiet),
     justRevived,
+    milestone,
+    nudge: todayNudge(counts, now),
+    starter: starterSteps(counts),
   };
 }

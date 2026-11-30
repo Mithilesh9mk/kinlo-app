@@ -385,3 +385,26 @@ No shared component (`AnimatedPressable`, `AppAlert`, `Toast`, `Avatar`,
 4. Should "circle squared up to zero" count if it can only be derived roughly,
    or wait for a proper server-side count?
 5. Name stays "Sprout" in the UI copy?
+
+## 9. Retention pass (30 Nov 2026, owner priority: retention first, then optimization)
+
+Gap found: the most frequent action (logging an expense) gave Sprout no reward;
+only settle-up celebrated. New users had no first steps, and the Home card never
+said what to do next.
+
+| Change | Where | Notes |
+|---|---|---|
+| Sprout cheers on the expense success screen, with "+N growth", "N to go" and the run | `app/expense/success.tsx` | Not for edits (`kind=updated`). `useSprout({ force: true })` so the new row counts. |
+| Starter steps: first expense, a friend, a scan, a circle | `lib/sprout/habits.ts`, Home card (one step, below level 5), Sprout screen (full list) | Lifetime "done" from existing counts. Each step opens its screen (`lib/sprout/stepRoutes.ts`). |
+| Today nudge with a "Log one" button | Home card | Same IST day and grace-day rules as `streakInfo`, so it always agrees with the mood. |
+| Streak milestones 3, 7, 14, 30, 50, 100, then every 50 | `habits.ts`, `prefs.ts` (`lastMilestone`) | Fires once per milestone; first run stores a baseline so long runs do not replay. "N more days to reach M days in a row" on the Sprout screen. |
+| Opt-in streak reminder | `lib/sprout/reminder.ts`, Profile row under Show Sprout | **Owner decision 30 Nov: opt-in, off by default.** One local notification at 20:00 IST on the last day a run of 2+ days can be kept. Rescheduled after each fresh refresh, cancelled when Sprout is hidden. `expo-notifications` is already installed: no native change, OTA-safe. This is the only exception to the 23 Nov "no notifications" rule. |
+
+Copy rules unchanged: no money words, no guilt (`tests/sprout-habits.test.ts`).
+
+**Optimization.** One Home open used to fetch counts twice (mount effect +
+`useFocusEffect`, about 10 requests each). `fetchSproutCounts` now goes
+through `lib/sprout/fetchGate.ts`: callers in flight share one request and a
+result under 15 s old is reused; success screens pass `force`. The scan
+screen reads the cache only (`network: false`). Chunked friend/circle queries
+run in parallel. No new dependency.

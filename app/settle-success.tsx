@@ -35,7 +35,7 @@ export default function SettleSuccessScreen() {
   const friendId = (params.friendId as string) || '';
 
   // The hook refreshes its counts on mount, so they include this settlement.
-  const sprout = useSprout({ event: 'settled' });
+  const sprout = useSprout({ event: 'settled', force: true });
 
   const checkScale = useRef(new Animated.Value(0)).current;
   const ringScale = useRef(new Animated.Value(0.6)).current;

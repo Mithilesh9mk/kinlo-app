@@ -87,3 +87,18 @@ export async function setQuietDays(userId: string, days: number): Promise<void> 
   if (!Number.isFinite(days) || days < 0) return;
   await setItem(k('quietDays', userId), String(Math.floor(days)));
 }
+
+/**
+ * Largest streak milestone already celebrated (habits.ts). null = never
+ * stored: the first run stores a baseline so old streaks do not replay.
+ */
+export async function getLastMilestone(userId: string): Promise<number | null> {
+  const raw = await getItem(k('lastMilestone', userId));
+  if (raw == null) return null;
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 0 ? n : null;
+}
+export async function setLastMilestone(userId: string, milestone: number): Promise<void> {
+  if (!Number.isFinite(milestone) || milestone < 0) return;
+  await setItem(k('lastMilestone', userId), String(Math.floor(milestone)));
+}
