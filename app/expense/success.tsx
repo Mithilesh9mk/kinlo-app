@@ -1,9 +1,16 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { View, Text, Image, StyleSheet, Animated, Dimensions } from 'react-native';
+import { View, Text, Image, StyleSheet, Animated, Dimensions, AccessibilityInfo } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
+import { formatINR } from '../../lib/format';
+import { Sprout } from '../../components/sprout/Sprout';
+import { SproutPlusPop } from '../../components/sprout/SproutPlusPop';
+import { useSprout } from '../../lib/sprout/useSprout';
+import { useSproutTalk } from '../../lib/sprout/useSproutTalk';
+import { milestoneLine } from '../../lib/sprout/habits';
+import { maybeAskStreakReminderPermission } from '../../lib/sprout/reminder';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -35,13 +42,64 @@ export default function SuccessScreen() {
   // shows nothing instead of a made-up figure.
   const amountStr = (params.amount as string) || '';
   const amountVal = parseFloat(amountStr);
-  const formattedAmount = isNaN(amountVal) ? '' : `₹${amountVal.toFixed(2)}`;
+  const formattedAmount = isNaN(amountVal) ? '' : formatINR(amountVal);
 
   const description = (params.description as string) || '';
   const splitInfo = (params.splitInfo as string) || '';
   const detailText = (params.detailText as string) || '';
   const friendName = (params.friendName as string) || '';
   const transactionId = (params.transactionId as string) || '';
+  // Explicit outcome from the caller: 'added' | 'updated' | 'payment'. Params
+  // can arrive as string[], so take the first value. Anything else (or no
+  // param) falls back to the old description-based title below.
+  const rawKind = Array.isArray(params.kind) ? params.kind[0] : params.kind;
+  const kind = typeof rawKind === 'string' ? rawKind : '';
+  const titleText =
+    kind === 'added' ? 'Expense Added!'
+    : kind === 'updated' ? 'Expense Updated!'
+    : kind === 'payment' ? 'Payment Recorded!'
+    : description.includes('Settlement') ? 'Payment Recorded!' : 'Expense Added!';
+
+  // Sprout reward for the most common action (it used to celebrate only on
+  // settle-up). A new expense or payment can earn growth; an edit cannot, so
+  // Sprout stays out of the 'updated' case. force: count the row just saved.
+  const earns = titleText !== 'Expense Updated!';
+  const sprout = useSprout({
+    event: titleText === 'Payment Recorded!' ? 'settled' : 'expenseLogged',
+    force: true,
+    network: earns,
+  });
+  const talk = useSproutTalk({
+    userId: sprout.userId,
+    points: sprout.points,
+    level: sprout.level,
+    toNext: { remaining: sprout.toNext.remaining, nextName: sprout.toNext.nextName },
+    counts: sprout.counts,
+    hidden: sprout.hidden || !earns,
+    loading: sprout.loading,
+    mood: sprout.mood,
+    justRevived: sprout.justRevived,
+    greet: false,
+  });
+  const { sayText } = talk;
+  useEffect(() => {
+    if (sprout.milestone != null) sayText(milestoneLine(sprout.milestone), 8000);
+  }, [sprout.milestone, sayText]);
+  // Natural moment for the streak reminder's one-time permission ask: the user
+  // just logged something and has a run of 2+ days going (never on first launch).
+  const askedReminder = useRef(false);
+  useEffect(() => {
+    if (!earns || !sprout.fresh || !sprout.counts || askedReminder.current) return;
+    askedReminder.current = true;
+    void maybeAskStreakReminderPermission(sprout.counts);
+  }, [earns, sprout.fresh, sprout.counts]);
+  const showSprout = earns && !sprout.hidden && !sprout.loading;
+  const sproutCaption = [
+    `${sprout.toNext.remaining} to go to ${sprout.toNext.nextName}`,
+    sprout.streakDays >= 2 ? `${sprout.streakDays} days in a row` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   // Held so View Details can stop the auto-redirect to Home from firing on
   // top of the screen it opens.
@@ -72,7 +130,38 @@ export default function SuccessScreen() {
       anim: new Animated.Value(0),
       rotateAnim: new Animated.Value(0),
     }));
-    setConfettiParticles(particles);
+    // Confetti is skipped entirely when the OS asks for reduced motion. If the
+    // check is unavailable or fails, confetti shows as it always did.
+    let cancelled = false;
+    const startConfetti = () => {
+      if (cancelled) return;
+      setConfettiParticles(particles);
+      particles.forEach((p) => {
+        Animated.parallel([
+          Animated.timing(p.anim, {
+            toValue: 1,
+            duration: Math.random() * 1500 + 2500, // 2.5s - 4.0s
+            delay: Math.random() * 600,
+            useNativeDriver: true,
+          }),
+          Animated.timing(p.rotateAnim, {
+            toValue: 1,
+            duration: Math.random() * 1500 + 2500,
+            delay: Math.random() * 600,
+            useNativeDriver: true,
+          }),
+        ]).start();
+      });
+    };
+    try {
+      AccessibilityInfo.isReduceMotionEnabled()
+        .then(
+          (reduceMotion) => { if (!reduceMotion) startConfetti(); },
+          () => startConfetti(),
+        );
+    } catch (_) {
+      startConfetti();
+    }
 
     // Start entrance animations
     Animated.sequence([
@@ -126,24 +215,6 @@ export default function SuccessScreen() {
       { iterations: 3 }
     ).start();
 
-    // Trigger confetti falls with staggered random delays
-    particles.forEach((p, idx) => {
-      Animated.parallel([
-        Animated.timing(p.anim, {
-          toValue: 1,
-          duration: Math.random() * 1500 + 2500, // 2.5s - 4.0s
-          delay: Math.random() * 600,
-          useNativeDriver: true,
-        }),
-        Animated.timing(p.rotateAnim, {
-          toValue: 1,
-          duration: Math.random() * 1500 + 2500,
-          delay: Math.random() * 600,
-          useNativeDriver: true,
-        }),
-      ]).start();
-    });
-
     // Countdown Timer and auto redirect
     const interval = setInterval(() => {
       setCountdown((prev) => {
@@ -157,7 +228,10 @@ export default function SuccessScreen() {
     }, 1000);
     redirectTimer.current = interval;
 
-    return () => clearInterval(interval);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
   }, []);
 
   const handleNavigateHome = () => {
@@ -222,6 +296,27 @@ export default function SuccessScreen() {
 
       {/* Main Celebration Content */}
       <View className="flex-1 flex-col items-center justify-center px-6">
+
+        {/* Sprout cheers at the top, far from the buttons (same spot as settle-success). */}
+        {showSprout ? (
+          <View style={{ position: 'absolute', top: 8, alignSelf: 'center', width: 96, height: 96 }}>
+            <Sprout
+              stage={sprout.stage}
+              mood={sprout.mood}
+              blossoms={sprout.blossoms}
+              growth={sprout.growth}
+              tickKey={sprout.tickKey}
+              size={96}
+              wilt={sprout.wilt}
+              era={sprout.era}
+              bigMoment={sprout.bigMoment}
+              onAnimationEnd={sprout.markSeen}
+            />
+            {talk.pop ? (
+              <SproutPlusPop key={talk.pop.id} n={talk.pop.n} onDone={talk.clearPop} style={{ top: 0, right: -8 }} />
+            ) : null}
+          </View>
+        ) : null}
         
         {/* Animated Checkmark Circle */}
         <View className="relative mb-6 items-center justify-center" style={{ width: 100, height: 100 }}>
@@ -252,8 +347,16 @@ export default function SuccessScreen() {
         {/* Title */}
         <Animated.View style={{ opacity: textOpacity }} className="items-center mb-8">
           <Text className="font-headline-lg text-3xl font-bold text-primary text-center">
-            {description.includes('Settlement') ? 'Payment Recorded!' : 'Expense Added!'}
+            {titleText}
           </Text>
+          {showSprout ? (
+            <View style={{ alignItems: 'center', marginTop: 10 }} accessibilityLiveRegion="polite">
+              <Text style={{ fontSize: 15, fontWeight: '600', color: '#166534', textAlign: 'center', minHeight: 20 }}>
+                {talk.line ? talk.line.text : 'Sprout cheers you on!'}
+              </Text>
+              <Text style={{ fontSize: 12, color: '#404940', marginTop: 2, textAlign: 'center' }}>{sproutCaption}</Text>
+            </View>
+          ) : null}
         </Animated.View>
 
         {/* Liquid-Glass Summary Card */}
