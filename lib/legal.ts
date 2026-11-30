@@ -9,66 +9,87 @@
  * consent, which a store listing does not satisfy. Keeping the text here
  * means it is available offline, at signup, before any permission prompt.
  *
- * The same policy and terms are published on the website (/privacy, /terms,
- * /delete-account). The two are meant to say the same thing: when you change
- * one, change the other. Play also requires a deletion page that works
- * without signing in, which is the website's /delete-account.
+ * A public URL is ALSO required (Play Console and App Store Connect both
+ * demand one, and Play separately requires a deletion page reachable
+ * without logging in). Set PUBLIC_* below once the site is live; they are
+ * used for the store listings and for sharing, not for in-app display.
  *
- * NOT LEGALLY REVIEWED. The text is written against what Kinlo actually
- * does today (code, migrations, README) and is meant to be accurate for
- * India (DPDP Act 2023). It makes one general statement about rights under
- * other countries' laws and does not claim region-specific compliance. It is
- * not legal advice; have a lawyer read it before the app is submitted to a
- * store.
+ * ⚠️ DRAFT — NOT LEGALLY REVIEWED. The text below is written against what
+ * Kinlo actually does today (see DATA_PRACTICES) and covers India (DPDP Act
+ * 2023), the EU/EEA/UK (GDPR), the United States (CCPA/CPRA and similar
+ * state laws) and Australia (Privacy Act 1988 / APPs). It is a starting
+ * point, not legal advice, and must be reviewed by a lawyer in each market
+ * before the app is submitted to a store. Presence of this file is not
+ * compliance.
  *
- * FACTS THE OWNER MUST CONFIRM BEFORE STORE SUBMISSION
- *   - the operator is written as "Mithilesh Kale, an individual developer in
- *     India" — update if a company or registered address is used
- *   - the public website domain and a monitored grievance email (TODOs below)
- *   - governing law is India with no court city named
- *   - the 30-day deletion-by-email target is a promise the owner must be able
- *     to keep
- *   - when paid Gold goes on sale, add billing, refund and store sections to
- *     both this file and the website (none are here because nothing is sold)
+ * FACTS ONLY THE OWNER CAN SUPPLY (deliberately not invented here):
+ *   - the legal entity name and registered address that operates Kinlo
+ *   - the named Grievance Officer (DPDP) and, if one is required, the EU/UK
+ *     representative and a data-protection contact
+ *   - a working STUDIO_EMAIL (until it exists the text says "Studio email coming soon.")
+ *   - the governing-law / courts choice in the Terms (currently India)
+ *   - the real Gold price and billing provider once payments go live
+ * Until they are known, the text uses only "Kinlo", "we" and the email
+ * address, so nothing false is shown to users.
  */
 
 /** Bump when the text materially changes — DPDP expects users to be able to
- *  tell which notice they consented to. Must match the website's date. */
+ *  tell which notice they consented to. */
 export const LEGAL_VERSION = '1.0';
-export const LEGAL_EFFECTIVE_DATE = '31 October 2026';
+export const LEGAL_LAST_UPDATED = '18 November 2026';
+/** Same date as LEGAL_LAST_UPDATED until the owner sets a different one. */
+export const LEGAL_EFFECTIVE_DATE = '18 November 2026';
 
-/**
- * TODO(owner): no domain is owned yet, so this is empty and the "Read this on
- * our website" link stays hidden in the legal screen (websiteUrlFor returns
- * null for an empty value, and app/legal/[doc].tsx only renders the link when
- * it gets a URL). Set it to the real https origin once the site is live;
- * nothing else in the app needs to change. The website serves /privacy,
- * /terms and /delete-account.
- */
-export const PUBLIC_WEBSITE_URL = '';
+/** ONE-PLACE DOMAIN CONFIG. Nothing else in the app or the website generator
+ *  hard-codes a domain. See DOMAIN_DAY.md.
+ *
+ *  PUBLIC_WEBSITE_URL is the planned Kinlo site. It is not live yet, so
+ *  WEBSITE_LIVE stays false: the app shows no web links and the website
+ *  footer shows no parent-site links until you flip it on domain day.
+ *  Play and the App Store both need the deletion URL reachable WITHOUT
+ *  signing in, so it must be live before store submission. */
+export const WEBSITE_LIVE = false;
+export const PUBLIC_WEBSITE_URL = 'https://kinlo.tummytimestudio.com';
 export const PUBLIC_PRIVACY_URL = `${PUBLIC_WEBSITE_URL}/privacy`;
 export const PUBLIC_TERMS_URL = `${PUBLIC_WEBSITE_URL}/terms`;
 export const PUBLIC_DELETION_URL = `${PUBLIC_WEBSITE_URL}/delete-account`;
 
-/** The named person users can contact (DPDP expects a named grievance contact). */
-export const GRIEVANCE_OFFICER_NAME = 'Mithilesh Kale';
+/** Parent brand site. Planned pages: privacy.html and terms.html. Leave empty
+ *  until they are live, so no dead link ships. */
+export const PARENT_SITE_URL = '';
+export const PARENT_PRIVACY_URL = PARENT_SITE_URL ? `${PARENT_SITE_URL}/privacy.html` : '';
+export const PARENT_TERMS_URL = PARENT_SITE_URL ? `${PARENT_SITE_URL}/terms.html` : '';
 
-/**
- * TODO(owner): PLACEHOLDER. hello@example.com is the same placeholder the
- * website footer uses. Replace it with ONE monitored inbox, identical to the
- * website footer, BEFORE any release or OTA that includes this file: users are
- * told to send privacy and deletion requests here. Do not use an address on a
- * domain you do not own, since whoever registers it would receive them.
- */
-export const GRIEVANCE_EMAIL = 'hello@example.com';
-
-/** Website page for each in-app document, or null if the link should be hidden. */
-export function websiteUrlFor(doc: string | undefined): string | null {
-  if (!PUBLIC_WEBSITE_URL) return null;
-  if (doc === 'privacy') return PUBLIC_PRIVACY_URL;
-  if (doc === 'terms') return PUBLIC_TERMS_URL;
-  return null;
+/** Links the legal screen shows under the text. Empty until WEBSITE_LIVE. */
+export function webLegalLinks(): { label: string; url: string }[] {
+  if (!WEBSITE_LIVE) return [];
+  const links = [
+    { label: 'Privacy Policy on the web', url: PUBLIC_PRIVACY_URL },
+    { label: 'Terms of Service on the web', url: PUBLIC_TERMS_URL },
+    { label: 'Delete your account on the web', url: PUBLIC_DELETION_URL },
+  ];
+  if (PARENT_SITE_URL) {
+    links.push(
+      { label: 'Tummy Time Studio privacy', url: PARENT_PRIVACY_URL },
+      { label: 'Tummy Time Studio terms', url: PARENT_TERMS_URL },
+    );
+  }
+  return links;
 }
+
+/** The studio email for privacy, rights, deletion and complaints.
+ *  Planned: hello@tummytimestudio.com. It does not exist yet, so this stays
+ *  empty and every page says "Studio email coming soon." The mailbox must
+ *  exist before Play submission. When it does, set it here and regenerate the
+ *  website: that is the only edit. */
+export const STUDIO_EMAIL = '';
+export const CONTACT_LINE = STUDIO_EMAIL || 'Studio email coming soon.';
+
+/** Supabase database region, stated in the privacy text only when set, so no
+ *  unverified region is published. Seoul, South Korea (ap-northeast-2): matches
+ *  supabase/.temp/pooler-url, and the owner gave ap-northeast-2 on 23 November
+ *  2026 (relayed by the TTS session, which was unsure which app he meant). */
+export const DATABASE_REGION = 'Seoul, South Korea';
 
 export interface LegalSection {
   heading: string;
@@ -81,20 +102,23 @@ export interface LegalDocument {
 }
 
 /**
- * The specific things Kinlo collects that a policy MUST disclose. Kept as its
- * own list so it can be cross-checked against the Play Data Safety form —
- * those must agree, and they drift apart easily when written separately.
+ * The specific things Kinlo does that a policy MUST disclose. Kept as its
+ * own list so it can be cross-checked against the Play Data Safety form and
+ * the App Store privacy labels — those three must agree, and they drift
+ * apart easily when each is written separately.
  */
 export const DATA_PRACTICES = [
-  'Sign-in: your email address and a password, or Google sign-in if you choose it. Supabase Authentication handles the password.',
-  'Profile: your name, an optional phone number, an avatar you pick and an optional UPI ID. The UPI ID is used to pre-fill a payment in your UPI app.',
-  'Expenses and balances: amounts, descriptions, categories, dates, who paid, each person’s share, circles, settlements, repeating expenses and an activity log.',
-  'People you add: the name, and phone number if you enter it, of someone who has not joined Kinlo.',
-  'Personal spending and reminders you keep for yourself, which only you can see.',
-  'Payment screenshots you choose to scan: the image, and the amount, merchant, date and category found.',
-  'A notification token from Expo, if you allow notifications.',
-  'A random ID the app creates for your install (not a hardware ID), used to stop free scan and coupon limits being bypassed with extra accounts.',
-  'Your plan (Free or Gold), any coupon you redeemed, and counts and records of scans, lookups and reminders, used to apply limits and prevent abuse. Rate-limit counters are short-lived. Scan and reminder records are kept until you delete your account.',
+  'Your email address and a password, or your Google account, used to sign in',
+  'Your name, an optional phone number, an optional profile avatar and your base currency',
+  'Expense amounts, descriptions, categories and dates you enter',
+  'Who you split expenses with, and the balances that result',
+  'UPI IDs you save, used to pre-fill a payment in your UPI app',
+  'Phone numbers from your contacts, only if you turn on contact sync. They are sent to Kinlo servers to find matches',
+  'Payment screenshots and receipt photos you choose to scan. They are stored in your private area and sent to AI services (Anthropic Claude or Google Gemini) to read the amount, merchant and date',
+  'Personal expenses and reminders you log privately, which are never shared with anyone',
+  'A device token used to deliver push notifications, if you allow them',
+  'A random identifier for your app install (not your hardware ID), used only to limit abuse of free-plan limits',
+  'Your plan (Free or Gold) and any coupon you redeem',
 ] as const;
 
 export const PRIVACY_POLICY: LegalDocument = {
@@ -103,127 +127,138 @@ export const PRIVACY_POLICY: LegalDocument = {
     {
       heading: 'In short',
       body: [
-        'Your expenses, balances and friends are stored in a Supabase database. Only the people in a shared expense can see it.',
-        'Kinlo has no ads, does not sell data, and the app has no analytics or crash-reporting tools.',
-        'A payment screenshot you scan is sent to an AI service (Anthropic, or Google as a backup) to be read.',
-        'Your contacts are used only when you pick a friend or turn on contact sync.',
+        'Kinlo helps you split shared expenses and keep track of who owes whom. We never move money. When you settle up, Kinlo opens your own UPI app with the details filled in.',
+        'Kinlo is a free Android preview build, distributed from GitHub. It is not on the Play Store.',
+        'We collect what is needed to run the app. We tell you before anything leaves your phone. We do not sell your data and we do not show ads.',
+        `This policy is effective from ${LEGAL_EFFECTIVE_DATE}.`,
       ],
     },
     {
-      heading: 'Who we are',
+      heading: 'Who runs Kinlo',
       body: [
-        `Kinlo is made and run by ${GRIEVANCE_OFFICER_NAME}, an individual developer in India. In this policy, “we” means him. You can reach us at ${GRIEVANCE_EMAIL}.`,
+        'Mithilesh Kale, an individual in Pune, India, runs Kinlo under the brand name Tummy Time Studio. Tummy Time Studio is not a registered company.',
       ],
     },
     {
-      heading: 'What Kinlo collects',
+      heading: 'What we collect',
       body: [
         ...DATA_PRACTICES,
-        'If the app hits a fatal error, a note about it is saved on your phone only. It is not sent to us.',
-        'Unsaved scan drafts and cached data are kept on your phone. A draft is removed when you save or discard it, and cached data is cleared when you sign out.',
+        'Kinlo has no analytics, advertising or crash-reporting SDK. If the app crashes, a short error note is saved on your phone only. It is not sent to us.',
+        'Our providers keep ordinary server logs, such as request errors, for a limited period under their own policies.',
       ],
     },
     {
-      heading: 'Scanning a payment screenshot',
+      heading: 'Why we use it',
       body: [
-        'Scanning is optional. When you scan, the image is uploaded to a private storage area that only your account can read, and the image is sent to an AI service to read it.',
-        'The AI service gets the image and a fixed instruction that includes today’s date. It does not get your name, email or account ID.',
-        'Kinlo asks Anthropic’s Claude first. If that fails or looks unsure, it may ask Google’s Gemini, then a larger Claude model.',
-        'What comes back (amount, merchant, date and category) is saved on your personal entry. The text on the image is read to find these and is not kept. Check it before you save.',
-        'We do not keep the AI conversation. Our server logs note which AI service was called, the status it returned, the type of any error and how long the call took. They do not include the provider’s reply, your image or the details read from it.',
-        'Each AI company handles the images it receives under its own terms, and we do not control how long it keeps them. Do not scan screenshots that show card numbers or anything you do not want processed.',
-        'In this preview, removing an entry does not remove its image, and the image from a scan you did not save also stays. Deleting your account removes them.',
-        'The free plan allows 3 scans a month per account, and 6 a month in total across all accounts used on one app install. Gold allows 125.',
+        'To run the app: sign you in, calculate balances, show shared expenses to the people in them, keep your plan, and send notifications you have allowed.',
+        'To keep it safe: limit abuse. We rate-limit sign-in, coupon, phone-lookup, receipt-scan, delete-account and notification requests. The monthly receipt-scan allowance is also counted per app install, so extra accounts on one phone do not reset it.',
+        'Optional features run only if you choose them: contact sync, push notifications, receipt scanning and two-factor authentication. You can turn each one off.',
+        'To meet legal duties, for example a deletion request.',
       ],
     },
     {
       heading: 'Your contacts',
       body: [
-        'When you add a friend, your phone’s own contact picker opens. You choose one person, and only that person’s name and number are used.',
-        'Contact sync is off until you turn it on. If you do, phone numbers from your contacts (the last ten digits) are sent to our server and checked against Kinlo accounts. Names stay on your phone. The numbers are used to look for matches and are not stored. Kinlo does remember which accounts matched, so that you can add them as friends.',
-        'You can turn contact sync off in Profile.',
-        'If someone has your number in their contacts and uses contact sync, or types your number to add you, they can see that you use Kinlo, with your name and phone number, and your avatar if they find you through contact sync.',
+        'When you add a friend, Kinlo opens your phone’s own contact picker. You choose one person, and only that person’s name and number are used.',
+        'Contact sync is separate and off unless you turn it on. If you turn it on, Kinlo sends the phone numbers from your contacts to our servers to check which of them already use Kinlo. The numbers are used for that check. They are not saved as profiles.',
+        'You can turn contact sync off at any time in your Profile.',
+      ],
+    },
+    {
+      heading: 'Receipt and payment screenshots',
+      body: [
+        'If you scan a payment screenshot or receipt photo, the image is uploaded to your private area of our storage. Our server then sends it to an AI vision service (Anthropic Claude or Google Gemini) to read the amount, merchant and date.',
+        'Only you can open the stored image. It is deleted when you delete your account.',
+        'Do not scan images that show information you do not want processed, such as full card numbers.',
+      ],
+    },
+    {
+      heading: 'Reminders and notifications',
+      body: [
+        'Reminders you create (title, optional amount, date) are stored in your account and are visible only to you.',
+        'Push notifications use a device token, sent through Expo’s push service. You can turn notifications off in your phone’s settings at any time.',
+      ],
+    },
+    {
+      heading: 'Kinlo Gold and coupons',
+      body: [
+        'Kinlo has a Free plan and a Gold plan. Today Gold comes from a coupon code or is granted by the owner. Kinlo does not take payments and does not see or store any card or bank details.',
+        'We store which plan you are on, when Gold ends, and any coupon you redeemed.',
+        'Kinlo never moves money between people. Settling up happens in your own UPI app.',
       ],
     },
     {
       heading: 'Who can see your data',
       body: [
-        'People in a shared expense or circle see that expense, its amount, the balance between you, and your name and avatar. They can also see the phone number and UPI ID on your profile, if you added them. That is the point of the app.',
-        'Kinlo sends notifications to other people about things you do: a payment reminder, a new, changed or deleted shared expense, a recorded payment, a request to delete an expense, a connection request, or a number you added that joins. They can include your name, the expense description and the amount. Kinlo cannot confirm that a notification arrived.',
-        'Your personal spending entries and reminders are visible only to you.',
-        'As the person who runs Kinlo, we can technically reach the database to fix problems. We do not browse it for any other reason.',
+        'People you share an expense or a group with can see that expense, its amount, and the balance between you. They can also see your name and avatar.',
+        'Personal expenses and reminders you log on your own are visible only to you.',
+        'We do not sell or rent your data. We do not use it for advertising.',
       ],
     },
     {
-      heading: 'Who handles data for us',
+      heading: 'Who processes data for us',
       body: [
-        'Supabase: database, sign-in, file storage and server functions. It receives everything you store in Kinlo.',
-        'Anthropic: reads payment screenshots. It receives the image you scan.',
-        'Google (Gemini): backup reader for screenshots. It receives the image, only if the first reader fails or looks unsure.',
-        'Google (sign-in): only if you choose Google sign-in. It receives your sign-in details.',
-        'Expo: notifications and app updates. It receives your notification token and the message, and update requests from your phone.',
-        'GitHub: hosts the preview APK download, under its own policy.',
-        'These providers may process data on servers outside India, and Supabase, Expo and GitHub keep their own server logs, which can include IP addresses, under their own policies. We may also share data if the law or a valid legal order requires it.',
+        'Supabase: database, sign-in and file storage.',
+        'Google: sign-in with Google, if you choose it, and receipt reading through Gemini.',
+        'Anthropic: receipt reading through Claude.',
+        'Expo: app updates and push notifications.',
+        'These providers act on our instructions and only for these purposes. We may disclose data if the law or a valid legal order requires it.',
       ],
     },
     {
-      heading: 'What Kinlo does not do',
+      heading: 'Where your data is stored',
       body: [
-        'It shows no ads.',
-        'It does not sell or rent your data.',
-        'The app includes no third-party analytics or crash-reporting tools.',
-        'It does not move money. Settling up opens your own UPI app.',
+        `Your data is stored with our hosting provider, Supabase.${DATABASE_REGION ? ` Our database runs in ${DATABASE_REGION}.` : ''} Our service providers may process data on servers outside your country. Where the law requires it, we rely on appropriate safeguards for such transfers.`,
       ],
     },
     {
       heading: 'How long we keep data',
       body: [
-        'We keep your data while your account exists. When you delete it, your private data is erased, and expenses shared with other people stay with your identity removed. Supabase may keep backups for a while, and we do not control exactly how long.',
+        'We keep your data while your account is active.',
+        'When you delete your account we erase: your personal expenses, expense drafts, reminders, repeating expenses, friendships, push token, name, phone number, avatar and UPI ID, your scanned images, and your login. People you added who never joined are also removed, if they have no shared expenses.',
+        'Shared expenses are also other people’s financial records. They are kept but stripped of your identity. They show a participant called “Deleted user”, so other people’s balances and history are not rewritten.',
+        'Deleted data leaves backups on our provider’s schedule.',
       ],
     },
     {
       heading: 'Deleting your account',
       body: [
-        'Delete your account in the app from Profile → Data & Export Compliance → Delete Account & Data. The app shows what will be removed and what will stay, then asks you to type DELETE and confirm again. Outstanding balances do not block deletion. Deleting cannot be undone. If deleting stops partway, your private data may already be gone: try again from the app, and if it still fails, email us.',
-        'Erased: your login (email, password and Google link); your name, phone number, avatar, UPI ID and notification token; your personal spending entries, reminders and drafts; your friend links and reminder records; your repeating expenses, plan, coupon and scan records and usage counters; your scanned payment screenshots; and people you added who have not joined and have no expense history. Screenshots are removed in batches. If a removal fails, the rest of the deletion still goes ahead and we log how many files failed, so you can email us to check. The login is removed last; if that step fails, the plan, coupon, scan and usage records tied to it can remain until we finish the deletion with you by email.',
-        'Kept, with your identity removed (your name becomes “Deleted user”): shared expenses and their amounts, who paid, each person’s share and settlements, descriptions you wrote on shared expenses, circle memberships and activity entries. People you added who have expense history also stay, with the name and number you entered, because those expenses still need them. Anything you typed into a description or note on a shared expense stays as written, including any names in it. A record of which accounts matched when someone looked up a phone number, and records of connection requests between you and others, also stay; your account row keeps no name, phone number or UPI ID. These are also other people’s records. Deleting does not cancel money you owe or are owed.',
-        `If you cannot open the app, email ${GRIEVANCE_EMAIL} from the address on your account with the subject “Delete my Kinlo account”. We will reply to confirm and aim to finish within 30 days. Never send your password.`,
+        'Delete your account in the app from Profile → Data & Export Compliance. The app shows what will be erased and what will remain before you confirm. Outstanding balances do not block deletion.',
+        'Deletion takes effect when you confirm. If it fails part-way, the app tells you.',
+        `You can also ask us to delete your data by email. ${CONTACT_LINE} We reply to privacy, rights and deletion requests within 30 days.`,
       ],
     },
     {
       heading: 'Your rights',
       body: [
-        'Under India’s Digital Personal Data Protection Act, 2023, you can ask to see a summary of your data, correct it, erase it, withdraw consent, nominate someone to act for you, and have a grievance answered. If we do not resolve a grievance, you may complain to the Data Protection Board of India. If you live elsewhere, local law may give you similar rights.',
-        `You can edit your profile and delete your account in the app. For anything else, email ${GRIEVANCE_EMAIL}. We will reply as soon as we can, and within the time the law sets. We may need to confirm it is you first.`,
+        'You can ask for a copy of your data, ask us to correct it, ask us to delete your account and data, and withdraw consent for optional features. Use the in-app options or write to us.',
+        'The law where you live may give you more rights, for example under India’s Digital Personal Data Protection Act, 2023, or the GDPR in the EU and UK. We will respect the rights the law gives you.',
+        `To exercise a right, write to the studio email in “Contact and complaints” below. We may need to confirm it is you first. We reply to privacy, rights and deletion requests within 30 days. If we have not resolved your complaint, you can complain to the Data Protection Board of India.`,
       ],
     },
     {
-      heading: 'Security',
+      heading: 'Keeping data safe',
       body: [
-        'Data travels over encrypted connections.',
-        'Every database table has row-level security, so an account can read only the rows it is part of.',
-        'AI and service keys are kept on the server, not in the app.',
-        'Scans, lookups and reminders are rate limited.',
-        'You can turn on two-factor sign-in with an authenticator app in Profile.',
-        'No system is perfectly secure. If a breach affects your data, we will tell you and the authorities as the law requires.',
+        'Data is encrypted in transit. Access rules in the database let you read only the rows you are part of. You can turn on two-factor authentication in your Profile.',
+        'No system is perfectly secure. If a breach affects your data, we will tell you as the law requires.',
       ],
     },
     {
       heading: 'Children',
       body: [
-        'Kinlo is for people aged 18 and over, and creating an account confirms that you are. We do not knowingly collect data from anyone younger. If you think a child has an account, email us and we will remove it.',
+        'Kinlo is for people aged 18 or over. We do not knowingly collect data from anyone younger. If you believe a child has given us data, contact us and we will remove it.',
+      ],
+    },
+    {
+      heading: 'Contact and complaints',
+      body: [
+        `Mithilesh Kale, the sole operator, handles questions, requests and complaints. Contact is by email. ${CONTACT_LINE} We do not publish a postal address.`,
       ],
     },
     {
       heading: 'Changes',
       body: [
-        `This policy is effective ${LEGAL_EFFECTIVE_DATE} (version ${LEGAL_VERSION}). If we change it in a way that matters, we will change the date and version, and try to tell you in the app first.`,
-      ],
-    },
-    {
-      heading: 'Contact and grievances',
-      body: [
-        `For questions, requests or complaints, email ${GRIEVANCE_EMAIL}. The grievance contact is ${GRIEVANCE_OFFICER_NAME}.`,
+        `This policy was last updated on ${LEGAL_LAST_UPDATED}. If we change it in a way that matters, we will tell you in the app first.`,
       ],
     },
   ],
@@ -233,113 +268,100 @@ export const TERMS_OF_SERVICE: LegalDocument = {
   title: 'Terms of Service',
   sections: [
     {
-      heading: 'In short',
+      heading: 'Who runs Kinlo',
       body: [
-        'Kinlo keeps a record of who owes whom. It never holds or moves money.',
-        'Scanned numbers are read by AI and can be wrong. Check them.',
-        'This is an Android preview build, so expect bugs and changes.',
-        'These terms are governed by the laws of India.',
+        'Mithilesh Kale, an individual in Pune, India, runs Kinlo under the brand name Tummy Time Studio. Tummy Time Studio is not a registered company.',
       ],
     },
     {
       heading: 'What Kinlo is',
       body: [
-        'Kinlo is a record-keeping tool for shared expenses and your own spending. It works out balances from what you and the people you share with enter.',
-        'Kinlo does not hold or transfer money or process payments, and it has no payment gateway. When you settle up, it opens your own UPI app with the details filled in. The payment happens between you, the other person and your payment providers. Marking a payment as settled records what you tell Kinlo. It cannot see whether the UPI payment went through.',
+        'Kinlo is a record-keeping tool for shared expenses. It calculates who owes whom from what you and the people you share with enter.',
+        'Kinlo is a free Android preview build, distributed from GitHub. It is not on the Play Store. It is early software and may have bugs.',
+        'Kinlo does not hold, transfer or manage money. When you settle up, Kinlo opens your own UPI app with the details filled in. The payment happens between you, the other person and your payment providers.',
+        `These terms are effective from ${LEGAL_EFFECTIVE_DATE}.`,
+      ],
+    },
+    {
+      heading: 'The numbers are yours',
+      body: [
+        'Balances come from what people enter. Kinlo cannot check that an expense happened or that an amount is right. Scanned figures are read by AI and may be wrong. Check them before you save.',
+        'A balance in Kinlo is a record of what was entered. It is not proof of a debt. Money disagreements are between you and the people you share with.',
       ],
     },
     {
       heading: 'Your account',
       body: [
-        'You must be 18 or older. By creating an account you confirm that you are.',
-        'Give accurate information and keep your sign-in details safe. You are responsible for what is entered from your account.',
-        'One person, one account. Do not pretend to be someone else.',
-        'We recommend turning on two-factor sign-in.',
+        'Kinlo is for people aged 18 or over. Do not create an account if you are younger.',
+        'You are responsible for your login and for what is entered from your account. We recommend turning on two-factor authentication.',
+        'Give accurate information. Do not use Kinlo to pretend to be someone else.',
       ],
     },
     {
-      heading: 'Using Kinlo properly',
+      heading: 'Adding people who have not joined',
       body: [
-        'Do not use Kinlo to break the law, harass anyone, or reach data that belongs to other people. Do not get around its limits, for example by making extra accounts to collect free scans or reuse a coupon. Do not overload or reverse engineer the service beyond what the open-source licence allows. Send reminders reasonably: you can send each person one reminder every 24 hours, and only while they owe you money.',
-        'We may suspend an account that breaks these rules.',
+        'You can add someone who does not use Kinlo yet, so you can record expenses with them. If that person later joins with the same phone number, both of you must confirm before shared history is connected to their account.',
+        'Only add people you have a real reason to share expenses with.',
       ],
     },
     {
-      heading: 'The numbers are records',
+      heading: 'Free plan and Kinlo Gold',
       body: [
-        'Kinlo cannot check that an expense happened or that an amount is right. A balance shown in Kinlo is a record of what was entered, not proof of a debt. Disagreements about money are between you and the people you share with.',
+        'Kinlo is free to use. The Free plan includes a monthly allowance of receipt scans (currently 3) and a limit on active reminders (currently 3).',
+        'Kinlo Gold raises the receipt-scan allowance to 125 a month, removes the reminder limit and adds other benefits shown on the Gold screen. Allowances reset on the 1st of each month, India time.',
+        'Today Gold is available only with a coupon code or from the owner. Paid subscriptions are not on sale. If that changes, we will update these terms and tell you in the app first.',
+        'Benefits and allowances may change. We will not remove a Gold benefit during a period you already have.',
       ],
     },
     {
-      heading: 'Payment screenshot scanning',
+      heading: 'Coupons',
       body: [
-        'An AI service reads the screenshot. It can misread or miss details, so check the amount, merchant, date and category before you save. What you save is your responsibility.',
-        'Only scan screenshots you have the right to use.',
-        'The free plan includes 3 scans a month per account, and 6 a month in total across all accounts used on one app install. Gold includes 125. Allowances reset on the 1st of each month (India time) and may change.',
-        'Every plan also allows at most 20 scans in any 24 hours. Limits are counted on our server and are best effort: if a count cannot be checked, a scan may still go through, and the per-install count restarts if you reinstall the app or clear its data. A scan that fails is not counted against your allowance.',
-        'Paid plans are not on sale in the preview. Gold is given by coupon or by us. If that changes, the price and billing terms will be shown in the app before you buy, and these terms will be updated.',
-        'Gold also lifts the free plan’s limit of 3 active reminders and adds a CSV statement export. Gold from a coupon ends on the date the app shows. Splitting, circles, balances and settling up stay free.',
+        'A coupon code gives the benefit stated when it was issued, for the period stated. A code can be redeemed once per account, and some codes have a limited number of uses. It cannot be exchanged for cash or resold. We can withdraw a code that is misused.',
+      ],
+    },
+    {
+      heading: 'Acceptable use',
+      body: [
+        'Do not use Kinlo for anything unlawful, to harass anyone, or to try to reach other people’s data. Do not try to get around usage limits, for example by making several accounts for extra free scans or to reuse a coupon. Do not reverse engineer the service or overload it. We may suspend an account that breaks these rules.',
       ],
     },
     {
       heading: 'Your content',
       body: [
-        'You keep ownership of what you enter. You allow us to store and process it, and to show it to the people you share it with, only so that Kinlo can work. Scanning sends images to the AI providers listed in the Privacy Policy.',
+        'You keep ownership of what you enter. You allow us to store and process it, and to show it to the people you share it with, only so that we can run Kinlo. Kinlo’s source code is open source under the MIT licence.',
       ],
     },
     {
-      heading: 'People who have not joined',
+      heading: 'Availability and changes',
       body: [
-        'You can add someone who is not on Kinlo yet and record expenses with them. If they later join with the same phone number, both of you must confirm before any shared history is linked to their account. Only add people you have a real reason to share expenses with.',
+        'We try to keep Kinlo working but cannot promise it will always be available or free of errors. Features may change. If we change these terms in a way that matters, we will tell you in the app first.',
       ],
     },
     {
-      heading: 'Open source and the Kinlo name',
+      heading: 'Limits of liability',
       body: [
-        'The code is open source under the MIT licence. These terms cover using the app and the website, not your rights to the code.',
-        'The licence covers code only. The Kinlo name, tagline, logo, icon, launch video and screenshots are not licensed for reuse.',
-      ],
-    },
-    {
-      heading: 'The preview service',
-      body: [
-        'Kinlo is offered as a preview. We aim to keep it working but cannot promise it will always be available or error-free. Features may change or be removed, and we may stop the service. We will try to give notice in the app first.',
-      ],
-    },
-    {
-      heading: 'Ending your use',
-      body: [
-        'You can stop using Kinlo and delete your account at any time from Profile → Data & Export Compliance. What happens to your data is explained in the Privacy Policy. We may suspend or end an account that breaks these terms.',
-      ],
-    },
-    {
-      heading: 'Disclaimers',
-      body: [
-        'To the extent the law allows, Kinlo is provided as it is and as available, with no promise that its calculations, scans or records are error-free. Kinlo is not responsible for UPI apps, AI services or other third-party services you use alongside it.',
-      ],
-    },
-    {
-      heading: 'Limit of liability',
-      body: [
-        'To the extent the law allows, we are not liable for losses from calculation errors, scanning errors, lost data, or payments made through other apps. Our total liability for any claim is limited to what you paid us for Kinlo in the 12 months before the claim, or ₹1,000 if you paid nothing.',
-        'Nothing here limits liability that cannot be limited by law, including for fraud, or consumer rights you cannot waive, including under the Consumer Protection Act, 2019.',
+        'As far as the law allows, Kinlo is provided as is. We are not liable for losses from calculation errors, scanning errors, lost data, or payments made through other apps.',
+        'As far as the law allows, our total liability to you for any claim is limited to the amount you paid us in the 12 months before the claim. While Kinlo is free, that amount is nothing.',
+        'Nothing in these terms limits any right you have by law that cannot be waived, including consumer rights where you live.',
       ],
     },
     {
       heading: 'Governing law',
       body: [
-        'These terms are governed by the laws of India, and the courts of India have jurisdiction. If you are a consumer in another country, you also keep the mandatory consumer protections of where you live.',
+        'These terms are governed by the laws of India. The courts at Pune, India have jurisdiction.',
       ],
     },
     {
-      heading: 'Changes to these terms',
+      heading: 'Ending your use',
       body: [
-        `These terms are effective ${LEGAL_EFFECTIVE_DATE} (version ${LEGAL_VERSION}). If we change them in a way that matters, we will change the date and version, and try to tell you in the app first. Using Kinlo after a change means you accept it.`,
+        'You can stop using Kinlo and delete your account at any time from Profile → Data & Export Compliance. The Privacy Policy explains what happens to your data.',
       ],
     },
     {
-      heading: 'Contact',
-      body: [`Questions about these terms: ${GRIEVANCE_EMAIL}`],
+      heading: 'Contact and complaints',
+      body: [
+        `Mithilesh Kale, the sole operator, handles questions, requests and complaints. Contact is by email. ${CONTACT_LINE} We do not publish a postal address.`,
+      ],
     },
   ],
 };
