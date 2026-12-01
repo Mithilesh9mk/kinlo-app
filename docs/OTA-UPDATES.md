@@ -2,6 +2,18 @@
 
 Preview updates published with EAS Update. Newest first. Production has never received one of these.
 
+## 2026-12-01: Home card order: friends strip, balance, Sprout (PR #17, stacked on #15)
+
+- Update group: `5db4fcc8-9f4f-47eb-a6e5-a8ca33718167`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/5db4fcc8-9f4f-47eb-a6e5-a8ca33718167))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0`.
+- Built from commit `e0bd1c2` in `Kinlo/kinlo-ota` (same temporary, uncommitted `app.json` edit as the previous entry). tsc clean, 126 tests passed.
+- Rollback target: `e1a9852d-24b0-4f94-b546-b64f59a0efd9` (PR #15).
+
+```powershell
+npx eas-cli update:republish --group e1a9852d-24b0-4f94-b546-b64f59a0efd9 --destination-branch preview --non-interactive
+```
+
 ## 2026-12-01: Reminder opens Add expense, invite with amount owed, balance detail sheet (PR #15, includes #14)
 
 - Update group: `e1a9852d-24b0-4f94-b546-b64f59a0efd9`
