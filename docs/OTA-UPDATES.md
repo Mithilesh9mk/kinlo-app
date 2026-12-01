@@ -2,6 +2,19 @@
 
 Preview updates published with EAS Update. Newest first. Production has never received one of these.
 
+
+## 2026-12-01: Sprout page redesign (PR #21, includes PR #20 b538ece)
+
+- Update group: `7d798bc3-a2dd-4a78-8a6f-1f53e52f5b2c`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/7d798bc3-a2dd-4a78-8a6f-1f53e52f5b2c))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0`.
+- Built from commit `1ea4416` in a temporary LF worktree (deleted after), with the usual publish-only `app.json` omission. 136 tests passed and `tsc` was clean. This eas-cli needs `--environment preview`.
+- Rollback target: `3f121e7b-ce2a-458b-a41f-cf619a7e1458` (PR #20 Settle Up menu).
+
+```powershell
+npx eas-cli update:republish --group 3f121e7b-ce2a-458b-a41f-cf619a7e1458 --destination-branch preview --non-interactive
+```
+
 ## 2026-12-01: Settle Up always on Home, + menu, Profile balance card back (PR #20)
 
 - Update group: `3f121e7b-ce2a-458b-a41f-cf619a7e1458`
