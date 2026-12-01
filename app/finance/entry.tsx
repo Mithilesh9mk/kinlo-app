@@ -23,7 +23,7 @@ import {
 } from '../../lib/personalTransactions';
 import { takePendingReceiptImage, getReceiptUploadOutcome, registerReceiptUpload } from '../../lib/pendingReceiptImage';
 import { getReceiptDraft, deleteReceiptDraft } from '../../lib/receiptDrafts';
-import { fetchMyPlan, FREE_SCANS_PER_MONTH, GOLD_SCANS_PER_MONTH, PlanInfo } from '../../lib/plan';
+import { fetchMyPlan, BILLING_LIVE, FREE_SCANS_PER_MONTH, GOLD_SCANS_PER_MONTH, PlanInfo } from '../../lib/plan';
 
 type FieldName = 'amount' | 'merchant' | 'description' | 'category' | 'occurredAt';
 
@@ -530,11 +530,13 @@ export default function FinanceEntryScreen() {
                 : `Free accounts include ${FREE_SCANS_PER_MONTH} receipt scans a month. You can still enter this expense by hand, or use a Gold coupon code for ${GOLD_SCANS_PER_MONTH} scans a month. Gold subscriptions aren't on sale yet.`}
             </Text>
             {plan?.plan !== 'gold' && (
+              // Billing is off: the Gold screen only offers the coupon box, so
+              // say so instead of a "See Gold" upsell.
               <AnimatedPressable
                 onPress={() => router.push('/gold' as any)}
                 className="w-full py-3 rounded-xl items-center justify-center bg-primary mb-2"
               >
-                <Text className="font-semibold text-sm text-white">See Gold</Text>
+                <Text className="font-semibold text-sm text-white">{BILLING_LIVE ? 'See Gold' : 'Redeem a coupon'}</Text>
               </AnimatedPressable>
             )}
             <AnimatedPressable

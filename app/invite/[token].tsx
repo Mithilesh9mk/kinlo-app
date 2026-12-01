@@ -277,12 +277,23 @@ export default function InviteScreen() {
               <Text className="text-on-primary font-bold text-sm">Retry</Text>
             </AnimatedPressable>
           )}
-          <AnimatedPressable
-            onPress={leave}
-            className={copy.retry ? 'mt-3 px-6 py-3 rounded-xl' : 'mt-5 bg-primary px-6 py-3 rounded-xl'}
-          >
-            <Text className={copy.retry ? 'text-primary font-semibold' : 'text-white font-semibold'}>Go Back</Text>
-          </AnimatedPressable>
+          {state.kind === 'invalid' ? (
+            <>
+              <AnimatedPressable onPress={() => router.replace('/')} className="mt-5 bg-primary px-6 py-3 rounded-xl">
+                <Text className="text-white font-semibold">Go home</Text>
+              </AnimatedPressable>
+              <AnimatedPressable onPress={() => router.replace('/friends')} className="mt-3 px-6 py-3 rounded-xl">
+                <Text className="text-primary font-semibold">Add friend another way</Text>
+              </AnimatedPressable>
+            </>
+          ) : (
+            <AnimatedPressable
+              onPress={leave}
+              className={copy.retry ? 'mt-3 px-6 py-3 rounded-xl' : 'mt-5 bg-primary px-6 py-3 rounded-xl'}
+            >
+              <Text className={copy.retry ? 'text-primary font-semibold' : 'text-white font-semibold'}>Go Back</Text>
+            </AnimatedPressable>
+          )}
         </View>
       </SafeAreaView>
     );

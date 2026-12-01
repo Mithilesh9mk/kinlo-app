@@ -163,6 +163,9 @@ export default function HomeScreen() {
 
   const [friendsList, setFriendsList] = useState<Friend[]>([]);
   const [recentActivity, setRecentActivity] = useState<RecentActivity[]>([]);
+  // Circles the user belongs to. null = unknown (not loaded or the query failed):
+  // the checklist then treats the step as not done (fail closed).
+  const [circleCount, setCircleCount] = useState<number | null>(null);
   const [monthlySpend, setMonthlySpend] = useState(0);
   // This month's personal spending, driving the card below. null = not
   // loaded yet, so the card renders nothing rather than flashing "₹0.00"
@@ -274,6 +277,23 @@ export default function HomeScreen() {
       setRecentActivity(recent);
       setStaleSources((prev) => ({ ...prev, recent: cachedAt }));
       markLoad('recent', true);
+      // Only the first-run checklist needs the circle count, so skip the query
+      // once there is activity. Failure leaves it null (step shown as not done).
+      if (recent.length === 0) {
+        try {
+          const { data: authData } = await supabase.auth.getUser();
+          const uid = authData?.user?.id;
+          if (uid) {
+            const { count, error } = await supabase
+              .from('group_members')
+              .select('group_id', { count: 'exact', head: true })
+              .eq('user_id', uid);
+            setCircleCount(error ? null : (count ?? 0));
+          }
+        } catch {
+          setCircleCount(null);
+        }
+      }
     } catch (e) {
       console.error('Failed to fetch recent activity:', e);
       markLoad('recent', false);
@@ -1102,7 +1122,7 @@ export default function HomeScreen() {
                     icon: 'groups',
                     title: 'Create a circle',
                     sub: 'A trip, flat or group of friends',
-                    done: false,
+                    done: (circleCount ?? 0) > 0,
                     go: () => router.push('/group/create' as any),
                   },
                   {
@@ -1110,7 +1130,9 @@ export default function HomeScreen() {
                     icon: 'receipt-long',
                     title: 'Add your first expense',
                     sub: 'Split it any way you like',
-                    done: false,
+                    // This card only renders while there is no activity, so no
+                    // expense exists yet; it flips as soon as one does.
+                    done: recentActivity.length > 0,
                     go: () => router.push('/expense/amount'),
                   },
                 ].map((step, i, arr) => (

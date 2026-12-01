@@ -1326,8 +1326,22 @@ export default function GroupDetailScreen() {
                 </View>
                 <Text className="font-semibold text-on-surface text-base mb-1">No expenses yet</Text>
                 <Text className="text-sm text-on-surface-variant/80 text-center max-w-[240px]">
-                  Tap the + button to add your first shared expense to this circle.
+                  Add your first shared expense to this circle{members.length <= 1 ? ', or invite the people you split with.' : '.'}
                 </Text>
+                <View className="flex-row gap-3 mt-5">
+                  <AnimatedPressable onPress={handleAddExpense} className="bg-primary px-5 py-3 rounded-xl" accessibilityRole="button">
+                    <Text className="text-white font-semibold">Add expense</Text>
+                  </AnimatedPressable>
+                  {members.length <= 1 && (
+                    <AnimatedPressable
+                      onPress={() => setIsInviteOpen(true)}
+                      className="px-5 py-3 rounded-xl border border-outline-variant/40 bg-white/70"
+                      accessibilityRole="button"
+                    >
+                      <Text className="text-on-surface font-semibold">Invite</Text>
+                    </AnimatedPressable>
+                  )}
+                </View>
               </View>
             ) : (
               <View className="gap-4">
