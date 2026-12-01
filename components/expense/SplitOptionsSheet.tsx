@@ -76,7 +76,7 @@ export function SplitOptionsSheet({
     : splitMode === 'percent' ? 'Allocate by proportion. The percentages must total exactly 100%.'
     : "Type each person's exact amount. The amounts must add up to the total.";
 
-  const inputBox = { backgroundColor: '#ffffff', borderWidth: 1, borderColor: 'rgba(28,28,25,0.1)', borderRadius: 12, height: 40, minWidth: 96, paddingHorizontal: 12 } as const;
+  const inputBox = { backgroundColor: '#ffffff', borderWidth: 1, borderColor: 'rgba(28,28,25,0.1)', borderRadius: 12, height: 40, width: 112, paddingHorizontal: 12 } as const;
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -137,7 +137,7 @@ export function SplitOptionsSheet({
                   const fieldText = { color: bad ? '#a3261b' : '#1c1c19' };
                   return (
                     <View key={p.id} className="flex-row items-center" style={{ minHeight: 56, paddingVertical: 4 }}>
-                      <View className="flex-row items-center flex-1" style={{ marginRight: 8, opacity: p.included ? 1 : 0.5 }}>
+                      <View className="flex-row items-center flex-1" style={{ marginRight: 8, minWidth: 0, opacity: p.included ? 1 : 0.5 }}>
                         <View className="rounded-full overflow-hidden items-center justify-center" style={{ width: 40, height: 40, backgroundColor: '#e3f1e6' }}>
                           <Avatar uri={p.image} initials={p.initials || p.name.charAt(0)} size={40} textClassName="text-primary font-bold" />
                         </View>
@@ -162,7 +162,7 @@ export function SplitOptionsSheet({
                               accessibilityLabel={`${p.isYou ? 'You' : p.name} percent`}
                               keyboardType="numeric"
                               className="font-bold text-base text-right"
-                              style={{ minWidth: 40, paddingVertical: 0, ...fieldText }}
+                              style={{ flex: 1, minWidth: 0, paddingVertical: 0, ...fieldText }}
                             />
                             <Text className="font-bold text-base" style={fieldText}>%</Text>
                           </View>
@@ -179,7 +179,7 @@ export function SplitOptionsSheet({
                                 accessibilityLabel={`${p.isYou ? 'You' : p.name} shares`}
                                 keyboardType="numeric"
                                 className="font-bold text-base text-right"
-                                style={{ minWidth: 32, paddingVertical: 0, ...fieldText }}
+                                style={{ flex: 1, minWidth: 0, paddingVertical: 0, ...fieldText }}
                               />
                               <Text className="text-xs text-on-surface-variant" style={{ marginLeft: 4 }}>
                                 {(p.shareUnits ?? 1) === 1 ? 'share' : 'shares'}
@@ -200,7 +200,7 @@ export function SplitOptionsSheet({
                               accessibilityLabel={`${p.isYou ? 'You' : p.name} amount`}
                               keyboardType="numeric"
                               className="font-bold text-base text-right"
-                              style={{ minWidth: 60, paddingVertical: 0, ...fieldText }}
+                              style={{ flex: 1, minWidth: 0, paddingVertical: 0, ...fieldText }}
                             />
                           </View>
                         )}
@@ -273,10 +273,10 @@ export function SplitOptionsSheet({
               accessibilityRole="button"
               accessibilityLabel={isValidSplit ? 'Done' : `Done. ${validation.problem ?? 'Split needs fixing'}`}
               className="w-full items-center justify-center"
-              style={{ height: 54, borderRadius: 16, marginTop: 12, backgroundColor: isValidSplit ? '#004c22' : '#e8e5df' }}
+              style={{ minHeight: 54, paddingVertical: 6, paddingHorizontal: 16, borderRadius: 16, marginTop: 12, backgroundColor: isValidSplit ? '#004c22' : '#e8e5df' }}
             >
-              <Text className="font-bold text-base" style={{ color: isValidSplit ? '#ffffff' : '#9ca29b' }}>
-                {isValidSplit ? 'Done' : (validation.problem ?? 'Done')}
+              <Text className="font-bold text-base text-center" numberOfLines={1} style={{ color: isValidSplit ? '#ffffff' : '#9ca29b' }}>
+                {isValidSplit ? 'Done' : (validation.problem && validation.problem.length <= 30 ? validation.problem : 'Fix the split')}
               </Text>
             </AnimatedPressable>
           </Pressable>
