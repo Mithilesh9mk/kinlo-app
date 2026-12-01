@@ -14,9 +14,12 @@ import {
   levelFor,
   levelName,
   pointsFrom,
+  quietInfo,
   resolveMood,
   streakInfo,
   toNextLevel,
+  wiltFor,
+  istDay,
   type SproutEvent,
   type SproutMood,
   type SproutStage,
@@ -30,6 +33,10 @@ import {
   getHidden,
   getLastOpenAt,
   getLastMilestone,
+  getLastIntentDay,
+  getQuietDays,
+  setLastIntentDay,
+  setQuietDays,
   getLastSeenLevel,
   setLastMilestone,
   setCachedLevel,
@@ -107,6 +114,7 @@ export interface UseSproutResult {
   starter: StarterStep[];
 }
 
+const REVIVE_MS = 3000;
 const NOW_TICK_MS = 5 * 60 * 1000;
 
 export function useSprout(overrides: SproutOverrides = {}): UseSproutResult {
@@ -120,7 +128,8 @@ export function useSprout(overrides: SproutOverrides = {}): UseSproutResult {
   const [loading, setLoading] = useState(true);
   const [tickKey, setTickKey] = useState(0);
   const [counts, setCounts] = useState<SproutCounts | null>(null);
-  const [justRevived] = useState(false);
+  const [justRevived, setJustRevived] = useState(false);
+  const [lastIntentDay, setLastIntentDayState] = useState<string | null>(null);
   const [milestone, setMilestone] = useState<number | null>(null);
   const [fresh, setFresh] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -156,11 +165,18 @@ export function useSprout(overrides: SproutOverrides = {}): UseSproutResult {
         }
         return;
       }
-      const [cachedCounts, cLevel, seen, openAt] = await Promise.all([
+      // An added expense (split or personal) or a settle-up is the intentional
+      // action that lifts a quiet Sprout. Edits and cache-only screens never
+      // write it; scans and friends never count.
+      if (force && network && (event === 'expenseLogged' || event === 'settled')) {
+        await setLastIntentDay(uid, istDay(new Date()));
+      }
+      const [cachedCounts, cLevel, seen, openAt, intentDay] = await Promise.all([
         getCachedCounts(uid),
         getCachedLevel(uid),
         getLastSeenLevel(uid),
         getLastOpenAt(uid),
+        getLastIntentDay(uid),
       ]);
       const cachedPoints = pointsFrom(cachedCounts);
       if (mounted.current) {
@@ -168,6 +184,7 @@ export function useSprout(overrides: SproutOverrides = {}): UseSproutResult {
         setHiddenState(isHidden);
         setPoints(cachedPoints);
         setCounts(cachedCounts);
+        setLastIntentDayState(intentDay);
         setCachedLevelState(cLevel);
         setLastSeen(seen);
         // Only the first read per hook instance is the "previous open".
@@ -185,6 +202,18 @@ export function useSprout(overrides: SproutOverrides = {}): UseSproutResult {
       const freshPoints = pointsFrom(fresh);
       const shown = displayLevel(levelFor(freshPoints), cLevel);
       await setCachedLevel(uid, shown);
+      // Revive: quiet time was >= 2 days last time we looked, and an intentional action ended it.
+      const quietNow = quietInfo(fresh, new Date(), intentDay).daysQuiet;
+      const quietBefore = await getQuietDays(uid);
+      await setQuietDays(uid, quietNow);
+      if (mounted.current && quietBefore != null && quietBefore >= 2 && quietNow === 0) {
+        setJustRevived(true);
+        if (reviveTimer.current) clearTimeout(reviveTimer.current);
+        reviveTimer.current = setTimeout(() => {
+          reviveTimer.current = null;
+          if (mounted.current) setJustRevived(false);
+        }, REVIVE_MS);
+      }
       if (seen == null) await setLastSeenLevel(uid, shown); // first run: nothing to celebrate
       // Streak milestone: stored the moment it is found, so it fires once
       // across every Sprout on screen. First run stores a baseline only.
@@ -206,7 +235,7 @@ export function useSprout(overrides: SproutOverrides = {}): UseSproutResult {
     } catch {
       if (mounted.current) setLoading(false);
     }
-  }, [network]);
+  }, [network, force, event]);
 
   // Callers that also refresh on focus share this request (fetchSproutCounts
   // joins calls in flight), so mount + focus costs one fetch, not two.
@@ -221,8 +250,9 @@ export function useSprout(overrides: SproutOverrides = {}): UseSproutResult {
 
   void nowMs; // the 5-minute tick only forces a re-render so `now` stays fresh
   const now = new Date();
-  const { streakDays, daysQuiet } = streakInfo(counts, now);
-  // No quiet moods: daysQuiet is passed for compatibility but never changes the mood.
+  const { streakDays } = streakInfo(counts, now); // settle-up days only
+  // Quiet moods come from daysQuiet only (any intentional action ends it). hasOpenBalances is only ever used for 'proud'.
+  const { daysQuiet } = quietInfo(counts, now, lastIntentDay);
   const mood = resolveMood({
     level,
     lastSeenLevel,
@@ -272,7 +302,7 @@ export function useSprout(overrides: SproutOverrides = {}): UseSproutResult {
     counts,
     streakDays,
     daysQuiet,
-    wilt: 0, // inactivity never wilts Sprout (1 Dec 2026 ethics fix)
+    wilt: wiltFor(daysQuiet),
     justRevived,
     fresh,
     milestone,
