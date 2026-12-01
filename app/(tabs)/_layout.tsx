@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Tabs } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
-import { Pressable, Platform, StyleSheet } from 'react-native';
+import { Pressable, Platform, StyleSheet, type ColorValue } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -63,7 +63,7 @@ function AnimatedTabIcon({
   focused,
 }: {
   name: React.ComponentProps<typeof MaterialIcons>['name'];
-  color: string;
+  color: ColorValue;
   focused: boolean;
 }) {
   const reduceMotion = useReducedMotion();
