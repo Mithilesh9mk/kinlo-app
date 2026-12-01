@@ -68,7 +68,7 @@ export function friendlyError(err: unknown, fallback: string = GENERIC): string 
 
   if (
     status === 0 ||
-    /network request failed|failed to fetch|timed out|timeout|network error|networkerror/.test(lower)
+    /network request failed|failed to fetch|timed out|network error|networkerror/.test(lower)
   ) {
     return NETWORK;
   }
