@@ -102,3 +102,17 @@ export async function setLastMilestone(userId: string, milestone: number): Promi
   if (!Number.isFinite(milestone) || milestone < 0) return;
   await setItem(k('lastMilestone', userId), String(Math.floor(milestone)));
 }
+
+/**
+ * IST day (YYYY-MM-DD) of the last split or personal expense the user added by
+ * hand, or a settle-up, on this device. Feeds quietInfo so an intentional
+ * expense lifts a sad Sprout. Scans, recurring and edits never write it.
+ */
+export async function getLastIntentDay(userId: string): Promise<string | null> {
+  const raw = await getItem(k('lastIntentDay', userId));
+  return raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : null;
+}
+export async function setLastIntentDay(userId: string, day: string): Promise<void> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
+  await setItem(k('lastIntentDay', userId), day);
+}

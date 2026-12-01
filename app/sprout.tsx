@@ -148,7 +148,7 @@ export default function SproutScreen() {
                     : 'Settle up with a friend to start a run'}
               </Text>
               <Text style={[{ fontSize: 13, color: MUTED, marginTop: 4 }]}>
-                A day counts when you settle up with someone. Logging expenses still helps Sprout grow, but it does not add to the run. One missed day in between is fine, and your level and points never go down.
+                A day counts when you settle up with someone. Logging expenses still helps Sprout grow, but it does not add to the run. One missed day in between is fine, and your level and points never go down. After a quiet spell Sprout may look sleepy or sad, and adding a split or personal expense, or settling up, cheers it up.
               </Text>
               {streakDays >= 1 ? (
                 <Text style={[{ fontSize: 13, fontWeight: '600', color: '#9a3f1c', marginTop: 8 }]}>

@@ -8,6 +8,7 @@ import { AnimatedListItem } from '../../components/AnimatedListItem';
 import { Skeleton } from '../../components/Skeleton';
 import { Sprout } from '../../components/sprout/Sprout';
 import { useSprout } from '../../lib/sprout/useSprout';
+import { markIntentionalAction } from '../../lib/sprout/intent';
 import { useToast } from '../../components/Toast';
 import { useAlert } from '../../components/AppAlert';
 import { CATEGORIES, MAX_CATEGORY_LENGTH } from '../../lib/categories';
@@ -394,6 +395,8 @@ export default function FinanceEntryScreen() {
         sourceImagePath,
         editedFields: Array.from(editedFields),
       });
+      // A hand-typed new personal expense is an intentional action that lifts a quiet Sprout. Scans and edits do not.
+      if (!isReview && !params.editId) void markIntentionalAction();
       if (isReview && params.id) deleteReceiptDraft(params.id).catch(() => {});
       showToast(
         sourceImagePath === null && isReview
