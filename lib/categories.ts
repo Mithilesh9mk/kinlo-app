@@ -48,3 +48,19 @@ export function categoryMeta(id: string | null | undefined): CategoryMeta {
   const label = id && id.trim() ? id : 'Other';
   return { id: id || 'other', label, name: label, ...CUSTOM_CATEGORY_PALETTE };
 }
+
+/** What an expense is called when the user leaves the description blank. */
+export function fallbackDescription(category: string | null | undefined): string {
+  const c = (category ?? '').trim();
+  if (!c || c === 'other') return 'Expense';
+  const preset = CATEGORIES.find((x) => x.id === c);
+  return preset ? preset.label : c.slice(0, MAX_CATEGORY_LENGTH);
+}
+
+/**
+ * The description actually saved. A typed description is returned UNCHANGED
+ * (not trimmed), so non-blank input reaches record_expense exactly as before.
+ */
+export function resolveDescription(description: string | null | undefined, category: string | null | undefined): string {
+  return (description ?? '').trim() ? (description as string) : fallbackDescription(category);
+}
