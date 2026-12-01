@@ -108,11 +108,27 @@ export default function SettleSuccessScreen() {
 
   // Fresh expense with the same circle or friend. Nothing to reset: settling
   // does not touch the expense form.
+  // Circle name for the next expense's header label. Optional: omitted if the read fails.
+  const [groupName, setGroupName] = useState('');
+  useEffect(() => {
+    if (!groupId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data } = await supabase.from('groups').select('title').eq('id', groupId).maybeSingle();
+        if (!cancelled && data?.title) setGroupName(String(data.title));
+      } catch {
+        /* optional extra only */
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [groupId]);
+
   const handleAddAnother = () => {
     router.replace({
       pathname: '/expense/amount',
       params: groupId
-        ? { groupId }
+        ? (groupName ? { groupId, groupName } : { groupId })
         : friendId && friendId !== 'unknown'
           ? { friendId, friendName }
           : {},

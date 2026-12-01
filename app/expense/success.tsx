@@ -287,6 +287,12 @@ export default function SuccessScreen() {
     });
   };
 
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
   const handleRemind = async () => {
     if (reminding || !remindId) return;
     setReminding(true);
@@ -294,13 +300,13 @@ export default function SuccessScreen() {
       const { data: authData } = await supabase.auth.getUser();
       const senderName = authData?.user?.user_metadata?.full_name || 'Someone';
       const result = await sendDebtNudge(remindId, senderName);
-      if (result.reason === 'unreachable') setIsPlaceholder(true);
+      if (result.reason === 'unreachable' && mountedRef.current) setIsPlaceholder(true);
       showToast(describeNudgeResult(result, remindName || 'this friend'));
     } catch (err: any) {
       console.warn('Could not send reminder:', err?.message);
       showToast('Could not send a reminder right now.');
     } finally {
-      setReminding(false);
+      if (mountedRef.current) setReminding(false);
     }
   };
 
@@ -319,7 +325,7 @@ export default function SuccessScreen() {
     } catch (err: any) {
       console.warn('Invite share failed:', err?.message);
     } finally {
-      setInviting(false);
+      if (mountedRef.current) setInviting(false);
     }
   };
 
