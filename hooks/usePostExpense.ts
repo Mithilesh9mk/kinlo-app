@@ -13,6 +13,7 @@ import { resolveDescription } from '../lib/categories';
 import { saveLastUsedRecipients } from '../lib/expenseLastUsed';
 import { friendlyError, logError } from '../lib/friendlyError';
 import { useSplitComputation } from './useSplitComputation';
+import { withTimeout, runPostSave, TimeoutError, SAVE_TIMEOUT_MS, AUTH_TIMEOUT_MS, FOLLOW_UP_TIMEOUT_MS } from '../lib/postSaveFlow';
 
 /**
  * Saves the expense being built. This is split.tsx's old handleFinish, moved
@@ -21,7 +22,7 @@ import { useSplitComputation } from './useSplitComputation';
  *
  * `repeat` is owned by the compose screen (it is picked in the split sheet).
  */
-export function usePostExpense({ repeat }: { repeat: RepeatFrequency | null }) {
+export function usePostExpense({ repeat, closeSheets }: { repeat: RepeatFrequency | null; closeSheets?: () => void }) {
   const router = useRouter();
   const { amount: amountStr, description, category, payer, payers, participants, splitMode, groupId, editTransactionId, editTransactionUpdatedAt, resetAfterPost, discardDraft } = useExpense();
   const { refreshBalances } = useGlobalBalances();
@@ -49,7 +50,7 @@ export function usePostExpense({ repeat }: { repeat: RepeatFrequency | null }) {
 
     try {
       // 1. Get authenticated user
-      const { data: authData } = await supabase.auth.getUser();
+      const { data: authData } = await withTimeout(supabase.auth.getUser(), AUTH_TIMEOUT_MS, 'getUser');
       const currentUser = authData?.user;
 
       if (!currentUser) {
@@ -90,7 +91,7 @@ export function usePostExpense({ repeat }: { repeat: RepeatFrequency | null }) {
           }))
         : null;
 
-      const expenseError = await recordExpense({
+      const expenseError = await withTimeout(recordExpense({
         transactionId: txId,
         amount: totalAmount,
         description: finalDescription,
@@ -102,7 +103,7 @@ export function usePostExpense({ repeat }: { repeat: RepeatFrequency | null }) {
         payers: payerRows,
         // Only sent on an edit. A create has nothing to conflict with.
         expectedUpdatedAt: editTransactionId ? (editTransactionUpdatedAt ?? null) : null,
-      });
+      }), SAVE_TIMEOUT_MS, 'record_expense');
 
       if (expenseError) {
         console.error('Expense save error:', expenseError);
@@ -132,7 +133,7 @@ Nothing was saved, so their version is intact.`
       // around (lib/recurringExpenses.ts). A failure here must not undo or hide
       // the saved expense, so it is reported and the flow carries on.
       if (repeat && !editTransactionId && payers.length <= 1) {
-        const repeatError = await createRecurringRule({
+        const repeatError = await withTimeout(createRecurringRule({
           description: finalDescription,
           amount: totalAmount,
           category,
@@ -141,7 +142,7 @@ Nothing was saved, so their version is intact.`
           splits: splitRows,
           groupId: parsedGroupId ?? null,
           frequency: repeat,
-        });
+        }), FOLLOW_UP_TIMEOUT_MS, 'createRecurringRule').catch((e: unknown) => (e instanceof TimeoutError ? 'it took too long, check Repeating expenses later' : String((e as any)?.message ?? e)));
         if (repeatError) {
           showAlert('Expense saved, but not repeating', `The expense was posted, but the repeat could not be saved: ${repeatError}`);
         }
@@ -231,20 +232,6 @@ Nothing was saved, so their version is intact.`
         );
       }
 
-      // The draft has become a transaction. Keeping it would offer to
-      // "resume" an expense that already exists, which is how you end up
-      // posting the same thing twice. Done before the refresh below so a
-      // refresh failure can't leave the draft behind.
-      discardDraft();
-
-      // 6. Update Global Balances (Local Context). The expense is already
-      // saved, so a failed refresh must not surface as a failed save.
-      try {
-        await refreshBalances();
-      } catch (e) {
-        console.warn('Balance refresh after save failed:', e);
-      }
-
       // 7. Navigate to success
       const payerName = payer.isYou ? 'You' : payer.name;
       // Counting people rather than "friends besides me" is true in every case
@@ -255,43 +242,64 @@ Nothing was saved, so their version is intact.`
         splitDetails = `Split in Circle`;
       }
 
-      router.replace({
-        pathname: '/expense/success',
-        params: {
-          amount: totalAmount.toFixed(2),
-          description: finalDescription,
-          splitInfo: splitDetails,
-          detailText: `${splitMode === 'equal' ? 'Equal' : splitMode === 'shares' ? 'Shares' : splitMode === 'percent' ? 'Percentage' : 'Exact'} split`,
-          friendName: payerName,
-          // Lets "View Details" open the transaction just written.
-          transactionId: txId,
-          // Title on the success screen: this is an edit or a new expense.
-          kind: editTransactionId ? 'updated' : 'added',
-          // Context for "Add another": the same circle, or the same single
-          // friend, so the next expense starts where this one did.
-          ...(groupId ? { groupId } : {}),
-          ...(!groupId && otherPeople.length === 1
-            ? { ctxFriendId: otherPeople[0].id, ctxFriendName: otherPeople[0].name }
-            : {}),
-          // Only when you paid, one other person is in a 1-on-1 split and
-          // their own share is above zero, so "they owe you" is true.
-          ...(!groupId && !editTransactionId && payer.isYou && otherPeople.length === 1 && (shares[otherPeople[0].id] || 0) > 0
-            ? { remindId: otherPeople[0].id, remindName: otherPeople[0].name }
-            : {}),
-        }
+      // The draft has become a transaction. Keeping it would offer to
+      // "resume" an expense that already exists, which is how you end up
+      // posting the same thing twice. runPostSave discards it first, closes
+      // any open sheet, and navigates even if the balance refresh hangs.
+      //
+      // push, not replace: this runs on the FIRST route of the nested modal
+      // stack. Replacing the only route of a native modal stack with another
+      // modal screen is the one thing the old 3-screen flow never did (it
+      // replaced the third), and it is what left Android on a blank screen
+      // that Back could not leave. With push the stack is [amount, success].
+      // The form is emptied after the navigation (resetAfterPost, so it is not
+      // autosaved as a new draft); success reads only its params.
+      await runPostSave({
+        closeSheets: () => closeSheets?.(),
+        discardDraft,
+        refresh: refreshBalances,
+        navigate: () => {
+        router.push({
+          pathname: '/expense/success',
+          params: {
+            amount: totalAmount.toFixed(2),
+            description: finalDescription,
+            splitInfo: splitDetails,
+            detailText: `${splitMode === 'equal' ? 'Equal' : splitMode === 'shares' ? 'Shares' : splitMode === 'percent' ? 'Percentage' : 'Exact'} split`,
+            friendName: payerName,
+            // Lets "View Details" open the transaction just written.
+            transactionId: txId,
+            // Title on the success screen: this is an edit or a new expense.
+            kind: editTransactionId ? 'updated' : 'added',
+            // Context for "Add another": the same circle, or the same single
+            // friend, so the next expense starts where this one did.
+            ...(groupId ? { groupId } : {}),
+            ...(!groupId && otherPeople.length === 1
+              ? { ctxFriendId: otherPeople[0].id, ctxFriendName: otherPeople[0].name }
+              : {}),
+            // Only when you paid, one other person is in a 1-on-1 split and
+            // their own share is above zero, so "they owe you" is true.
+            ...(!groupId && !editTransactionId && payer.isYou && otherPeople.length === 1 && (shares[otherPeople[0].id] || 0) > 0
+              ? { remindId: otherPeople[0].id, remindName: otherPeople[0].name }
+              : {}),
+          }
+        });
+        },
+        reset: resetAfterPost,
       });
-
-      // The expense is posted, so empty the form: after the navigation so this
-      // screen doesn't flash empty first. Every value the success screen shows
-      // was passed as a param above. resetAfterPost (not reset) so the cleared
-      // form isn't autosaved as a new draft.
-      resetAfterPost();
 
     } catch (e: any) {
       console.error(e);
       logError('expense/split', e);
       // Once saved, a failure here (follow-up steps) is not a failed save.
-      if (!saved) showAlert("Couldn't save that expense", friendlyError(e, "Something went wrong. Please try again."));
+      if (!saved) {
+        showAlert(
+          "Couldn't save that expense",
+          e instanceof TimeoutError
+            ? 'This is taking longer than it should. Check your connection and tap Save again. It will not be saved twice.'
+            : friendlyError(e, "Something went wrong. Please try again."),
+        );
+      }
     } finally {
       // The save succeeded, so retire this key. Without rotating we'd upsert
       // over the expense we just wrote if the screen were somehow reused.

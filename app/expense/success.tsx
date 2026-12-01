@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { View, Text, StyleSheet, Share, Animated, Dimensions, AccessibilityInfo } from 'react-native';
+import { View, Text, StyleSheet, Share, Animated, Dimensions, AccessibilityInfo, BackHandler } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -262,6 +262,16 @@ export default function SuccessScreen() {
     router.replace('/');
   };
 
+  // The success screen sits above the (now emptied) Add expense screen, so the
+  // system Back button goes Home rather than back to a blank form.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      handleNavigateHome();
+      return true;
+    });
+    return () => sub.remove();
+  }, []);
+
   const handleViewDetails = () => {
     // Without an id (not passed) there is nothing to open, so behave as Home.
     if (!transactionId) {
@@ -277,7 +287,11 @@ export default function SuccessScreen() {
   // (resetAfterPost in split.tsx), so this opens like any new expense, with
   // the same circle or friend pre-selected.
   const handleAddAnother = () => {
-    router.replace({
+    // The old Add expense screen is still underneath (stack is [amount, success])
+    // and was opened without this context, so a replace would leave two amount
+    // screens stacked. Go Home (closing the whole modal stack) and open a fresh one.
+    router.replace('/');
+    router.push({
       pathname: '/expense/amount',
       params: ctxGroupId
         ? { groupId: ctxGroupId, groupName }
