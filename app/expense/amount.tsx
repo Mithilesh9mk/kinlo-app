@@ -107,7 +107,10 @@ export default function AmountScreen() {
   const [splitOpen, setSplitOpen] = React.useState(false);
 
   const { totalAmount, includedParticipants, includedCount, shares, validation, isValidSplit } = useSplitComputation();
-  const { post, isSubmitting } = usePostExpense({ repeat });
+  // Sheets and the custom category dialog are RN Modals, which on Android are
+  // separate native windows: close them all before leaving for the success screen.
+  const closeAllSheets = () => { setPayerOpen(false); setSplitOpen(false); setCustomOpen(false); };
+  const { post, isSubmitting } = usePostExpense({ repeat, closeSheets: closeAllSheets });
 
   const contextLabel = groupName
     ? `In ${groupName}${participants.length > 0 ? ` · ${participants.length} ${participants.length === 1 ? 'person' : 'people'}` : ''}`
