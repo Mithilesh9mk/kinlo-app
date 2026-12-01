@@ -278,7 +278,7 @@ export default function AnalyticsScreen() {
       return (
         <View className="flex-1 bg-background">
           {Header}
-          <ScrollView className="flex-1" contentContainerStyle={{ paddingBottom: 100 }} scrollEnabled={false}>
+          <ScrollView className="flex-1" contentContainerStyle={{ paddingBottom: 120 }} scrollEnabled={false}>
             <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }], gap: 18 }} className="px-5 pt-6 max-w-xl mx-auto w-full">
               {Toggles}
               <View>{LoadingSkeleton}</View>
@@ -394,7 +394,7 @@ export default function AnalyticsScreen() {
 
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingBottom: 100 }}
+        contentContainerStyle={{ paddingBottom: 120 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={COLORS.primary} />}
       >
         {/* Explicit gap rather than a `space-y-*` class — that utility did not

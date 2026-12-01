@@ -25,7 +25,7 @@ Generated from GRAPH_REPORT.md on 2026-10-15; update when adding files. Open thi
 | Group detail, simplification toggle, members | `app/group/[id].tsx` | `lib/balances.ts`, `app/group/_layout.tsx` | Large, uncommitted edits; toggle logged by 0051 |
 | Statement / history feed | `app/statement.tsx` | `lib/offlineCache.ts`, `lib/balances.ts` | Personal/Split vs You Paid/You Owe partitions |
 | Personal finance, receipt/screenshot scan | `app/finance/index.tsx`, `entry.tsx`, `[id].tsx`, `share.tsx` | `lib/personalTransactions.ts`, `lib/imagePrep.ts`, `lib/pendingReceiptImage.ts`, `supabase/functions/parse-receipt/index.ts` | Kept separate from split ledger by decision; needs LLM API key secret |
-| Reminders (recurring bills) | `lib/reminders.ts`, `lib/recurrence.ts` | migration `0053` | Client UI not built |
+| Reminders (recurring bills) | `app/reminders/index.tsx` (screen), `app/reminders/_layout.tsx`, `lib/reminders.ts`, `lib/recurrence.ts` | migration `0053` | |
 | Analytics, charts, Pareto | `app/(tabs)/analytics.tsx`, `lib/analytics.ts` | `components/ParetoChart.tsx`, `lib/categories.ts` | Merges ledger + personal_transactions |
 | Categories | `lib/categories.ts` | `supabase/migrations/0010_flexible_categories.sql` | |
 | Legal, privacy policy, DPDP | `app/legal/[doc].tsx`, `lib/legal.ts` | `app/legal/_layout.tsx` | Text is DRAFT, not legally reviewed |

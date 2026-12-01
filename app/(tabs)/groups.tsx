@@ -248,7 +248,7 @@ export default function GroupsScreen() {
 
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingBottom: 120 }}
+        contentContainerStyle={{ paddingBottom: 184 }}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#004c22" />
         }
@@ -259,7 +259,7 @@ export default function GroupsScreen() {
             <View className="flex-1 mr-4">
               <Text className="font-headline-lg-mobile text-3xl font-semibold text-primary mb-2">Your Circles</Text>
               <Text className="font-body-md text-on-surface-variant max-w-lg">
-                Manage shared expenses and balances across your different circles with mindful clarity.
+                {groups.length > 0 ? `${groups.length} ${groups.length === 1 ? 'circle' : 'circles'}` : 'Shared expenses and balances, circle by circle.'}
               </Text>
             </View>
             <AnimatedPressable
@@ -362,6 +362,7 @@ export default function GroupsScreen() {
 
             {sortedGroups
               .filter(group => group.title.toLowerCase().includes(searchQuery.toLowerCase()))
+              .filter(group => Math.abs(effectiveBalance(group)) > SETTLED_EPS)
               .map((group, groupIndex) => (
               <AnimatedListItem key={group.id} index={groupIndex}>
               <AnimatedPressable
@@ -442,6 +443,41 @@ export default function GroupsScreen() {
               </AnimatedPressable>
               </AnimatedListItem>
             ))}
+
+            {(() => {
+              const settledGroups = sortedGroups
+                .filter(group => group.title.toLowerCase().includes(searchQuery.toLowerCase()))
+                .filter(group => Math.abs(effectiveBalance(group)) <= SETTLED_EPS);
+              if (settledGroups.length === 0) return null;
+              return (
+                <View>
+                  <Text className="text-xs font-bold text-on-surface-variant uppercase tracking-wider pl-1 mt-2 mb-3">
+                    Settled
+                  </Text>
+                  {settledGroups.map(group => (
+                    <AnimatedPressable
+                      key={group.id}
+                      onPress={() => router.push({
+                        pathname: `/group/${group.id}`,
+                        params: {
+                          title: group.title,
+                          categoryLabel: group.categoryLabel,
+                          memberCount: String(group.memberCount),
+                        },
+                      })}
+                      className="px-4 py-3 rounded-xl w-full flex-row items-center justify-between mb-2"
+                      style={{ backgroundColor: '#fefdfc', borderWidth: 1, borderColor: 'rgba(0,0,0,0.05)' }}
+                    >
+                      <View className="flex-row items-center flex-1 mr-3">
+                        <MaterialIcons name={group.categoryIcon as any} size={18} color="#707a6f" />
+                        <Text className="text-base text-on-surface ml-3 flex-1" numberOfLines={1}>{group.title}</Text>
+                      </View>
+                      <Text className="text-sm text-on-surface-variant">Settled</Text>
+                    </AnimatedPressable>
+                  ))}
+                </View>
+              );
+            })()}
           </View>
 
           {/* The "Monthly Breakdown" card that stood here has been removed.

@@ -162,8 +162,34 @@ export default function SettleUpScreen() {
     setFriendsError(null);
     try {
       const { outstanding } = await fetchBalances();
+      // Per-friend scope summary for the row subtitle. Best-effort: if it
+      // fails the rows simply show no subtitle (tapping still resolves scopes).
+      const scopeNotes: Record<string, string> = {};
+      try {
+        const { supabase } = await import('../lib/supabase');
+        const { data: authData } = await supabase.auth.getUser();
+        const myId = authData?.user?.id;
+        if (myId) {
+          const rows = await fetchBalanceRows(myId);
+          const gids = Array.from(new Set(rows.filter(r => r.group_id).map(r => r.group_id as string)));
+          const directMap = balanceMapForScope(rows, myId, null);
+          const groupMaps = gids.map(gid => balanceMapForScope(rows, myId, gid));
+          for (const f of outstanding) {
+            const hasDirect = Math.abs(directMap[f.id] || 0) > 0.005;
+            const circles = groupMaps.filter(m => Math.abs(m[f.id] || 0) > 0.005).length;
+            if (hasDirect && circles > 0) {
+              scopeNotes[f.id] = `across 1-on-1 and ${circles} ${circles === 1 ? 'circle' : 'circles'}`;
+            } else if (circles > 1) {
+              scopeNotes[f.id] = `across ${circles} circles`;
+            }
+          }
+        }
+      } catch (e) {
+        console.warn('Could not summarise settle-up scopes:', e);
+      }
       setFriendsList(
         outstanding.map(f => ({
+          scopeNote: scopeNotes[f.id] ?? null,
           id: f.id,
           name: f.fullName,
           balance: Math.abs(f.balance),
@@ -639,9 +665,14 @@ export default function SettleUpScreen() {
                         textClassName="text-primary font-bold text-base"
                       />
                     </View>
-                    <Text className="font-semibold text-on-surface text-base" style={{ marginLeft: 8 }}>
-                      {friend.name}
-                    </Text>
+                    <View style={{ marginLeft: 8 }}>
+                      <Text className="font-semibold text-on-surface text-base">
+                        {friend.name}
+                      </Text>
+                      {friend.scopeNote ? (
+                        <Text className="text-xs text-on-surface-variant">{friend.scopeNote}</Text>
+                      ) : null}
+                    </View>
                   </View>
                   <View className="items-end">
                     <View className="flex-row items-center">

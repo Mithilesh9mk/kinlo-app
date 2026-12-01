@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { useToast } from '../../components/Toast';
+import { getPendingInvite, clearPendingInvite, previewInvite } from '../../lib/friendInvites';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -61,7 +62,11 @@ export default function FirstActionScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { showToast } = useToast();
-  const [pending, setPending] = useState<'friend' | 'scan' | 'skip' | null>(null);
+  const [pending, setPending] = useState<'friend' | 'scan' | 'skip' | 'invite' | null>(null);
+  // A friend invite opened before/during sign-up. When set, "Finish joining"
+  // replaces "Add a friend" as the main card.
+  const [inviteToken, setInviteToken] = useState<string | null>(null);
+  const [inviterName, setInviterName] = useState<string | null>(null);
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(30)).current;
@@ -73,7 +78,23 @@ export default function FirstActionScreen() {
     ]).start();
   }, []);
 
-  const finish = async (choice: 'friend' | 'scan' | 'skip') => {
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const token = await getPendingInvite();
+      if (!alive || !token) return;
+      setInviteToken(token);
+      const res = await previewInvite(token);
+      if (alive && res.status === 'ok' && res.preview.fullName?.trim()) {
+        setInviterName(res.preview.fullName.trim());
+      }
+    })().catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const finish = async (choice: 'friend' | 'scan' | 'skip' | 'invite') => {
     setPending(choice);
     const ok = await completeOnboarding();
     if (ok === 'duplicate_phone') {
@@ -88,10 +109,14 @@ export default function FirstActionScreen() {
     }
     // Land on Home first so back from Friends/Finance returns to Home
     // instead of exiting the app (onboarding is the only stack entry).
+    // For the invite choice, clear the parked token before leaving onboarding
+    // so the root layout's pending-invite effect does not push it a second time.
+    if (choice === 'invite' && inviteToken) await clearPendingInvite();
     router.replace('/');
     // The extra push is best-effort: if it throws, the user is already on Home.
     try {
       if (choice === 'friend') router.push('/friends');
+      else if (choice === 'invite' && inviteToken) router.push(`/invite/${inviteToken}`);
       else if (choice === 'scan') router.push('/finance');
     } catch (e) {
       console.warn('First-action navigation failed:', e);
@@ -114,10 +139,10 @@ export default function FirstActionScreen() {
 
           <View className="space-y-4">
             <AnimatedPressable
-              onPress={() => finish('friend')}
+              onPress={() => finish(inviteToken ? 'invite' : 'friend')}
               disabled={pending !== null}
               accessibilityRole="button"
-              accessibilityLabel="Split your first expense. Add a friend or circle, then add a shared expense."
+              accessibilityLabel={inviteToken ? `Finish joining ${inviterName ?? 'your friend'}` : 'Split your first expense. Add a friend or circle, then add a shared expense.'}
               className="p-6 rounded-3xl flex-row items-center bg-primary"
               style={styles.primaryCard}
             >
@@ -125,12 +150,16 @@ export default function FirstActionScreen() {
                 <MaterialIcons name="call-split" size={26} color="#ffffff" />
               </View>
               <View className="flex-1" style={{ marginLeft: 16 }}>
-                <Text className="font-bold text-base text-white">Split your first expense</Text>
+                <Text className="font-bold text-base text-white">
+                  {inviteToken ? `Finish joining ${inviterName ?? 'your friend'}` : 'Split your first expense'}
+                </Text>
                 <Text className="text-xs text-white/85 mt-0.5">
-                  Add a friend or circle, then split a bill or any shared cost together
+                  {inviteToken
+                    ? 'Accept the invite and start splitting together'
+                    : 'Add a friend or circle, then split a bill or any shared cost together'}
                 </Text>
               </View>
-              {pending === 'friend' ? (
+              {(pending === 'friend' || pending === 'invite') ? (
                 <ActivityIndicator size="small" color="#ffffff" />
               ) : (
                 <MaterialIcons name="arrow-forward-ios" size={16} color="#ffffff" />
