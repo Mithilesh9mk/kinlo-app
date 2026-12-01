@@ -8,7 +8,7 @@ import { SkeletonListRow } from '../../components/Skeleton';
 import { useToast } from '../../components/Toast';
 import { useAlert } from '../../components/AppAlert';
 import { formatINR, tabularNums } from '../../lib/format';
-import { fetchMyPlan, FREE_ACTIVE_REMINDERS } from '../../lib/plan';
+import { BILLING_LIVE, fetchMyPlan, FREE_ACTIVE_REMINDERS } from '../../lib/plan';
 import {
   PersonalReminder,
   ReminderRecurrence,
@@ -155,7 +155,7 @@ export default function RemindersScreen() {
           `The free plan includes ${FREE_ACTIVE_REMINDERS} active reminders. Kinlo Gold removes the limit, and is available with a coupon code while subscriptions aren't on sale yet.`,
           [
             { text: 'Not now', style: 'cancel' },
-            { text: 'See Gold', onPress: () => router.push('/gold' as any) },
+            { text: BILLING_LIVE ? 'See Gold' : 'Redeem a coupon', onPress: () => router.push('/gold' as any) },
           ],
         );
         return;

@@ -210,6 +210,9 @@ export default function PermissionsScreen() {
                 <Text className="text-xs text-on-surface-variant/80 leading-relaxed mt-0.5">
                   Lets Kinlo notify you when a friend adds an expense, settles up with you or sends a reminder.
                 </Text>
+                <Text className="text-xs text-on-surface-variant/80 leading-relaxed mt-1">
+                  Kinlo may send one reminder at 10 PM when money is still open. Turn it off in Profile.
+                </Text>
                 {statusLine(notifState) && (
                   <Text className="text-xs font-bold mt-1" style={{ color: notifState === 'granted' ? '#004c22' : '#b45309' }}>
                     {statusLine(notifState)}

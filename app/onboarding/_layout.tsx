@@ -9,7 +9,6 @@ export default function OnboardingLayout() {
       <Stack.Screen name="name-setup" />
       <Stack.Screen name="avatar" />
       <Stack.Screen name="permissions" />
-      <Stack.Screen name="sync" />
       <Stack.Screen name="first-action" />
     </Stack>
   );

@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { View, Text, Image, StyleSheet, Animated, Dimensions, AccessibilityInfo } from 'react-native';
+import { View, Text, StyleSheet, Share, Animated, Dimensions, AccessibilityInfo } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,6 +11,11 @@ import { useSprout } from '../../lib/sprout/useSprout';
 import { useSproutTalk } from '../../lib/sprout/useSproutTalk';
 import { milestoneLine } from '../../lib/sprout/habits';
 import { maybeAskSettleReminderPermission } from '../../lib/sprout/reminder';
+import { supabase } from '../../lib/supabase';
+import { useToast } from '../../components/Toast';
+import { sendDebtNudge, describeNudgeResult } from '../../lib/debtNudges';
+import { getMyInvite } from '../../lib/friendInvites';
+import { inviteForOwedMessage } from '../../lib/inviteMessage';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -101,9 +106,45 @@ export default function SuccessScreen() {
     .filter(Boolean)
     .join(' · ');
 
-  // Held so View Details can stop the auto-redirect to Home from firing on
-  // top of the screen it opens.
-  const redirectTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const { showToast } = useToast();
+
+  // Context for the follow-up actions. All optional: a missing param just
+  // means that button is not offered.
+  const str = (v: unknown) => (Array.isArray(v) ? v[0] : v) as string | undefined;
+  const ctxGroupId = str(params.groupId) || '';
+  const ctxFriendId = str(params.ctxFriendId) || '';
+  const ctxFriendName = str(params.ctxFriendName) || '';
+  const remindId = str(params.remindId) || '';
+  const remindName = str(params.remindName) || '';
+  const remindFirst = remindName.trim().split(/\s+/)[0] || 'friend';
+  const isNew = kind === 'added' || (kind === '' && titleText === 'Expense Added!');
+
+  // Group name for the next expense's header label, and whether the person who
+  // owes you is on Kinlo yet. Both are cheap reads; if either fails, the
+  // label is left out and the Remind button (not Invite) is the fallback,
+  // which reports truthfully if they cannot be reached.
+  const [groupName, setGroupName] = useState('');
+  const [isPlaceholder, setIsPlaceholder] = useState(false);
+  const [reminding, setReminding] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        if (ctxGroupId) {
+          const { data } = await supabase.from('groups').select('title').eq('id', ctxGroupId).maybeSingle();
+          if (!cancelled && data?.title) setGroupName(String(data.title));
+        }
+        if (remindId) {
+          const { data } = await supabase.from('users').select('is_placeholder').eq('id', remindId).maybeSingle();
+          if (!cancelled && data?.is_placeholder === true) setIsPlaceholder(true);
+        }
+      } catch {
+        /* optional extras only */
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [ctxGroupId, remindId]);
 
   // Animation values
   const checkScale = useRef(new Animated.Value(0)).current;
@@ -113,9 +154,6 @@ export default function SuccessScreen() {
   const cardOpacity = useRef(new Animated.Value(0)).current;
   const textOpacity = useRef(new Animated.Value(0)).current;
   const buttonsOpacity = useRef(new Animated.Value(0)).current;
-
-  // Countdown timer state
-  const [countdown, setCountdown] = useState(5);
 
   // Confetti particles configuration
   const [confettiParticles, setConfettiParticles] = useState<ConfettiConfig[]>([]);
@@ -215,22 +253,8 @@ export default function SuccessScreen() {
       { iterations: 3 }
     ).start();
 
-    // Countdown Timer and auto redirect
-    const interval = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          handleNavigateHome();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    redirectTimer.current = interval;
-
     return () => {
       cancelled = true;
-      clearInterval(interval);
     };
   }, []);
 
@@ -244,10 +268,65 @@ export default function SuccessScreen() {
       handleNavigateHome();
       return;
     }
-    if (redirectTimer.current) clearInterval(redirectTimer.current);
     // Home first so Back from the detail returns there, not to the flow.
     router.replace('/');
     router.push({ pathname: `/transaction/${transactionId}` });
+  };
+
+  // Start a fresh expense. The form was already emptied after posting
+  // (resetAfterPost in split.tsx), so this opens like any new expense, with
+  // the same circle or friend pre-selected.
+  const handleAddAnother = () => {
+    router.replace({
+      pathname: '/expense/amount',
+      params: ctxGroupId
+        ? { groupId: ctxGroupId, groupName }
+        : ctxFriendId
+          ? { friendId: ctxFriendId, friendName: ctxFriendName }
+          : {},
+    });
+  };
+
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
+  const handleRemind = async () => {
+    if (reminding || !remindId) return;
+    setReminding(true);
+    try {
+      const { data: authData } = await supabase.auth.getUser();
+      const senderName = authData?.user?.user_metadata?.full_name || 'Someone';
+      const result = await sendDebtNudge(remindId, senderName);
+      if (result.reason === 'unreachable' && mountedRef.current) setIsPlaceholder(true);
+      showToast(describeNudgeResult(result, remindName || 'this friend'));
+    } catch (err: any) {
+      console.warn('Could not send reminder:', err?.message);
+      showToast('Could not send a reminder right now.');
+    } finally {
+      if (mountedRef.current) setReminding(false);
+    }
+  };
+
+  const handleInvite = async () => {
+    if (inviting) return;
+    setInviting(true);
+    try {
+      let connectLink: string | null = null;
+      try {
+        connectLink = (await getMyInvite()).link;
+      } catch {
+        /* still invite without the connect link */
+      }
+      // No amount: the share is not known on this screen, so none is quoted.
+      await Share.share({ message: inviteForOwedMessage(remindName || null, null, connectLink) });
+    } catch (err: any) {
+      console.warn('Invite share failed:', err?.message);
+    } finally {
+      if (mountedRef.current) setInviting(false);
+    }
   };
 
   return (
@@ -412,15 +491,53 @@ export default function SuccessScreen() {
         </Animated.View>
       </View>
 
-      {/* Bottom Action CTAs with countdown timer */}
+      {/* Bottom Action CTAs. No auto-redirect: the screen stays until you choose. */}
       <Animated.View
         style={{ opacity: buttonsOpacity }}
         className="px-6 pb-10 space-y-3 w-full max-w-sm mx-auto"
       >
-        {/* Auto dismiss banner */}
-        <Text className="text-xs text-on-surface-variant text-center font-medium mb-2">
-          {countdown > 0 ? `Returning to Home in ${countdown}s...` : 'Redirecting...'}
-        </Text>
+        {/* Follow-ups: only for a new expense */}
+        {isNew ? (
+          <View className="flex-row" style={{ gap: 12 }}>
+            <AnimatedPressable
+              scaleTo={0.9}
+              onPress={handleAddAnother}
+              accessibilityRole="button"
+              accessibilityLabel="Add another expense"
+              style={{
+                backgroundColor: 'rgba(255, 255, 255, 0.72)',
+                borderWidth: 1,
+                borderColor: 'rgba(255, 255, 255, 0.35)',
+              }}
+              className="flex-1 h-12 rounded-2xl flex-row items-center justify-center shadow-sm"
+            >
+              <MaterialIcons name="add" size={20} color="#004c22" />
+              <Text className="text-primary font-semibold text-sm" style={{ marginLeft: 6 }}>Add another</Text>
+            </AnimatedPressable>
+            {remindId ? (
+              <AnimatedPressable
+                scaleTo={0.9}
+                onPress={isPlaceholder ? handleInvite : handleRemind}
+                disabled={isPlaceholder ? inviting : reminding}
+                accessibilityRole="button"
+                accessibilityLabel={isPlaceholder ? `Invite ${remindFirst} to Kinlo` : `Remind ${remindFirst}`}
+                style={{
+                  backgroundColor: 'rgba(255, 255, 255, 0.72)',
+                  borderWidth: 1,
+                  borderColor: 'rgba(255, 255, 255, 0.35)',
+                }}
+                className="flex-1 h-12 rounded-2xl flex-row items-center justify-center shadow-sm"
+              >
+                <MaterialIcons name={isPlaceholder ? 'person-add' : 'notifications-none'} size={20} color="#004c22" />
+                <Text className="text-primary font-semibold text-sm" style={{ marginLeft: 6 }} numberOfLines={1}>
+                  {isPlaceholder
+                    ? `Invite ${remindFirst}`
+                    : reminding ? 'Sending…' : `Remind ${remindFirst}`}
+                </Text>
+              </AnimatedPressable>
+            ) : null}
+          </View>
+        ) : null}
 
         {/* View Details */}
         <AnimatedPressable

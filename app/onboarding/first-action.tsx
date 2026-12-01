@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { useToast } from '../../components/Toast';
+import { getPendingInvite, clearPendingInvite, previewInvite } from '../../lib/friendInvites';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -61,7 +62,11 @@ export default function FirstActionScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { showToast } = useToast();
-  const [pending, setPending] = useState<'friend' | 'scan' | 'skip' | null>(null);
+  const [pending, setPending] = useState<'friend' | 'scan' | 'skip' | 'invite' | null>(null);
+  // A friend invite opened before/during sign-up. When set, "Finish joining"
+  // replaces "Add a friend" as the main card.
+  const [inviteToken, setInviteToken] = useState<string | null>(null);
+  const [inviterName, setInviterName] = useState<string | null>(null);
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(30)).current;
@@ -73,7 +78,23 @@ export default function FirstActionScreen() {
     ]).start();
   }, []);
 
-  const finish = async (choice: 'friend' | 'scan' | 'skip') => {
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const token = await getPendingInvite();
+      if (!alive || !token) return;
+      setInviteToken(token);
+      const res = await previewInvite(token);
+      if (alive && res.status === 'ok' && res.preview.fullName?.trim()) {
+        setInviterName(res.preview.fullName.trim());
+      }
+    })().catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const finish = async (choice: 'friend' | 'scan' | 'skip' | 'invite') => {
     setPending(choice);
     const ok = await completeOnboarding();
     if (ok === 'duplicate_phone') {
@@ -88,10 +109,14 @@ export default function FirstActionScreen() {
     }
     // Land on Home first so back from Friends/Finance returns to Home
     // instead of exiting the app (onboarding is the only stack entry).
+    // For the invite choice, clear the parked token before leaving onboarding
+    // so the root layout's pending-invite effect does not push it a second time.
+    if (choice === 'invite' && inviteToken) await clearPendingInvite();
     router.replace('/');
     // The extra push is best-effort: if it throws, the user is already on Home.
     try {
       if (choice === 'friend') router.push('/friends');
+      else if (choice === 'invite' && inviteToken) router.push(`/invite/${inviteToken}`);
       else if (choice === 'scan') router.push('/finance');
     } catch (e) {
       console.warn('First-action navigation failed:', e);
@@ -108,48 +133,58 @@ export default function FirstActionScreen() {
           <View className="space-y-2 items-center">
             <Text className="font-display-lg text-3xl font-bold text-primary text-center">One quick start</Text>
             <Text className="text-sm text-on-surface-variant/80 font-medium text-center leading-relaxed max-w-[280px]">
-              Pick one to get real data in your ledger right away.
+              Start with a shared expense, or track your own spending.
             </Text>
           </View>
 
           <View className="space-y-4">
             <AnimatedPressable
-              onPress={() => finish('friend')}
+              onPress={() => finish(inviteToken ? 'invite' : 'friend')}
               disabled={pending !== null}
-              className="p-6 rounded-3xl flex-row items-center"
-              style={styles.card}
+              accessibilityRole="button"
+              accessibilityLabel={inviteToken ? `Finish joining ${inviterName ?? 'your friend'}` : 'Split your first expense. Add a friend or circle, then add a shared expense.'}
+              className="p-6 rounded-3xl flex-row items-center bg-primary"
+              style={styles.primaryCard}
             >
-              <View className="w-14 h-14 rounded-full bg-[#caead6] items-center justify-center">
-                <MaterialIcons name="person-add" size={26} color="#004c22" />
+              <View className="w-14 h-14 rounded-full items-center justify-center" style={{ backgroundColor: 'rgba(255,255,255,0.18)' }}>
+                <MaterialIcons name="call-split" size={26} color="#ffffff" />
               </View>
               <View className="flex-1" style={{ marginLeft: 16 }}>
-                <Text className="font-bold text-base text-primary">Add a friend</Text>
-                <Text className="text-xs text-on-surface-variant/80 mt-0.5">Start splitting bills together</Text>
+                <Text className="font-bold text-base text-white">
+                  {inviteToken ? `Finish joining ${inviterName ?? 'your friend'}` : 'Split your first expense'}
+                </Text>
+                <Text className="text-xs text-white/85 mt-0.5">
+                  {inviteToken
+                    ? 'Accept the invite and start splitting together'
+                    : 'Add a friend or circle, then split a bill or any shared cost together'}
+                </Text>
               </View>
-              {pending === 'friend' ? (
-                <ActivityIndicator size="small" color="#004c22" />
+              {(pending === 'friend' || pending === 'invite') ? (
+                <ActivityIndicator size="small" color="#ffffff" />
               ) : (
-                <MaterialIcons name="arrow-forward-ios" size={16} color="#004c22" />
+                <MaterialIcons name="arrow-forward-ios" size={16} color="#ffffff" />
               )}
             </AnimatedPressable>
 
             <AnimatedPressable
               onPress={() => finish('scan')}
               disabled={pending !== null}
-              className="p-6 rounded-3xl flex-row items-center"
+              accessibilityRole="button"
+              accessibilityLabel="Or track your own spending by scanning a screenshot"
+              className="px-4 py-3 rounded-2xl flex-row items-center"
               style={styles.card}
             >
-              <View className="w-14 h-14 rounded-full items-center justify-center" style={{ backgroundColor: 'rgba(217,119,6,0.14)' }}>
-                <MaterialIcons name="document-scanner" size={26} color="#d97706" />
+              <View className="w-9 h-9 rounded-full items-center justify-center" style={{ backgroundColor: 'rgba(217,119,6,0.14)' }}>
+                <MaterialIcons name="document-scanner" size={18} color="#d97706" />
               </View>
-              <View className="flex-1" style={{ marginLeft: 16 }}>
-                <Text className="font-bold text-base text-primary">Scan a screenshot</Text>
-                <Text className="text-xs text-on-surface-variant/80 mt-0.5">Track your own spending in seconds</Text>
+              <View className="flex-1" style={{ marginLeft: 12 }}>
+                <Text className="font-semibold text-sm text-primary">Or track your own spending</Text>
+                <Text className="text-xs text-on-surface-variant/80 mt-0.5">Scan a payment screenshot</Text>
               </View>
               {pending === 'scan' ? (
                 <ActivityIndicator size="small" color="#004c22" />
               ) : (
-                <MaterialIcons name="arrow-forward-ios" size={16} color="#004c22" />
+                <MaterialIcons name="arrow-forward-ios" size={14} color="#004c22" />
               )}
             </AnimatedPressable>
           </View>
@@ -170,6 +205,13 @@ export default function FirstActionScreen() {
 }
 
 const styles = StyleSheet.create({
+  primaryCard: {
+    shadowColor: '#004c22',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 20,
+    elevation: 4,
+  },
   card: {
     backgroundColor: 'rgba(255, 255, 255, 0.72)',
     borderWidth: 1,

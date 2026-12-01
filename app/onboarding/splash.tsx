@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import { View, Text, Animated, StyleSheet, Dimensions } from 'react-native';
+import React, { useCallback, useEffect, useRef } from 'react';
+import { View, Text, Animated, StyleSheet, Dimensions, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,6 +14,17 @@ export default function SplashScreen() {
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(20)).current;
   const leafFloat = useRef(new Animated.Value(0)).current;
+
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const advancedRef = useRef(false);
+
+  // Shared by the auto-advance timer and tap-to-skip; runs at most once.
+  const advance = useCallback(() => {
+    if (advancedRef.current) return;
+    advancedRef.current = true;
+    if (timerRef.current) clearTimeout(timerRef.current);
+    router.replace('/onboarding/value');
+  }, [router]);
 
   useEffect(() => {
     // Fade in logo and slide up slightly
@@ -47,15 +58,20 @@ export default function SplashScreen() {
     ).start();
 
     // Auto-advance to the value-prop slides after 2.5 seconds
-    const timer = setTimeout(() => {
-      router.replace('/onboarding/value');
-    }, 2800);
+    timerRef.current = setTimeout(advance, 2800);
 
-    return () => clearTimeout(timer);
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
   }, []);
 
   return (
-    <View className="flex-1 bg-background justify-between py-12 px-6 items-center">
+    <Pressable
+      onPress={advance}
+      accessibilityRole="button"
+      accessibilityLabel="Continue"
+      className="flex-1 bg-background justify-between py-12 px-6 items-center"
+    >
       {/* Top spacing */}
       <View />
 
@@ -81,7 +97,7 @@ export default function SplashScreen() {
 
       {/* Bottom spacer keeps the logo centred (justify-between) */}
       <View />
-    </View>
+    </Pressable>
   );
 }
 

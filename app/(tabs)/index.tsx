@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { View, Text, ScrollView, TextInput, FlatList, ActivityIndicator, RefreshControl } from 'react-native';
+import { View, Text, ScrollView, TextInput, FlatList, ActivityIndicator, RefreshControl, Modal, Pressable } from 'react-native';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { AnimatedListItem } from '../../components/AnimatedListItem';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -163,6 +163,9 @@ export default function HomeScreen() {
 
   const [friendsList, setFriendsList] = useState<Friend[]>([]);
   const [recentActivity, setRecentActivity] = useState<RecentActivity[]>([]);
+  // Circles the user belongs to. null = unknown (not loaded or the query failed):
+  // the checklist then treats the step as not done (fail closed).
+  const [circleCount, setCircleCount] = useState<number | null>(null);
   const [monthlySpend, setMonthlySpend] = useState(0);
   // This month's personal spending, driving the card below. null = not
   // loaded yet, so the card renders nothing rather than flashing "₹0.00"
@@ -274,6 +277,23 @@ export default function HomeScreen() {
       setRecentActivity(recent);
       setStaleSources((prev) => ({ ...prev, recent: cachedAt }));
       markLoad('recent', true);
+      // Only the first-run checklist needs the circle count, so skip the query
+      // once there is activity. Failure leaves it null (step shown as not done).
+      if (recent.length === 0) {
+        try {
+          const { data: authData } = await supabase.auth.getUser();
+          const uid = authData?.user?.id;
+          if (uid) {
+            const { count, error } = await supabase
+              .from('group_members')
+              .select('group_id', { count: 'exact', head: true })
+              .eq('user_id', uid);
+            setCircleCount(error ? null : (count ?? 0));
+          }
+        } catch {
+          setCircleCount(null);
+        }
+      }
     } catch (e) {
       console.error('Failed to fetch recent activity:', e);
       markLoad('recent', false);
@@ -569,6 +589,9 @@ export default function HomeScreen() {
 
   // Modal Input State
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  // Balance detail sheet: who owes whom. Opened by tapping the Home balance.
+  const [isBalanceSheetOpen, setIsBalanceSheetOpen] = useState(false);
+  const [isFabMenuOpen, setIsFabMenuOpen] = useState(false);
 
   const getBorderColor = (friend: Friend) => {
     if (friend.status === 'owed') return 'border-primary';
@@ -625,11 +648,9 @@ export default function HomeScreen() {
   // fail. Same condition that renders the "Get started" checklist in the
   // recent-activity list below, so the two cannot disagree.
   const getStartedVisible = !activityLoading && loadStatus.recent !== 'failed' && recentActivity.length === 0;
-  // Nothing to settle on a fresh account: balances are known and there is no
-  // individual outstanding balance (balanceRows is already filtered to
-  // |balance| > 0.005). Uses the per-friend rows, not the net total, so two
-  // friends netting to zero still keep the button.
-  const hideSettleUp = getStartedVisible && !balancesLoading && !balanceFailed && balanceRows.length === 0;
+  // Settle Up stays visible once balances are known, even when nothing is owed
+  // (Add expense lives on the + button). Hidden only while loading or failed.
+  const hideSettleUp = balancesLoading || balanceFailed;
 
   // Plain label: /settle-up can't be preselected from the aggregate home
   // balance (a friend's balance may span scopes; friend/[id] makes the user pick).
@@ -732,47 +753,6 @@ export default function HomeScreen() {
         <Text className="px-6 pt-3 pb-1 font-bold text-lg text-surface-tint">
           {greeting}{userFirstName ? `, ${userFirstName}` : ''}
         </Text>
-
-        {/* Sprout hero: first card under the greeting. Renders nothing when
-            Show Sprout is off. */}
-        <View className="px-6">
-          <SproutHomeCard className="mt-1 mb-3" />
-        </View>
-
-        {/* A pending connection request is a decision waiting on the user, so
-            it gets its own row here rather than only a count in the history
-            badge. Opens Activity, where the requests are listed and answered.
-            Renders nothing when there are none. */}
-        {pendingConnectionCount > 0 && (
-          <View className="px-6 mt-1 mb-1">
-            <AnimatedPressable
-              onPress={() => router.push('/activity')}
-              className="liquid-glass rounded-2xl p-4 flex-row items-center gap-3"
-              accessibilityRole="button"
-              accessibilityLabel={`Connection request waiting. ${pendingConnectionCount} ${pendingConnectionCount === 1 ? 'person wants' : 'people want'} to connect. Review`}
-            >
-              <View className="w-10 h-10 rounded-full items-center justify-center bg-surface-container">
-                <MaterialIcons name="person-add" size={20} color="#004c22" />
-              </View>
-              <View className="flex-1">
-                <Text className="font-semibold text-sm text-on-surface" numberOfLines={1}>
-                  Connection request waiting
-                </Text>
-                <Text className="text-xs text-on-surface-variant mt-0.5" numberOfLines={1}>
-                  {pendingConnectionCount === 1
-                    ? '1 person wants to connect — review'
-                    : `${pendingConnectionCount} people want to connect — review`}
-                </Text>
-              </View>
-              <MaterialIcons name="chevron-right" size={20} color="#707a6f" />
-            </AnimatedPressable>
-          </View>
-        )}
-
-        {/* Own-number nudge: renders nothing unless the number is missing. */}
-        <View className="px-6">
-          <AddNumberCard className="mt-1 mb-3" />
-        </View>
 
         {/* Friends row: a horizontally-scrolling strip plus a fixed "View
             All" button outside it. View All used to be the last item INSIDE
@@ -887,20 +867,32 @@ export default function HomeScreen() {
                 </AnimatedPressable>
               </View>
             ) : (
-              <>
+              <AnimatedPressable
+                onPress={() => balanceRows.length > 0 && setIsBalanceSheetOpen(true)}
+                disabled={balanceRows.length === 0}
+                className="items-center"
+                accessibilityRole="button"
+                accessibilityLabel={balanceRows.length > 0 ? `${getBalanceCardLabel()} ${getBalanceCardAmount()}. See who owes whom` : `${getBalanceCardLabel()} ${getBalanceCardAmount()}`}
+              >
                 <Text
-                  className={`text-5xl font-bold ${showBalanceSplit ? 'mb-2' : 'mb-6'} ${getBalanceCardColor()}`}
+                  className={`text-5xl font-bold ${showBalanceSplit ? 'mb-2' : balanceRows.length > 0 ? 'mb-1' : 'mb-6'} ${getBalanceCardColor()}`}
                   style={tabularNums}
                   numberOfLines={1}
                   adjustsFontSizeToFit
                   minimumFontScale={0.6}
                 >{getBalanceCardAmount()}</Text>
                 {showBalanceSplit && (
-                  <Text className="text-xs text-on-surface-variant mb-6" style={tabularNums}>
+                  <Text className="text-xs text-on-surface-variant mb-1" style={tabularNums}>
                     {`Owed ${formatINR(splitOwed)} · You owe ${formatINR(splitOwe)}`}
                   </Text>
                 )}
-              </>
+                {balanceRows.length > 0 && (
+                  <View className="flex-row items-center mb-5">
+                    <Text className="text-xs font-semibold text-primary">See who</Text>
+                    <MaterialIcons name="chevron-right" size={16} color="#004c22" />
+                  </View>
+                )}
+              </AnimatedPressable>
             )}
             <View className="flex-row gap-3 w-full">
               {!hideSettleUp && (
@@ -926,6 +918,47 @@ export default function HomeScreen() {
               </AnimatedPressable>
             </View>
           </View>
+        </View>
+
+        {/* Sprout hero: third card (friends strip, balance, Sprout), so the habit card never
+            outranks "who do I owe". Renders nothing when Show Sprout is off. */}
+        <View className="px-6">
+          <SproutHomeCard className="mt-1 mb-3" />
+        </View>
+
+        {/* A pending connection request is a decision waiting on the user, so
+            it gets its own row here rather than only a count in the history
+            badge. Opens Activity, where the requests are listed and answered.
+            Renders nothing when there are none. */}
+        {pendingConnectionCount > 0 && (
+          <View className="px-6 mt-1 mb-1">
+            <AnimatedPressable
+              onPress={() => router.push('/activity')}
+              className="liquid-glass rounded-2xl p-4 flex-row items-center gap-3"
+              accessibilityRole="button"
+              accessibilityLabel={`Connection request waiting. ${pendingConnectionCount} ${pendingConnectionCount === 1 ? 'person wants' : 'people want'} to connect. Review`}
+            >
+              <View className="w-10 h-10 rounded-full items-center justify-center bg-surface-container">
+                <MaterialIcons name="person-add" size={20} color="#004c22" />
+              </View>
+              <View className="flex-1">
+                <Text className="font-semibold text-sm text-on-surface" numberOfLines={1}>
+                  Connection request waiting
+                </Text>
+                <Text className="text-xs text-on-surface-variant mt-0.5" numberOfLines={1}>
+                  {pendingConnectionCount === 1
+                    ? '1 person wants to connect — review'
+                    : `${pendingConnectionCount} people want to connect — review`}
+                </Text>
+              </View>
+              <MaterialIcons name="chevron-right" size={20} color="#707a6f" />
+            </AnimatedPressable>
+          </View>
+        )}
+
+        {/* Own-number nudge: renders nothing unless the number is missing. */}
+        <View className="px-6">
+          <AddNumberCard className="mt-1 mb-3" />
         </View>
 
         {/* Personal Spending card — amber. While the first-run "Track your own
@@ -1088,7 +1121,7 @@ export default function HomeScreen() {
                     icon: 'groups',
                     title: 'Create a circle',
                     sub: 'A trip, flat or group of friends',
-                    done: false,
+                    done: (circleCount ?? 0) > 0,
                     go: () => router.push('/group/create' as any),
                   },
                   {
@@ -1096,7 +1129,9 @@ export default function HomeScreen() {
                     icon: 'receipt-long',
                     title: 'Add your first expense',
                     sub: 'Split it any way you like',
-                    done: false,
+                    // This card only renders while there is no activity, so no
+                    // expense exists yet; it flips as soon as one does.
+                    done: recentActivity.length > 0,
                     go: () => router.push('/expense/amount'),
                   },
                 ].map((step, i, arr) => (
@@ -1201,13 +1236,105 @@ export default function HomeScreen() {
         </View>
       </ScrollView>
 
-      {/* Floating Action Button */}
-      <AnimatedPressable 
-        onPress={() => router.push('/expense/amount')}
+      {/* Floating Action Button with a small pop-out: Add expense / Settle up */}
+      <AnimatedPressable
+        onPress={() => setIsFabMenuOpen(true)}
         className="absolute bottom-[100px] right-6 w-16 h-16 rounded-2xl bg-primary items-center justify-center shadow-lg z-30"
+        accessibilityRole="button"
+        accessibilityLabel="Add expense or settle up"
+        accessibilityState={{ expanded: isFabMenuOpen }}
       >
         <MaterialIcons name="add" size={32} color="white" />
       </AnimatedPressable>
+
+      <Modal visible={isFabMenuOpen} transparent animationType="fade" onRequestClose={() => setIsFabMenuOpen(false)}>
+        <Pressable
+          className="flex-1 bg-black/30"
+          onPress={() => setIsFabMenuOpen(false)}
+          accessibilityRole="button"
+          accessibilityLabel="Close menu"
+        />
+        <View className="absolute right-6 bottom-[176px] bg-background rounded-2xl shadow-lg overflow-hidden" style={{ minWidth: 190 }}>
+          <AnimatedPressable
+            onPress={() => { setIsFabMenuOpen(false); router.push('/expense/amount'); }}
+            className="flex-row items-center px-4 border-b border-outline-variant/30"
+            style={{ minHeight: 52 }}
+            accessibilityRole="button"
+            accessibilityLabel="Add expense"
+          >
+            <MaterialIcons name="receipt-long" size={22} color="#004c22" />
+            <Text className="ml-3 text-base font-semibold text-on-surface">Add expense</Text>
+          </AnimatedPressable>
+          <AnimatedPressable
+            onPress={() => { setIsFabMenuOpen(false); router.push('/settle-up'); }}
+            className="flex-row items-center px-4"
+            style={{ minHeight: 52 }}
+            accessibilityRole="button"
+            accessibilityLabel="Settle up"
+          >
+            <MaterialIcons name="payments" size={22} color="#004c22" />
+            <Text className="ml-3 text-base font-semibold text-on-surface">Settle up</Text>
+          </AnimatedPressable>
+        </View>
+      </Modal>
+
+      {/* Balance detail: who owes whom. Opened from the balance on the card
+          above, so the Home screen stays calm. Rows come from the same
+          outstanding list Settle Up uses, largest first. */}
+      <Modal visible={isBalanceSheetOpen} transparent animationType="slide" onRequestClose={() => setIsBalanceSheetOpen(false)}>
+        <View className="flex-1 justify-end bg-black/40">
+          <AnimatedPressable className="flex-1" onPress={() => setIsBalanceSheetOpen(false)} accessibilityLabel="Close" />
+          <View className="bg-background rounded-t-3xl px-6 pt-5" style={{ paddingBottom: Math.max(insets.bottom, 16) + 8, maxHeight: '75%' }}>
+            <View className="flex-row items-center justify-between mb-3">
+              <Text className="text-lg font-bold text-on-surface">Who owes whom</Text>
+              <AnimatedPressable onPress={() => setIsBalanceSheetOpen(false)} accessibilityRole="button" accessibilityLabel="Close" hitSlop={12}>
+                <MaterialIcons name="close" size={22} color="#404940" />
+              </AnimatedPressable>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {[...balanceRows]
+                .sort((x, y) => Math.abs(y.balance) - Math.abs(x.balance))
+                .map((f) => {
+                  const owedToMe = f.balance > 0;
+                  return (
+                    <AnimatedPressable
+                      key={f.id}
+                      onPress={() => {
+                        setIsBalanceSheetOpen(false);
+                        router.push({ pathname: '/friend/[id]', params: { id: f.id, friendName: f.name, friendPhone: f.phoneNumber } } as any);
+                      }}
+                      className="flex-row items-center py-3 border-b border-outline-variant/30"
+                      accessibilityRole="button"
+                      accessibilityLabel={`${f.name} ${owedToMe ? 'owes you' : 'you owe'} ${formatINR(Math.abs(f.balance))}`}
+                    >
+                      <View className="w-10 h-10 mr-3">
+                        <Avatar uri={f.avatarUrl} initials={f.initials} />
+                      </View>
+                      <View className="flex-1 pr-2">
+                        <Text className="font-semibold text-base text-on-surface" numberOfLines={1}>{f.name}</Text>
+                        <Text className="text-xs text-on-surface-variant">{owedToMe ? 'owes you' : 'you owe'}</Text>
+                      </View>
+                      <Text className={`font-bold text-base ${owedToMe ? 'text-primary' : 'text-error'}`} style={tabularNums}>
+                        {owedToMe ? '+' : '-'}{formatINR(Math.abs(f.balance))}
+                      </Text>
+                    </AnimatedPressable>
+                  );
+                })}
+            </ScrollView>
+            <AnimatedPressable
+              onPress={() => {
+                setIsBalanceSheetOpen(false);
+                router.push('/settle-up');
+              }}
+              className="bg-primary py-3.5 rounded-2xl items-center mt-4"
+              accessibilityRole="button"
+              accessibilityLabel="Settle up"
+            >
+              <Text className="text-white font-semibold text-base">Settle Up</Text>
+            </AnimatedPressable>
+          </View>
+        </View>
+      </Modal>
 
       {/* Add Friend Full Modal */}
       <AddFriendModal 

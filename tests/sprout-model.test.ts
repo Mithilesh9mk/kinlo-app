@@ -26,6 +26,7 @@ import {
   levelInfo,
   levelName,
   pointsFrom,
+  quietInfo,
   resolveMood,
   QUIET_MOODS,
   stageFor,
@@ -341,15 +342,43 @@ test('streakInfo: IST midnight boundary', () => {
   assert.deepEqual(streakInfo(c, new Date('2026-11-22T18:31:00Z')), { streakDays: 1, daysQuiet: 1 });
 });
 
-test('inactivity is capped at neutral: no droopy, sad, grumpy or revived, however long away', () => {
-  for (const daysQuiet of [0, 1, 2, 3, 4, 5, 40, 999]) {
-    for (const justRevived of [true, false]) {
-      const m = resolveMood({ ...base, daysQuiet, justRevived });
-      assert.equal(m, 'idle', `daysQuiet ${daysQuiet} justRevived ${justRevived} gave ${m}`);
-    }
-  }
-  // end to end from the counts: a user away for weeks is still idle
-  assert.equal(resolveMood({ ...base, daysQuiet: streakInfo(active('2026-10-01'), NOW).daysQuiet }), 'idle');
+test('quiet moods: sad is reachable after a long quiet spell, never on an active day', () => {
+  assert.equal(resolveMood({ ...base, daysQuiet: 0 }), 'idle');
+  assert.equal(resolveMood({ ...base, daysQuiet: 1 }), 'idle');
+  assert.equal(resolveMood({ ...base, daysQuiet: 2 }), 'droopy');
+  assert.equal(resolveMood({ ...base, daysQuiet: 3 }), 'sad');
+  assert.equal(resolveMood({ ...base, daysQuiet: 4 }), 'sad');
+  assert.equal(resolveMood({ ...base, daysQuiet: 5 }), 'grumpy');
+  assert.equal(resolveMood({ ...base, daysQuiet: 40 }), 'grumpy');
+  assert.equal(resolveMood({ ...base, daysQuiet: 4, justRevived: true }), 'revived');
+  // end to end from counts: a settle-up long ago, then nothing
+  const dq = quietInfo(active('2026-10-01'), NOW).daysQuiet;
+  assert.ok(QUIET_MOODS.includes(resolveMood({ ...base, daysQuiet: dq })));
+});
+
+test('quietInfo: a hand-added expense (intent day) or a settle-up lifts quiet; scans and friends never do', () => {
+  const settled = { ...EMPTY_COUNTS, settlementsByDay: { '2026-11-20': 1 } };
+  const q = quietInfo(settled, NOW).daysQuiet;
+  assert.ok(q >= 3);
+  assert.equal(resolveMood({ ...base, daysQuiet: q }), q >= 5 ? 'grumpy' : 'sad');
+  // split or personal expense added today: same-day active state is never sad
+  const today = istDay(NOW);
+  assert.equal(quietInfo(settled, NOW, today).daysQuiet, 0);
+  assert.equal(resolveMood({ ...base, daysQuiet: 0 }), 'idle');
+  assert.equal(resolveMood({ ...base, daysQuiet: 0, justRevived: true }), 'revived');
+  // settle-up today
+  assert.equal(quietInfo({ ...EMPTY_COUNTS, settlementsByDay: { [today]: 1 } }, NOW).daysQuiet, 0);
+  // scans, friends and bare expense counts do not lift
+  const other = { ...EMPTY_COUNTS, settlementsByDay: { '2026-11-20': 1 }, scansByDay: { [today]: 3 }, friendsByDay: { [today]: 1 }, expensesByDay: { [today]: 2 } };
+  assert.equal(quietInfo(other, NOW).daysQuiet, q);
+  // brand-new user: never sad
+  assert.equal(quietInfo(EMPTY_COUNTS, NOW).daysQuiet, 0);
+  assert.equal(quietInfo(null, NOW).daysQuiet, 0);
+});
+
+test('streak stays settle-up only and ignores the intent day', () => {
+  const c = { ...EMPTY_COUNTS, expensesByDay: { [istDay(NOW)]: 5 } };
+  assert.deepEqual(streakInfo(c, NOW), { streakDays: 0, daysQuiet: 0 });
 });
 
 test('mood priority: growing > celebrate > curious > proud > sleepy > idle', () => {
@@ -363,10 +392,12 @@ test('mood priority: growing > celebrate > curious > proud > sleepy > idle', () 
     hasOpenBalances: false,
     now: at(23),
   };
-  const calm = { ...full, level: 5, event: null, justRevived: false, scanning: false };
+  const calm = { ...full, level: 5, event: null, justRevived: false, scanning: false, daysQuiet: 0 };
   assert.equal(resolveMood(full), 'growing');
   assert.equal(resolveMood({ ...full, level: 5 }), 'celebrate');
-  assert.equal(resolveMood({ ...full, level: 5, event: null }), 'curious');
+  assert.equal(resolveMood({ ...full, level: 5, event: null }), 'revived');
+  assert.equal(resolveMood({ ...full, level: 5, event: null, justRevived: false }), 'curious');
+  assert.equal(resolveMood({ ...full, level: 5, event: null, justRevived: false, scanning: false }), 'grumpy');
   assert.equal(resolveMood(calm), 'proud');
   assert.equal(resolveMood({ ...calm, hasOpenBalances: true }), 'sleepy');
   assert.equal(resolveMood({ ...calm, hasOpenBalances: true, now: at(12) }), 'idle');
@@ -384,38 +415,17 @@ test('wiltFor: 0 until 2 quiet days, then grows, always within 0..1', () => {
   assert.ok(wiltFor(999) <= 1);
 });
 
-test('money can never move a neutral user to a negative mood', () => {
-  const events = [null, 'friendAdded', 'circleJoined', 'scanFinished', 'appOpened'] as const;
-  for (const level of [1, 5, 10])
-    for (const lastSeenLevel of [null, level])
-      for (const event of events)
+test('money can never move mood: balances and amounts do not change a quiet mood', () => {
+  for (const daysQuiet of [0, 1, 2, 3, 5])
+    for (const h of [12, 23]) {
+      const ref = resolveMood({ ...base, daysQuiet, hasOpenBalances: undefined, now: at(h) });
+      if (daysQuiet >= 2) {
         for (const hasOpenBalances of [true, false, undefined])
-          for (const lastOpenAt of [null, 0, NOON.getTime()])
-            for (const daysQuiet of [0, 1, undefined])
-              for (const h of [3, 12, 23]) {
-                const m = resolveMood({
-                  level, lastSeenLevel, event, scanning: false, hasOpenBalances, lastOpenAt, daysQuiet, now: at(h),
-                });
-                assert.ok(!QUIET_MOODS.includes(m), `${m} from balances alone`);
-              }
-});
-
-test('negative moods never occur, whatever else is set', () => {
-  const events = [null, 'settled', 'circleSquared', 'expenseLogged', 'friendAdded', 'scanStarted', 'appOpened'] as const;
-  for (const level of [1, 5, 10])
-    for (const lastSeenLevel of [null, 1, 10])
-      for (const event of events)
-        for (const scanning of [true, false])
-          for (const justRevived of [true, false])
-            for (const hasOpenBalances of [true, false, undefined])
-              for (const daysQuiet of [undefined, -3, NaN, 0, 1, 2, 3, 4, 5, 9])
-                for (const h of [3, 12, 23]) {
-                  const m = resolveMood({
-                    level, lastSeenLevel, event, scanning, justRevived, hasOpenBalances, daysQuiet, now: at(h),
-                  });
-                  assert.ok(!QUIET_MOODS.includes(m), `${m} with daysQuiet ${daysQuiet}`);
-                  assert.notEqual(m, 'revived');
-                }
+          assert.equal(resolveMood({ ...base, daysQuiet, hasOpenBalances, now: at(h) }), ref);
+      }
+    }
+  for (const hasOpenBalances of [true, undefined])
+    assert.ok(!QUIET_MOODS.includes(resolveMood({ ...base, daysQuiet: 0, hasOpenBalances })));
 });
 
 // ---- endless levels and eras ----

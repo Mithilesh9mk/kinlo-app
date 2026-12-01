@@ -14,7 +14,7 @@ import { listPersonalTransactions } from '../lib/personalTransactions';
 import { readCache, writeCache, isLikelyNetworkError } from '../lib/offlineCache';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { formatINR, tabularNums } from '../lib/format';
-import { fetchMyPlan } from '../lib/plan';
+import { BILLING_LIVE, fetchMyPlan } from '../lib/plan';
 import { shareStatementCsv } from '../lib/statementCsv';
 import { useToast } from '../components/Toast';
 import { useAlert } from '../components/AppAlert';
@@ -482,10 +482,12 @@ export default function StatementScreen() {
       if (plan.plan !== 'gold') {
         showAlert(
           'Export is a Gold feature',
-          'Kinlo Gold lets you export your statement as a CSV spreadsheet.',
+          BILLING_LIVE
+            ? 'Kinlo Gold lets you export your statement as a CSV spreadsheet.'
+            : "Kinlo Gold lets you export your statement as a CSV spreadsheet. Gold subscriptions aren't on sale yet, but a coupon code unlocks it.",
           [
             { text: 'Not now', style: 'cancel' },
-            { text: 'See Gold', onPress: () => router.push('/gold' as any) },
+            { text: BILLING_LIVE ? 'See Gold' : 'Redeem a coupon', onPress: () => router.push('/gold' as any) },
           ],
         );
         return;

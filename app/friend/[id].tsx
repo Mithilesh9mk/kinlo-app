@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, ScrollView, Modal } from 'react-native';
+import { View, Text, ScrollView, Modal, Share } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Avatar } from '../../components/Avatar';
 import { Skeleton, SkeletonListRow } from '../../components/Skeleton';
@@ -16,6 +16,8 @@ import { readCache, writeCache, isLikelyNetworkError } from '../../lib/offlineCa
 import { OfflineBanner } from '../../components/OfflineBanner';
 import { sendDebtNudge, describeNudgeResult } from '../../lib/debtNudges';
 import { formatINR, tabularNums } from '../../lib/format';
+import { getMyInvite } from '../../lib/friendInvites';
+import { inviteForOwedMessage } from '../../lib/inviteMessage';
 import { SproutCompare } from '../../components/sprout/SproutCompare';
 import { useSprout } from '../../lib/sprout/useSprout';
 import { fetchFriendSprout, type FriendSprout } from '../../lib/sprout/friends';
@@ -112,6 +114,28 @@ export default function FriendDetailScreen() {
   const [isRequestPopupOpen, setIsRequestPopupOpen] = useState(false);
 
   const [nudgeSending, setNudgeSending] = useState(false);
+
+  // A placeholder friend has no Kinlo account, so a reminder cannot reach them.
+  // Unknown (query blocked, offline) counts as "not a placeholder": no invite button.
+  const [isPlaceholder, setIsPlaceholder] = useState(false);
+  const [inviteSharing, setInviteSharing] = useState(false);
+  useEffect(() => {
+    setIsPlaceholder(false);
+    if (!friendId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { supabase } = await import('../../lib/supabase');
+        const { data } = await supabase.from('users').select('is_placeholder').eq('id', friendId).maybeSingle();
+        if (!cancelled && data?.is_placeholder === true) setIsPlaceholder(true);
+      } catch {
+        /* fail soft */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [friendId]);
 
   // Sprout comparison: cosmetic, fails soft, never depends on money data.
   const mySprout = useSprout();
@@ -526,12 +550,33 @@ export default function FriendDetailScreen() {
       const senderName = authData?.user?.user_metadata?.full_name || 'Someone';
 
       const result = await sendDebtNudge(friendId, senderName);
+      if (result.reason === 'unreachable') setIsPlaceholder(true);
       triggerToast(describeNudgeResult(result, friend.name || 'this friend'));
     } catch (err: any) {
       console.error('Could not send reminder:', err);
       triggerToast('Could not send a reminder right now.');
     } finally {
       setNudgeSending(false);
+    }
+  };
+
+  // Invite a friend who is not on Kinlo, with what they owe and where to get the app.
+  const handleInviteFriend = async () => {
+    if (inviteSharing) return;
+    setInviteSharing(true);
+    try {
+      let connectLink: string | null = null;
+      try {
+        connectLink = (await getMyInvite()).link;
+      } catch {
+        /* still invite without the connect link */
+      }
+      const owed = friend.status === 'owed' ? friend.balance : null;
+      await Share.share({ message: inviteForOwedMessage(friend.name || null, owed, connectLink) });
+    } catch (err: any) {
+      console.warn('Invite share failed:', err?.message);
+    } finally {
+      setInviteSharing(false);
     }
   };
 
@@ -795,7 +840,6 @@ export default function FriendDetailScreen() {
                   <Text className="text-primary font-semibold text-xs uppercase tracking-wider">You are owed</Text>
                 </View>
                 <Text className="text-4xl font-bold text-primary" style={tabularNums} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{formatINR(friend.balance, { signed: true })}</Text>
-                {renderBreakdown()}
                 <AnimatedPressable
                   onPress={handleSendReminder}
                   disabled={nudgeSending}
@@ -807,6 +851,22 @@ export default function FriendDetailScreen() {
                     {nudgeSending ? 'Sending…' : 'Send Reminder'}
                   </Text>
                 </AnimatedPressable>
+                {renderBreakdown()}
+                {isPlaceholder && (
+                  <AnimatedPressable
+                    onPress={handleInviteFriend}
+                    disabled={inviteSharing}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Invite ${friend.name || 'friend'} to Kinlo`}
+                    className="flex-row items-center gap-1.5 mt-2 px-4 py-2 rounded-full border border-primary active:scale-95 duration-100"
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <MaterialIcons name="person-add-alt" size={16} color="#004c22" />
+                    <Text className="text-primary font-semibold text-xs" numberOfLines={1}>
+                      {`Invite ${((friend.name || '').trim().split(/\s+/)[0]) || 'friend'} · ${formatINR(friend.balance)}`}
+                    </Text>
+                  </AnimatedPressable>
+                )}
                 {friend.balance > 0.01 && (
                   <Text className="text-xs text-on-surface-variant text-center mt-2 max-w-full" numberOfLines={1}>
                     {(() => {
@@ -861,7 +921,13 @@ export default function FriendDetailScreen() {
                 borderColor: 'rgba(255, 255, 255, 0.35)',
               }}
             >
-              <Text className={emphasiseSettle ? 'text-white font-semibold text-base' : 'text-primary font-semibold text-base'}>Settle Up</Text>
+              <Text
+                className={emphasiseSettle ? 'text-white font-semibold text-base' : 'text-primary font-semibold text-base'}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.6}
+                style={hasData && friend.balance > 0.01 ? tabularNums : undefined}
+              >{hasData && friend.balance > 0.01 ? `Settle ${formatINR(friend.balance)}` : 'Settle Up'}</Text>
             </AnimatedPressable>
           </View>
 

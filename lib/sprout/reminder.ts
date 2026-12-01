@@ -21,7 +21,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { ensureReminderPermission } from '../personalReminders';
 import { fetchBalances } from '../balances';
-import { REMINDER_BODY, REMINDER_TITLE, reminderPlan, reminderPrefOn } from './habits';
+import { REMINDER_BODY, REMINDER_DATA_KIND, REMINDER_TITLE, reminderPlan, reminderPrefOn } from './habits';
 
 const KEY = '@kinlo/sprout/streakReminder';
 const ASKED_KEY = '@kinlo/sprout/streakReminderAsked';
@@ -127,6 +127,7 @@ export async function syncSettleReminder(now: Date = new Date()): Promise<void> 
       content: {
         title: REMINDER_TITLE,
         body: REMINDER_BODY,
+        data: { kind: REMINDER_DATA_KIND },
       },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.DATE,

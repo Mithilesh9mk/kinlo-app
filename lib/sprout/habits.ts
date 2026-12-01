@@ -181,10 +181,10 @@ export function allNudgeTexts(): string[] {
 
 /** Milestone celebration line (shown once per milestone). */
 export function milestoneLine(m: number): string {
-  if (m >= 100) return `${m} days in a row! You and I are unstoppable.`;
-  if (m >= 30) return `${m} days in a row! I am so proud of us.`;
-  if (m >= 7) return `${m} days in a row! A whole habit now.`;
-  return `${m} days in a row! We are on a roll.`;
+  if (m >= 100) return `${m} days of settling up. Steady work.`;
+  if (m >= 30) return `${m} days of settling up. Calm and steady.`;
+  if (m >= 7) return `${m} days of settling up. A steady habit now.`;
+  return `${m} days of settling up. Nice and tidy.`;
 }
 
 // ------------------------------------------------------------ settle-up reminder
@@ -194,7 +194,10 @@ export const REMINDER_HOUR_LOCAL = 22;
 
 export const REMINDER_TITLE = 'Kinlo';
 /** Neutral, no streak or loss framing. Sent only when money is actually open. */
-export const REMINDER_BODY = 'Anyone to settle up with today?';
+export const REMINDER_BODY = 'Anything to add or settle up today?';
+/** Notification payload marker: a tap on the 10 PM reminder opens Add expense. */
+export const REMINDER_TAP_ROUTE = '/expense/amount';
+export const REMINDER_DATA_KIND = 'settle-reminder';
 
 /** Stored pref string to on/off. Default ON: only an explicit '0' is off (opt-out). */
 export function reminderPrefOn(raw: string | null | undefined): boolean {
