@@ -17,6 +17,8 @@ All in `lib/legal.ts`:
 
 Derived automatically: `PUBLIC_PRIVACY_URL`, `PUBLIC_TERMS_URL`, `PUBLIC_DELETION_URL`, `PARENT_PRIVACY_URL`, `PARENT_TERMS_URL`.
 
+Before and after, run `node website/tools/store-readiness.mjs` to see what is still open. Full gap list: `docs/store/PLAY_READINESS_GAPS.md`.
+
 ## Steps
 
 1. **Buy the domain** `tummytimestudio.com`. Put its DNS at the host you will use (Cloudflare is assumed: the site has `_headers` and `_redirects` files in Cloudflare Pages format).
