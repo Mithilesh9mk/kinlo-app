@@ -2,6 +2,21 @@
 
 Preview updates published with EAS Update. Newest first. Production has never received one of these.
 
+## 2026-12-01: Reminder opens Add expense, invite with amount owed, balance detail sheet (PR #15, includes #14)
+
+- Update group: `e1a9852d-24b0-4f94-b546-b64f59a0efd9`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/e1a9852d-24b0-4f94-b546-b64f59a0efd9))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0` (matches the installed preview APK).
+- Built from commit `a8bf0ce` (head of PR #15, stacked on #14) in `Kinlo/kinlo-ota`. `npx tsc --noEmit` clean, 126 tests passed.
+- To match the installed build's runtime, `versionCode` and `blockedPermissions` were removed from `app.json` in the working copy for the publish only, then reverted (not committed).
+- Rollback target: PR #14 update `c763ef26-862f-4c2e-bb7b-5eec089751c7` (published just before this one). Older: PR #12 `41df93a3-e0a3-4d12-ae55-bfb8d7ddf005`.
+
+```powershell
+npx eas-cli update:republish --group c763ef26-862f-4c2e-bb7b-5eec089751c7 --destination-branch preview --non-interactive
+```
+
+Note: a 10 PM reminder already scheduled on a phone keeps its old text and tap target until the app next re-plans it (it re-plans on each Sprout refresh).
+
 ## 2026-11-30: Sprout habit loop and 10 PM streak reminder (PR #12)
 
 - Update group: `41df93a3-e0a3-4d12-ae55-bfb8d7ddf005`
