@@ -31,7 +31,7 @@ export function HowSproutGrows() {
         A few of the same kind of action per day count; real activity over time grows Sprout fastest.
       </Text>
       <Text style={[{ fontSize: 14, color: MUTED, marginTop: 12 }]}>
-        Sprout never shrinks. Once it grows, it stays grown, and there are no streaks to keep up.
+        Sprout never shrinks. Once it grows, it stays grown. The days-in-a-row count only counts days you settle up with someone, and missing days never costs you anything.
       </Text>
       <Text style={[{ fontSize: 12, color: MUTED, marginTop: 12 }]}>
         Friends can see your Sprout's level and points. You can turn this off in Profile, Show Sprout.

@@ -12,6 +12,7 @@ import {
   CONTACT_SYNC_DISCLOSURE_TITLE,
   CONTACT_SYNC_DISCLOSURE_BODY,
 } from '../../lib/contactsSync';
+import { recordPushStatus } from '../../lib/pushStatus';
 import { useAlert } from '../../components/AppAlert';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
 
@@ -62,6 +63,7 @@ async function registerForPushNotificationsAsync() {
       token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
     } catch (e) {
       console.warn('Error fetching push token', e);
+      void recordPushStatus('error', e);
     }
   }
   return token;

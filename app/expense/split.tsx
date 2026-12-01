@@ -416,15 +416,28 @@ Nothing was saved, so their version is intact.`
       // expense, and silence there was never intentional, just an
       // unqualified `!editTransactionId` left over from before edit existed.
       if (!parsedGroupId) {
-        const counterpartyId = includedParticipants.find(p => !p.isYou)?.id;
-        if (counterpartyId) {
+        const counterparty = includedParticipants.find(p => !p.isYou);
+        const counterpartyId = counterparty?.id;
+        if (counterparty && counterpartyId) {
           const payerName = payer.isYou ? (currentUser.user_metadata?.full_name || 'Someone') : payer.name;
+          // Specific money copy for a NEW expense, only from amounts already
+          // computed here: when you paid, the other person owes their share;
+          // when they paid, you owe them your share, so they are owed it.
+          const theirShare = shares[counterparty.id] || 0;
+          const myShare = shares[includedParticipants.find(p => p.isYou)?.id ?? ''] || 0;
+          let newBody = `${payerName} added "${description}" for ${formatINR(totalAmount)}.`;
+          if (payer.isYou && theirShare > 0) {
+            newBody = `${payerName} added "${description}". You owe ${formatINR(theirShare)}.`;
+          } else if (!payer.isYou && myShare > 0) {
+            const myName = currentUser.user_metadata?.full_name || 'Someone';
+            newBody = `${myName} added "${description}". You are owed ${formatINR(myShare)}.`;
+          }
           dispatchPushNotification(
             [counterpartyId],
             editTransactionId ? 'Expense Updated ✏️' : 'New Expense Added 💸',
             editTransactionId
               ? `${payerName} edited "${description}" — now ${formatINR(totalAmount)}.`
-              : `${payerName} added "${description}" for ${formatINR(totalAmount)}.`
+              : newBody
           );
         }
       }
@@ -440,13 +453,34 @@ Nothing was saved, so their version is intact.`
           .filter(id => id !== currentUser.id);
 
         if (groupUserIds.length > 0) {
-          dispatchPushNotification(
-            groupUserIds,
-            editTransactionId ? 'Circle Expense Updated ✏️' : 'New Circle Expense 💸',
-            editTransactionId
-              ? `${currentUser.user_metadata?.full_name || 'Someone'} edited "${description}" — now ${formatINR(totalAmount)}.`
-              : `${currentUser.user_metadata?.full_name || 'Someone'} added "${description}" for ${formatINR(totalAmount)}.`
-          );
+          const senderName = currentUser.user_metadata?.full_name || 'Someone';
+          if (editTransactionId) {
+            dispatchPushNotification(
+              groupUserIds,
+              'Circle Expense Updated ✏️',
+              `${senderName} edited "${description}" — now ${formatINR(totalAmount)}.`
+            );
+          } else if (payer.isYou) {
+            // You paid, so each member owes their own share. Members with the
+            // same share get one message; a zero share gets the generic copy.
+            const byBody = new Map<string, string[]>();
+            for (const p of includedParticipants) {
+              if (p.isYou) continue;
+              const share = shares[p.id] || 0;
+              const body = share > 0
+                ? `${senderName} added "${description}". You owe ${formatINR(share)}.`
+                : `${senderName} added "${description}" for ${formatINR(totalAmount)}.`;
+              byBody.set(body, [...(byBody.get(body) ?? []), p.id]);
+            }
+            byBody.forEach((ids, body) => dispatchPushNotification(ids, 'New Circle Expense 💸', body));
+          } else {
+            // Someone else paid: members' own shares are not all owed to you, so keep the total.
+            dispatchPushNotification(
+              groupUserIds,
+              'New Circle Expense 💸',
+              `${senderName} added "${description}" for ${formatINR(totalAmount)}.`
+            );
+          }
         }
       }
 

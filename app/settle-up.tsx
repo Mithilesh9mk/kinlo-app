@@ -370,7 +370,14 @@ export default function SettleUpScreen() {
            dispatchPushNotification(
              [finalFriendId],
              'Payment Received 💸',
-             `${userName} recorded a payment of ${formatINR(amount)} to you.`,
+             // overallRemaining is the open amount between the two of you after
+             // this payment (null when it could not be read: then say nothing extra).
+             `${userName} recorded a payment of ${formatINR(amount)} to you.` +
+               (overallRemaining === null
+                 ? ''
+                 : overallRemaining > 0.005
+                   ? ` ${formatINR(overallRemaining)} is still open.`
+                   : ' You are all settled up.'),
              { action: 'settlement_recorded' }
            );
          }

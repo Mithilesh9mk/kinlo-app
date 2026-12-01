@@ -17,13 +17,12 @@ import {
   resolveMood,
   streakInfo,
   toNextLevel,
-  wiltFor,
   type SproutEvent,
   type SproutMood,
   type SproutStage,
 } from './model';
 import { fetchSproutCounts, getCachedCounts } from './stats';
-import { syncStreakReminder } from './reminder';
+import { syncSettleReminder } from './reminder';
 import { milestoneReached, milestoneToCelebrate, starterSteps, todayNudge, type StarterStep, type TodayNudge } from './habits';
 import type { SproutCounts } from './model';
 import {
@@ -32,13 +31,11 @@ import {
   getLastOpenAt,
   getLastMilestone,
   getLastSeenLevel,
-  getQuietDays,
   setLastMilestone,
   setCachedLevel,
   setHiddenPref,
   setLastOpenAt,
   setLastSeenLevel,
-  setQuietDays,
 } from './prefs';
 
 export interface SproutOverrides {
@@ -110,7 +107,6 @@ export interface UseSproutResult {
   starter: StarterStep[];
 }
 
-const REVIVE_MS = 3000;
 const NOW_TICK_MS = 5 * 60 * 1000;
 
 export function useSprout(overrides: SproutOverrides = {}): UseSproutResult {
@@ -124,7 +120,7 @@ export function useSprout(overrides: SproutOverrides = {}): UseSproutResult {
   const [loading, setLoading] = useState(true);
   const [tickKey, setTickKey] = useState(0);
   const [counts, setCounts] = useState<SproutCounts | null>(null);
-  const [justRevived, setJustRevived] = useState(false);
+  const [justRevived] = useState(false);
   const [milestone, setMilestone] = useState<number | null>(null);
   const [fresh, setFresh] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -189,18 +185,6 @@ export function useSprout(overrides: SproutOverrides = {}): UseSproutResult {
       const freshPoints = pointsFrom(fresh);
       const shown = displayLevel(levelFor(freshPoints), cLevel);
       await setCachedLevel(uid, shown);
-      // Revive: quiet time was >= 2 days last time we looked, and a logged action ended it.
-      const quietNow = streakInfo(fresh, new Date()).daysQuiet;
-      const quietBefore = await getQuietDays(uid);
-      await setQuietDays(uid, quietNow);
-      if (mounted.current && quietBefore != null && quietBefore >= 2 && quietNow === 0) {
-        setJustRevived(true);
-        if (reviveTimer.current) clearTimeout(reviveTimer.current);
-        reviveTimer.current = setTimeout(() => {
-          reviveTimer.current = null;
-          if (mounted.current) setJustRevived(false);
-        }, REVIVE_MS);
-      }
       if (seen == null) await setLastSeenLevel(uid, shown); // first run: nothing to celebrate
       // Streak milestone: stored the moment it is found, so it fires once
       // across every Sprout on screen. First run stores a baseline only.
@@ -209,7 +193,7 @@ export function useSprout(overrides: SproutOverrides = {}): UseSproutResult {
       const ms = milestoneToCelebrate(streakNow, lastMs);
       if (lastMs == null || ms != null) await setLastMilestone(uid, milestoneReached(streakNow));
       if (ms != null && mounted.current) setMilestone(ms);
-      void syncStreakReminder(fresh); // opt-in, off by default; no-op unless turned on
+      void syncSettleReminder(); // opt-out toggle in Profile; fires only if money is open
       if (mounted.current) {
         lastPoints.current = freshPoints;
         setFresh(true);
@@ -238,7 +222,7 @@ export function useSprout(overrides: SproutOverrides = {}): UseSproutResult {
   void nowMs; // the 5-minute tick only forces a re-render so `now` stays fresh
   const now = new Date();
   const { streakDays, daysQuiet } = streakInfo(counts, now);
-  // Quiet moods come from daysQuiet only. hasOpenBalances is only ever used for 'proud'.
+  // No quiet moods: daysQuiet is passed for compatibility but never changes the mood.
   const mood = resolveMood({
     level,
     lastSeenLevel,
@@ -288,7 +272,7 @@ export function useSprout(overrides: SproutOverrides = {}): UseSproutResult {
     counts,
     streakDays,
     daysQuiet,
-    wilt: wiltFor(daysQuiet),
+    wilt: 0, // inactivity never wilts Sprout (1 Dec 2026 ethics fix)
     justRevived,
     fresh,
     milestone,

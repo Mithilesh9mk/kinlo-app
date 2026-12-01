@@ -94,31 +94,29 @@ test('todayCountsFrom returns counts only for today', () => {
   assert.deepEqual(todayCountsFrom(null, now), EMPTY_TODAY);
 });
 
-test('every quiet mood has its own gentle tier, free of money talk', () => {
+test('quiet tiers are calm: no nagging, no guilt, no ask to log', () => {
+  const GUILT = /log|drooping|droopy|floppy|wilted|grumpy|hmph|huff|sad|please|fix|help/i;
   for (const quiet of ['droopy', 'sad', 'grumpy'] as const) {
     const seen = new Set<string>();
     for (let tapCount = 0; tapCount < 12; tapCount++) {
       const l = pickLine({ level: 4, toNext: { remaining: 3, nextName: 'Sapling' }, hour: 9, event: 'tap', tapCount, quiet });
       seen.add(l);
-      assert.match(l.toLowerCase(), /log/, `"${l}" should nudge toward logging`);
+      assert.equal(GUILT.test(l), false, `"${l}" is guilt or nagging`);
     }
     assert.ok(seen.size >= 3, `${quiet} tier should rotate`);
     const open = pickLine({ level: 4, toNext: null, hour: 9, event: 'open', quiet });
     assert.ok(open.length > 0);
   }
-  assert.match(pickLine({ level: 1, toNext: null, hour: 9, event: 'tap', quiet: 'grumpy', tapCount: 0 }), /Hmph/);
+});
+
+test('no line anywhere guilts or nags the user about logging', () => {
+  const GUILT = /drooping|droopy|floppy|wilted|grumpy|hmph|huff|log something|a log would|one log|tiny log|quick log|fixes it|keep your/i;
+  for (const l of allPossibleLines()) assert.equal(GUILT.test(l), false, `"${l}" guilts the user`);
 });
 
 test('revived line is warm, and a quiet tier never leaks into other events', () => {
   const r = pickLine({ level: 3, toNext: null, hour: 9, event: 'revived' });
-  assert.match(r, /perked|fresh|lifting/);
+  assert.match(r, /Lovely|fresh|Welcome/);
   const g = pickLine({ level: 3, toNext: null, hour: 9, event: 'gain', lastGain: 2, quiet: 'sad' });
   assert.match(g, /\+2 growth/);
-});
-
-test('allPossibleLines includes the new quiet and revive lines', () => {
-  const all = allPossibleLines();
-  assert.ok(all.includes('Hmph... log something?'));
-  assert.ok(all.includes('Ahh, that perked me right up!'));
-  assert.ok(all.includes('I am a bit droopy. A quick log perks me up.'));
 });

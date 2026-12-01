@@ -29,7 +29,7 @@ export default function SproutScreen() {
   const insets = useSafeAreaInsets();
   const {
     stage, level, levelName, mood, points, blossoms, growth, fraction, toNext, tickKey,
-    hidden, markSeen, refresh, loading, userId, counts, wilt, streakDays, daysQuiet, justRevived, era, bigMoment,
+    hidden, markSeen, refresh, loading, userId, counts, wilt, streakDays, justRevived, era, bigMoment,
     milestone, starter,
   } = useSprout();
 
@@ -145,14 +145,12 @@ export default function SproutScreen() {
                   ? `${streakDays} days in a row`
                   : streakDays === 1
                     ? 'Off to a good start'
-                    : 'Log something to get a run going'}
+                    : 'Settle up with a friend to start a run'}
               </Text>
               <Text style={[{ fontSize: 13, color: MUTED, marginTop: 4 }]}>
-                {daysQuiet >= 2
-                  ? `Sprout has had ${daysQuiet} quiet days and is a little wilted. A quick log perks it right up. Your level and points are safe.`
-                  : 'Logging an expense, a settle-up, a scan or a new friend on a day keeps Sprout bright. One missed day is fine.'}
+                A day counts when you settle up with someone. Logging expenses still helps Sprout grow, but it does not add to the run. One missed day in between is fine, and your level and points never go down.
               </Text>
-              {streakDays >= 1 && daysQuiet < 2 ? (
+              {streakDays >= 1 ? (
                 <Text style={[{ fontSize: 13, fontWeight: '600', color: '#9a3f1c', marginTop: 8 }]}>
                   {nextMs.remaining === 1
                     ? `One more day to reach ${nextMs.target} days in a row`

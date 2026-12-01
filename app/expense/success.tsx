@@ -10,7 +10,7 @@ import { SproutPlusPop } from '../../components/sprout/SproutPlusPop';
 import { useSprout } from '../../lib/sprout/useSprout';
 import { useSproutTalk } from '../../lib/sprout/useSproutTalk';
 import { milestoneLine } from '../../lib/sprout/habits';
-import { maybeAskStreakReminderPermission } from '../../lib/sprout/reminder';
+import { maybeAskSettleReminderPermission } from '../../lib/sprout/reminder';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -85,13 +85,13 @@ export default function SuccessScreen() {
   useEffect(() => {
     if (sprout.milestone != null) sayText(milestoneLine(sprout.milestone), 8000);
   }, [sprout.milestone, sayText]);
-  // Natural moment for the streak reminder's one-time permission ask: the user
-  // just logged something and has a run of 2+ days going (never on first launch).
+  // Natural moment for the settle-up reminder's one-time permission ask: the user
+  // just logged something and a balance is open (never on first launch).
   const askedReminder = useRef(false);
   useEffect(() => {
     if (!earns || !sprout.fresh || !sprout.counts || askedReminder.current) return;
     askedReminder.current = true;
-    void maybeAskStreakReminderPermission(sprout.counts);
+    void maybeAskSettleReminderPermission();
   }, [earns, sprout.fresh, sprout.counts]);
   const showSprout = earns && !sprout.hidden && !sprout.loading;
   const sproutCaption = [

@@ -7,16 +7,14 @@
 export type SproutStage = 'seed' | 'sprout' | 'sapling' | 'tree';
 
 /**
- * Moods. Negative moods (droopy, sad, grumpy) exist since the owner decision
- * of 23 Nov, under ONE rule: they come ONLY from inactivity, i.e. whole IST
- * days without a logged action (`daysQuiet`, see streakInfo). They must NEVER
- * be derived from money, balances, `hasOpenBalances`, amounts or who owes whom.
- * They are mood and wilting only: level, points, the progress bar, server data
- * (sprout_stats) and what friends see never drop. A new user with no activity
- * at all has daysQuiet 0 and is never sad. A logged action ends a quiet spell
- * ('revived' one-shot). 'welcomeBack' is kept in the union so older callers
- * compile, but resolveMood no longer returns it (quiet time is measured from
- * the last logged action, not from app open).
+ * Moods. Ethics fix (1 Dec 2026, supersedes the 23 Nov quiet-mood decision):
+ * Sprout never looks sad, droopy or grumpy because the user was away. The
+ * 'droopy' / 'sad' / 'grumpy' / 'revived' / 'welcomeBack' values stay in the
+ * union (and QUIET_MOODS) so older callers and stored data compile, but
+ * resolveMood no longer returns any of them: inactivity is capped at the
+ * neutral 'idle' / 'sleepy' state. Moods must also NEVER be derived from money,
+ * balances, amounts or who owes whom ('proud' is the one exception, and only
+ * when the caller says there are no open balances).
  */
 export type SproutMood =
   | 'idle'
@@ -247,11 +245,15 @@ function dayIndex(key: string): number {
 
 /**
  * Streak and quiet time, from the existing per-day counts only (no new data).
- * An active day is an IST day with >= 1 counted action in any of the four
- * per-day maps. LOCAL display only: never stored in sprout_stats.
+ * A streak day is an IST day with >= 1 settle-up (a settlement recorded or
+ * confirmed, `settlementsByDay`). Logging expenses, scans and adding friends
+ * do NOT count: the streak rewards squaring up, not logging (1 Dec 2026).
+ * Existing stored counts stay valid; only which map is read changed.
+ * LOCAL display only: never stored in sprout_stats.
  *
- * - daysQuiet: whole IST days since the last active day (0 if active today).
- *   No activity at all => 0 (a brand-new user is neutral, never sad).
+ * - daysQuiet: whole IST days since the last streak day (0 if one today).
+ *   Only used for copy and tests now; it never drives a mood.
+ *   No settle-ups at all => 0.
  * - streakDays: number of active days in the chain ending at the last active
  *   day, provided that day is today or yesterday. A single missed day between
  *   two active days is a grace day and does not break the chain (it is not
@@ -267,9 +269,8 @@ export function streakInfo(
   const today = dayIndex(istDay(now));
   if (!Number.isFinite(today)) return none;
   const active = new Set<number>();
-  const maps = [counts.expensesByDay, counts.settlementsByDay, counts.scansByDay, counts.friendsByDay];
-  for (const map of maps) {
-    if (!map || typeof map !== 'object') continue;
+  const map = counts.settlementsByDay;
+  if (map && typeof map === 'object') {
     for (const key of Object.keys(map)) {
       if (safeCount(map[key]) < 1) continue;
       const d = dayIndex(key);
@@ -440,7 +441,7 @@ export interface MoodInput {
   lastOpenAt?: number | null;
   /** true = the user has open balances, false = none (all settled), undefined = unknown. 'proud' only when false. NEVER yields a negative mood. */
   hasOpenBalances?: boolean;
-  /** Whole IST days since the last logged action (streakInfo). Missing, 0 or 1 = no quiet mood. */
+  /** Whole IST days since the last settle-up (streakInfo). Accepted for compatibility; never changes the mood. */
   daysQuiet?: number;
   /** One-shot: a logged action just ended a quiet spell. */
   justRevived?: boolean;
@@ -454,9 +455,7 @@ export function isSleepyHour(now: Date): boolean {
 }
 
 export function resolveMood(input: MoodInput): SproutMood {
-  const { level, lastSeenLevel, event, scanning, hasOpenBalances, justRevived, now } = input;
-  const q = Math.floor(Number(input.daysQuiet));
-  const daysQuiet = Number.isFinite(q) && q > 0 ? q : 0;
+  const { level, lastSeenLevel, event, scanning, hasOpenBalances, now } = input;
 
   if (lastSeenLevel != null && level > lastSeenLevel) return 'growing';
 
@@ -464,15 +463,9 @@ export function resolveMood(input: MoodInput): SproutMood {
     return 'celebrate';
   }
 
-  if (justRevived) return 'revived';
-
   if (scanning || event === 'scanStarted') return 'curious';
 
-  // Inactivity only. hasOpenBalances and amounts are deliberately not read here.
-  if (daysQuiet >= 5) return 'grumpy';
-  if (daysQuiet >= 3) return 'sad';
-  if (daysQuiet === 2) return 'droopy';
-
+  // Inactivity is capped at neutral: no sad / droopy / grumpy (daysQuiet is ignored).
   if (hasOpenBalances === false) return 'proud';
 
   if (isSleepyHour(now)) return 'sleepy';

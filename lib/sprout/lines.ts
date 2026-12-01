@@ -3,9 +3,9 @@
  * unit-tested with `npx tsx --test tests/sprout-lines.test.ts`.
  *
  * Guardrails (enforced by tests/sprout-lines.test.ts):
- *  - warm and short; when Sprout is quiet-mood (droopy / sad / grumpy, from
- *    days without logging only, 23 Nov owner decision) it only nudges gently
- *    toward logging, never guilt-trips;
+ *  - warm and short; never guilt-trips, never blames, never nags. The quiet
+ *    tiers (droopy / sad / grumpy) are kept only so old callers compile and
+ *    now hold calm lines (1 Dec 2026 ethics fix);
  *  - never mentions money, amounts, debts or who owes whom (any mood);
  *  - the only digits ever produced are "N to go", "+N growth", "N days in a row".
  * Nothing here reads balances, so money cannot influence what Sprout says.
@@ -151,29 +151,31 @@ const EVENT_POOL: Record<Exclude<LineEvent, 'open' | 'tap' | 'gain' | 'levelUp' 
   scan: ['Reading receipts is thirsty work. Good one!', 'Scanned and sorted.'],
 };
 
+// Calm tiers kept for compatibility. Sprout is never sad or grumpy when you are
+// away (1 Dec 2026), so these never ask for anything and never blame.
 const QUIET_LINES: Record<QuietTier, string[]> = {
   droopy: [
-    'I am a bit droopy. A quick log perks me up.',
-    'My leaves feel floppy. Log something?',
-    'A tiny log would cheer me right up.',
+    'Hello again. No rush at all.',
+    'Nice to see you. I have been enjoying the sun.',
+    'Welcome back. Take your time.',
   ],
   sad: [
-    'Feeling a bit wilted. One little log helps!',
-    'It is quiet in here. Log something?',
-    'My leaves are drooping. A log would help.',
+    'Hello again. No rush at all.',
+    'Good to see you. All is calm here.',
+    'I am right here whenever you are.',
   ],
   grumpy: [
-    'Hmph... log something?',
-    'Huff! Even a tiny log would do.',
-    'I am a little grumpy. A log fixes it!',
-    'Hmph. One log, please?',
+    'Hello again. No rush at all.',
+    'Good to see you. All is calm here.',
+    'Welcome back. I am happy you stopped by.',
+    'Whenever you are ready. No pressure.',
   ],
 };
 
 const REVIVED_LINES = [
-  'Ahh, that perked me right up!',
-  'Thank you! I feel fresh again.',
-  'My leaves are lifting. Lovely!',
+  'Lovely to see you!',
+  'Thank you! I feel fresh.',
+  'Welcome back, friend!',
 ];
 
 const GAIN_FALLBACK = ['A little growth!', 'I grew a bit!'];
