@@ -424,9 +424,18 @@ export default function GroupsScreen() {
                         ? 'text-primary'
                         : 'text-on-surface-variant';
                     return (
-                      <Text className={`font-bold text-lg ${tone}`} style={tabularNums}>
-                        {label}
-                      </Text>
+                      <View className="flex-row items-center">
+                        {bal < -SETTLED_EPS || bal > SETTLED_EPS ? (
+                          <MaterialIcons
+                            name={bal > 0 ? 'arrow-downward' : 'arrow-upward'}
+                            size={16}
+                            color={bal > 0 ? '#004c22' : '#ba1a1a'}
+                          />
+                        ) : null}
+                        <Text className={`font-bold text-lg ${tone}`} style={tabularNums}>
+                          {label}
+                        </Text>
+                      </View>
                     );
                   })()}
                 </View>

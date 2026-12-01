@@ -1026,9 +1026,6 @@ export default function GroupDetailScreen() {
               {titleReady
                 ? <Text className="font-headline-lg-mobile text-3xl text-on-background mb-1 font-bold">{group.title}</Text>
                 : <Skeleton width={160} height={28} radius={6} style={{ marginBottom: 4 }} />}
-              <Text style={tabularNums} className="font-body-md text-on-surface-variant">
-                Total Circle Spend (all time): {dataUnknown ? '—' : formatINR(group.totalSpend)}
-              </Text>
             </View>
             <AnimatedPressable 
               onPress={handleAddExpense}
@@ -1081,31 +1078,30 @@ export default function GroupDetailScreen() {
                 ) : (
                 <View className="flex-row items-center gap-2">
                   <View className={`flex-row items-center gap-2 px-4 py-2 rounded-xl ${
-                    group.userBalance > 0 ? 'bg-[#DCFCE7]' : group.userBalance < 0 ? 'bg-error-container' : 'bg-surface-container-high'
+                    group.userBalance > 0.005 ? 'bg-[#DCFCE7]' : group.userBalance < -0.005 ? 'bg-error-container' : 'bg-surface-container-high'
                   }`}>
                     <MaterialIcons 
-                      name={group.userBalance > 0 ? "check-circle" : group.userBalance < 0 ? "info" : "account-balance"} 
+                      name={group.userBalance > 0.005 ? "check-circle" : group.userBalance < -0.005 ? "info" : "account-balance"} 
                       size={18} 
-                      color={group.userBalance > 0 ? "#004c22" : group.userBalance < 0 ? "#ba1a1a" : "#707a6f"} 
+                      color={group.userBalance > 0.005 ? "#004c22" : group.userBalance < -0.005 ? "#ba1a1a" : "#707a6f"} 
                     />
                     <Text className={`font-label-md font-semibold text-sm ${
-                      group.userBalance > 0 ? 'text-primary' : group.userBalance < 0 ? 'text-error' : 'text-on-surface-variant'
+                      group.userBalance > 0.005 ? 'text-primary' : group.userBalance < -0.005 ? 'text-error' : 'text-on-surface-variant'
                     }`}>
-                      {group.userBalance > 0 ? 'You are owed' : group.userBalance < 0 ? 'You owe' : 'Settled'}
+                      {group.userBalance > 0.005 ? 'You are owed' : group.userBalance < -0.005 ? 'You owe' : 'Settled'}
                     </Text>
                   </View>
                   
-                  {group.userBalance !== 0 && (
-                    <AnimatedPressable 
-                      onPress={() => setIsSettleSheetOpen(true)}
-                      className="bg-primary px-4 py-2 rounded-xl active:scale-95 duration-100 flex-row items-center gap-1"
-                      style={{ marginLeft: 12 }}
-                    >
-                      <MaterialIcons name="payments" size={16} color="white" />
-                      <Text className="text-white font-semibold text-sm">Settle Up</Text>
-                    </AnimatedPressable>
-                  )}
                 </View>
+                )}
+                {!dataUnknown && Math.abs(group.userBalance) > 0.005 && (
+                  <AnimatedPressable
+                    onPress={() => setIsSettleSheetOpen(true)}
+                    className="w-full bg-primary h-12 rounded-xl active:scale-95 duration-100 flex-row items-center justify-center gap-2 mt-4"
+                  >
+                    <MaterialIcons name="payments" size={18} color="white" />
+                    <Text style={tabularNums} className="text-white font-semibold text-base">{`Settle ${formatINR(Math.abs(group.userBalance))}`}</Text>
+                  </AnimatedPressable>
                 )}
               </View>
 
@@ -1192,9 +1188,12 @@ export default function GroupDetailScreen() {
                       const pv = payView(isYouPaying ? s.toId : s.fromId, isYouPaying ? -s.amount : s.amount);
                       return (
                         <View className="items-end">
-                          <Text style={tabularNums} className={`font-bold text-lg ${isYouPaying ? 'text-error' : 'text-primary'}`}>
-                            {formatINR(pv.amount)}
-                          </Text>
+                          <View className="flex-row items-center">
+                            <MaterialIcons name={isYouPaying ? 'arrow-upward' : 'arrow-downward'} size={16} color={isYouPaying ? '#ba1a1a' : '#004c22'} />
+                            <Text style={tabularNums} className={`font-bold text-lg ${isYouPaying ? 'text-error' : 'text-primary'}`}>
+                              {formatINR(pv.amount)}
+                            </Text>
+                          </View>
                           {pv.caption ? (
                             <Text style={tabularNums} className="text-xs text-on-surface-variant">{pv.caption}</Text>
                           ) : null}
@@ -1215,6 +1214,12 @@ export default function GroupDetailScreen() {
               )}
             </View>
           )}
+
+          {/* All-time spend sits under the balance card so the user's own
+              position leads. */}
+          <Text style={tabularNums} className="font-body-md text-on-surface-variant mb-6">
+            Total Circle Spend (all time): {dataUnknown ? '—' : formatINR(group.totalSpend)}
+          </Text>
 
           {/* GRP-09: read-only People strip. Each member's net balance in this
               circle, same sign as the balance card. Chips are not tappable;
@@ -1257,15 +1262,20 @@ export default function GroupDetailScreen() {
                         <Text numberOfLines={1} className="font-semibold text-on-surface text-sm">
                           {p.name}
                         </Text>
-                        <Text
-                          numberOfLines={1}
-                          style={tabularNums}
-                          className={`text-xs font-semibold ${
-                            settled ? 'text-on-surface-variant' : p.net > 0 ? 'text-primary' : 'text-error'
-                          }`}
-                        >
-                          {amountText}
-                        </Text>
+                        <View className="flex-row items-center">
+                          {!settled && (
+                            <MaterialIcons name={owed ? 'arrow-downward' : 'arrow-upward'} size={12} color={owed ? '#004c22' : '#ba1a1a'} />
+                          )}
+                          <Text
+                            numberOfLines={1}
+                            style={tabularNums}
+                            className={`text-xs font-semibold ${
+                              settled ? 'text-on-surface-variant' : owed ? 'text-primary' : 'text-error'
+                            }`}
+                          >
+                            {amountText}
+                          </Text>
+                        </View>
                       </View>
                     </View>
                   );
@@ -1311,7 +1321,7 @@ export default function GroupDetailScreen() {
             ) : txError && !loadedOnce ? (
               // A failed load must not read as "No expenses yet".
               <View className="p-8 items-center bg-white/40 border border-dashed border-outline-variant/60 rounded-3xl">
-                <MaterialIcons name="error-outline" size={40} color="#b91c1c" />
+                <MaterialIcons name="error-outline" size={40} color="#ba1a1a" />
                 <Text className="text-on-surface font-bold text-lg mb-1 mt-3">Couldn't load this circle's expenses</Text>
                 <Text className="text-on-surface-variant text-center max-w-xs text-sm">{txError}</Text>
                 <AnimatedPressable onPress={retryLoad} className="mt-5 bg-primary px-6 py-3 rounded-xl">

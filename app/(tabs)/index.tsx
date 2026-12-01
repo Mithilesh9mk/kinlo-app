@@ -647,11 +647,12 @@ export default function HomeScreen() {
   // fail. Same condition that renders the "Get started" checklist in the
   // recent-activity list below, so the two cannot disagree.
   const getStartedVisible = !activityLoading && loadStatus.recent !== 'failed' && recentActivity.length === 0;
-  // Nothing to settle on a fresh account: balances are known and there is no
-  // individual outstanding balance (balanceRows is already filtered to
-  // |balance| > 0.005). Uses the per-friend rows, not the net total, so two
-  // friends netting to zero still keep the button.
-  const hideSettleUp = getStartedVisible && !balancesLoading && !balanceFailed && balanceRows.length === 0;
+  // Nothing open to settle: balances are known and there is no individual
+  // outstanding balance (balanceRows is already filtered to |balance| > 0.005).
+  // Uses the per-friend rows, not the net total, so two friends netting to zero
+  // still keep the button. Covers both a fresh account and an everything-settled
+  // one, so Settle Up is never offered with nothing owed.
+  const hideSettleUp = !balancesLoading && !balanceFailed && balanceRows.length === 0;
 
   // Plain label: /settle-up can't be preselected from the aggregate home
   // balance (a friend's balance may span scopes; friend/[id] makes the user pick).
@@ -896,7 +897,7 @@ export default function HomeScreen() {
               </AnimatedPressable>
             )}
             <View className="flex-row gap-3 w-full">
-              {!hideSettleUp && (
+              {!hideSettleUp ? (
                 <AnimatedPressable
                   onPress={() => router.push('/settle-up')}
                   className="flex-1 bg-primary py-3.5 px-3 rounded-2xl items-center shadow-sm"
@@ -909,6 +910,20 @@ export default function HomeScreen() {
                     adjustsFontSizeToFit
                     minimumFontScale={0.6}
                   >{settleUpLabel}</Text>
+                </AnimatedPressable>
+              ) : (
+                <AnimatedPressable
+                  onPress={() => router.push('/expense/amount')}
+                  className="flex-1 bg-primary py-3.5 px-3 rounded-2xl items-center shadow-sm"
+                  accessibilityRole="button"
+                  accessibilityLabel="Add expense"
+                >
+                  <Text
+                    className="text-white font-semibold text-base"
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.6}
+                  >Add expense</Text>
                 </AnimatedPressable>
               )}
               <AnimatedPressable 

@@ -840,7 +840,6 @@ export default function FriendDetailScreen() {
                   <Text className="text-primary font-semibold text-xs uppercase tracking-wider">You are owed</Text>
                 </View>
                 <Text className="text-4xl font-bold text-primary" style={tabularNums} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{formatINR(friend.balance, { signed: true })}</Text>
-                {renderBreakdown()}
                 <AnimatedPressable
                   onPress={handleSendReminder}
                   disabled={nudgeSending}
@@ -852,6 +851,7 @@ export default function FriendDetailScreen() {
                     {nudgeSending ? 'Sending…' : 'Send Reminder'}
                   </Text>
                 </AnimatedPressable>
+                {renderBreakdown()}
                 {isPlaceholder && (
                   <AnimatedPressable
                     onPress={handleInviteFriend}
@@ -921,7 +921,13 @@ export default function FriendDetailScreen() {
                 borderColor: 'rgba(255, 255, 255, 0.35)',
               }}
             >
-              <Text className={emphasiseSettle ? 'text-white font-semibold text-base' : 'text-primary font-semibold text-base'}>Settle Up</Text>
+              <Text
+                className={emphasiseSettle ? 'text-white font-semibold text-base' : 'text-primary font-semibold text-base'}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.6}
+                style={hasData && friend.balance > 0.01 ? tabularNums : undefined}
+              >{hasData && friend.balance > 0.01 ? `Settle ${formatINR(friend.balance)}` : 'Settle Up'}</Text>
             </AnimatedPressable>
           </View>
 
