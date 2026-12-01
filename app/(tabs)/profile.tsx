@@ -627,6 +627,8 @@ export default function ProfileScreen() {
         'contacts_sync_enabled',
         'kinlo.hint.firstSplit',
         'kinlo.hint.firstPersonal',
+        'kinlo.expenseLastUsed.v1',
+        'kinlo.settleLastMethod.v1',
       ]);
       // Most kinlo.cache.* keys are per-friend/per-group, so a fixed list
       // above can't cover them — this sweeps every one so a shared device

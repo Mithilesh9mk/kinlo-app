@@ -16,6 +16,12 @@ import { useAlert } from '../../components/AppAlert';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { AnimatedListItem } from '../../components/AnimatedListItem';
 import { formatINR } from '../../lib/format';
+import { resolveDescription } from '../../lib/categories';
+import { saveLastUsedRecipients } from '../../lib/expenseLastUsed';
+
+// Display-only: the group flow's "You" carries the auth uid while the default payer is 'you'.
+const isSamePerson = (a: { id: string; isYou?: boolean }, b: { id: string; isYou?: boolean }) =>
+  a.id === b.id || (!!a.isYou && !!b.isYou);
 
 const CATEGORY_ICONS: Record<string, string> = {
   food: 'restaurant',
@@ -278,7 +284,7 @@ export default function SplitExpenseScreen() {
     const payerShare = payerParticipant ? (shares[payerParticipant.id] || 0) : 0;
 
     const debts = includedParticipants
-      .filter(p => p.id !== payer.id)
+      .filter(p => !isSamePerson(p, payer))
       .map(p => ({
         id: p.id,
         name: p.isYou ? 'You' : p.name,
@@ -315,6 +321,9 @@ export default function SplitExpenseScreen() {
         setIsSubmitting(false);
         return;
       }
+
+      // A blank description is saved as the category label (or "Expense"); a typed one is untouched.
+      const finalDescription = resolveDescription(description, category);
 
       // 2. Use the REAL authenticated user's UUID
       const payerId = payer.isYou ? currentUser.id : payer.id;
@@ -358,7 +367,7 @@ export default function SplitExpenseScreen() {
       const expenseError = await recordExpense({
         transactionId: txId,
         amount: totalAmount,
-        description,
+        description: finalDescription,
         category,
         paidBy: effectivePayerId,
         splitType: splitMode,
@@ -396,7 +405,7 @@ Nothing was saved, so their version is intact.`
       // the saved expense, so it is reported and the flow carries on.
       if (repeat && !editTransactionId && payers.length <= 1) {
         const repeatError = await createRecurringRule({
-          description,
+          description: finalDescription,
           amount: totalAmount,
           category,
           splitType: splitMode,
@@ -425,18 +434,18 @@ Nothing was saved, so their version is intact.`
           // when they paid, you owe them your share, so they are owed it.
           const theirShare = shares[counterparty.id] || 0;
           const myShare = shares[includedParticipants.find(p => p.isYou)?.id ?? ''] || 0;
-          let newBody = `${payerName} added "${description}" for ${formatINR(totalAmount)}.`;
+          let newBody = `${payerName} added "${finalDescription}" for ${formatINR(totalAmount)}.`;
           if (payer.isYou && theirShare > 0) {
-            newBody = `${payerName} added "${description}". You owe ${formatINR(theirShare)}.`;
+            newBody = `${payerName} added "${finalDescription}". You owe ${formatINR(theirShare)}.`;
           } else if (!payer.isYou && myShare > 0) {
             const myName = currentUser.user_metadata?.full_name || 'Someone';
-            newBody = `${myName} added "${description}". You are owed ${formatINR(myShare)}.`;
+            newBody = `${myName} added "${finalDescription}". You are owed ${formatINR(myShare)}.`;
           }
           dispatchPushNotification(
             [counterpartyId],
             editTransactionId ? 'Expense Updated ✏️' : 'New Expense Added 💸',
             editTransactionId
-              ? `${payerName} edited "${description}" — now ${formatINR(totalAmount)}.`
+              ? `${payerName} edited "${finalDescription}" — now ${formatINR(totalAmount)}.`
               : newBody
           );
         }
@@ -458,7 +467,7 @@ Nothing was saved, so their version is intact.`
             dispatchPushNotification(
               groupUserIds,
               'Circle Expense Updated ✏️',
-              `${senderName} edited "${description}" — now ${formatINR(totalAmount)}.`
+              `${senderName} edited "${finalDescription}" — now ${formatINR(totalAmount)}.`
             );
           } else if (payer.isYou) {
             // You paid, so each member owes their own share. Members with the
@@ -468,8 +477,8 @@ Nothing was saved, so their version is intact.`
               if (p.isYou) continue;
               const share = shares[p.id] || 0;
               const body = share > 0
-                ? `${senderName} added "${description}". You owe ${formatINR(share)}.`
-                : `${senderName} added "${description}" for ${formatINR(totalAmount)}.`;
+                ? `${senderName} added "${finalDescription}". You owe ${formatINR(share)}.`
+                : `${senderName} added "${finalDescription}" for ${formatINR(totalAmount)}.`;
               byBody.set(body, [...(byBody.get(body) ?? []), p.id]);
             }
             byBody.forEach((ids, body) => dispatchPushNotification(ids, 'New Circle Expense 💸', body));
@@ -478,7 +487,7 @@ Nothing was saved, so their version is intact.`
             dispatchPushNotification(
               groupUserIds,
               'New Circle Expense 💸',
-              `${senderName} added "${description}" for ${formatINR(totalAmount)}.`
+              `${senderName} added "${finalDescription}" for ${formatINR(totalAmount)}.`
             );
           }
         }
@@ -488,6 +497,17 @@ Nothing was saved, so their version is intact.`
       // The save succeeded, so retire this key. Without rotating we'd upsert
       // over the expense we just wrote if the screen were somehow reused.
       idempotencyKey.current = newTransactionId();
+
+      // Remember who this was shared with, for the "Recent" chip on the details
+      // screen. New expenses only; fire-and-forget, never blocks navigation.
+      if (!editTransactionId) {
+        void saveLastUsedRecipients(
+          currentUser.id,
+          groupId
+            ? { kind: 'group', groupId }
+            : { kind: 'friends', friends: participants.filter(p => !p.isYou).map(p => ({ id: p.id, name: p.name, image: p.image, initials: p.initials })) },
+        );
+      }
 
       // The draft has become a transaction. Keeping it would offer to
       // "resume" an expense that already exists, which is how you end up
@@ -509,6 +529,7 @@ Nothing was saved, so their version is intact.`
       // the payer can now be excluded from the split (H3) — any expense where
       // you are not a participant. Counting people rather than "friends besides
       // me" is true in every case.
+      const otherPeople = includedParticipants.filter(p => !p.isYou);
       let splitDetails = `Split between ${includedCount} ${includedCount === 1 ? 'person' : 'people'}`;
       if (groupId) {
         splitDetails = `Split in Circle`;
@@ -518,14 +539,25 @@ Nothing was saved, so their version is intact.`
         pathname: '/expense/success',
         params: {
           amount: totalAmount.toFixed(2),
-          description: description,
+          description: finalDescription,
           splitInfo: splitDetails,
           detailText: `${splitMode === 'equal' ? 'Equal' : splitMode === 'shares' ? 'Shares' : splitMode === 'percent' ? 'Percentage' : 'Exact'} split`,
           friendName: payerName,
           // Lets "View Details" open the transaction just written.
           transactionId: txId,
           // Title on the success screen: this is an edit or a new expense.
-          kind: editTransactionId ? 'updated' : 'added'
+          kind: editTransactionId ? 'updated' : 'added',
+          // Context for "Add another": the same circle, or the same single
+          // friend, so the next expense starts where this one did.
+          ...(groupId ? { groupId } : {}),
+          ...(!groupId && otherPeople.length === 1
+            ? { ctxFriendId: otherPeople[0].id, ctxFriendName: otherPeople[0].name }
+            : {}),
+          // Only when you paid, one other person is in a 1-on-1 split and
+          // their own share is above zero, so "they owe you" is true.
+          ...(!groupId && !editTransactionId && payer.isYou && otherPeople.length === 1 && (shares[otherPeople[0].id] || 0) > 0
+            ? { remindId: otherPeople[0].id, remindName: otherPeople[0].name }
+            : {}),
         }
       });
 
@@ -625,7 +657,7 @@ Nothing was saved, so their version is intact.`
               >
                 <MaterialIcons name={CATEGORY_ICONS[category] as any || 'receipt-long'} size={14} color="#4e6b5a" />
                 <Text className="text-xs text-on-surface-variant font-medium" style={{ marginLeft: 6, maxWidth: 150 }} numberOfLines={1}>
-                  {description || 'No description'}
+                  {resolveDescription(description, category)}
                 </Text>
               </View>
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, TextInput, ScrollView, Modal, Pressable, GestureResponderEvent } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -11,6 +11,17 @@ import { useAlert } from '../../components/AppAlert';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { AnimatedListItem } from '../../components/AnimatedListItem';
 import { formatINR } from '../../lib/format';
+import { calculateEqualSplit } from '../../lib/splitCalculator';
+import { loadLastUsedRecipients, RecentFriend } from '../../lib/expenseLastUsed';
+import { getRelatedUsers } from '../../lib/friendFetcher';
+
+// Display-only: the group flow's "You" carries the auth uid while the default payer is 'you'.
+const isSamePerson = (a: { id: string; isYou?: boolean }, b: { id: string; isYou?: boolean }) =>
+  a.id === b.id || (!!a.isYou && !!b.isYou);
+
+type RecentSuggestion =
+  | { kind: 'group'; groupId: string; title: string }
+  | { kind: 'friends'; friends: RecentFriend[] };
 
 interface Friend {
   id: string;
@@ -46,6 +57,7 @@ export default function ExpenseDetailsScreen() {
     setParticipants,
     groupId,
     setGroupId,
+    splitMode,
     editTransactionId
   } = useExpense();
 
@@ -59,13 +71,15 @@ export default function ExpenseDetailsScreen() {
   const paramGroupId = (params.groupId as string) || '';
   const paramGroupName = (params.groupName as string) || '';
 
+  const [recentGroupTitle, setRecentGroupTitle] = useState<string | null>(null);
+
   useEffect(() => {
     if (groupId) {
-      setSelectedGroup({ id: groupId, title: paramGroupName || 'Circle', icon: 'group', memberCount: participants.length });
+      setSelectedGroup({ id: groupId, title: paramGroupName || recentGroupTitle || 'Circle', icon: 'group', memberCount: participants.length });
     } else {
       setSelectedGroup(null);
     }
-  }, [groupId, participants]);
+  }, [groupId, participants, recentGroupTitle]);
 
   // Auto-populate participants when navigating from a group
   // A failed member fetch used to fall back to a list of just "You", which let
@@ -81,7 +95,7 @@ export default function ExpenseDetailsScreen() {
     loadParticipants();
   }, [paramGroupId]);
 
-  const loadParticipants = async () => {
+  const loadParticipants = async (targetGroupId: string = paramGroupId) => {
       setMembersError(false);
       setMembersLoading(true);
       const youParticipant: Participant = {
@@ -98,7 +112,7 @@ export default function ExpenseDetailsScreen() {
         const youId = authData?.user?.id;
 
         const { data, error } = await supabase
-          .rpc('get_group_members', { target_group_id: paramGroupId });
+          .rpc('get_group_members', { target_group_id: targetGroupId });
 
         if (error || !data) {
           setMembersError(true);
@@ -175,6 +189,99 @@ export default function ExpenseDetailsScreen() {
     }
   }, [friendId, friendName]);
 
+  // "Recent" one-tap suggestion: who the last new expense was shared with.
+  // Only offered on a blank home-style entry, validated against live data, and
+  // never applied automatically.
+  const [recent, setRecent] = useState<RecentSuggestion | null>(null);
+  const recentEligible = !editTransactionId && !friendId && !paramGroupId && !groupId && participants.length === 0;
+
+  useEffect(() => {
+    if (!recentEligible) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const uid = (await supabase.auth.getUser()).data.user?.id;
+        if (!uid) return;
+        const last = await loadLastUsedRecipients(uid);
+        if (!last || cancelled) return;
+        if (last.kind === 'group') {
+          const { data: row } = await supabase.from('groups').select('id, title').eq('id', last.groupId).maybeSingle();
+          if (!row || cancelled) return;
+          setRecent({ kind: 'group', groupId: last.groupId, title: row.title || 'Circle' });
+        } else {
+          const related = await getRelatedUsers(uid, 'id, full_name, avatar_url', true);
+          const byId = new Map<string, any>((related || []).map((u: any) => [u.id, u]));
+          const friends: RecentFriend[] = last.friends
+            .filter(f => byId.has(f.id))
+            .map(f => {
+              const u = byId.get(f.id);
+              const name = u.full_name || f.name;
+              return { id: f.id, name, image: u.avatar_url, initials: name.charAt(0) };
+            });
+          if (friends.length === 0 || cancelled) return;
+          setRecent({ kind: 'friends', friends });
+        }
+      } catch (_) {
+        // Any failure just means no chip.
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  const showRecent = !!recent && participants.length === 0 && !groupId && !editTransactionId;
+
+  const recentLabel = (() => {
+    if (!recent) return '';
+    if (recent.kind === 'group') return `Recent: ${recent.title}`;
+    const f = recent.friends;
+    if (f.length === 1) return `Recent: ${f[0].name}`;
+    if (f.length === 2) return `Recent: ${f[0].name.split(' ')[0]} & ${f[1].name.split(' ')[0]}`;
+    return `Recent: ${f[0].name.split(' ')[0]} & ${f.length - 1} others`;
+  })();
+
+  const applyRecent = async () => {
+    if (!recent) return;
+    if (recent.kind === 'group') {
+      setRecentGroupTitle(recent.title);
+      setGroupId(recent.groupId);
+      loadParticipants(recent.groupId);
+      return;
+    }
+    let avatar: string | undefined;
+    try {
+      const stored = await AsyncStorage.getItem('onboarding_avatar');
+      if (stored) avatar = stored;
+    } catch (_) {}
+    setGroupId(undefined);
+    setParticipants([
+      { id: 'you', name: 'You', isYou: true, included: true, image: avatar },
+      ...recent.friends.map(f => ({ ...f, included: true })),
+    ]);
+  };
+
+  // Equal-split preview, display only. Same calculateEqualSplit, same order
+  // and same `included` filter as split.tsx, so it shows what posts by default.
+  const preview = useMemo(() => {
+    const people = participants.filter(p => p.included);
+    const total = parseFloat(amount);
+    if (editTransactionId || splitMode !== 'equal' || membersBlocked) return null;
+    if (people.length === 0 || !Number.isFinite(total) || total <= 0) return null;
+    const shares = calculateEqualSplit(total, people.length);
+    const payerIsYou = !!selectedPayer?.isYou;
+    const payerFirst = (selectedPayer?.name || '').split(' ')[0];
+    const debts = people
+      .map((p, i) => ({ p, amount: shares[i] || 0 }))
+      .filter(d => !isSamePerson(d.p, selectedPayer) && d.amount > 0)
+      .map(d => ({
+        key: d.p.id,
+        isYou: !!d.p.isYou,
+        name: d.p.isYou ? 'You' : d.p.name.split(' ')[0],
+        amount: d.amount,
+      }));
+    if (debts.length === 0) return null;
+    return { debts, payerIsYou, payerFirst, sum: debts.reduce((t, d) => t + d.amount, 0) };
+  }, [participants, amount, splitMode, membersBlocked, selectedPayer, editTransactionId]);
+
   const handleOpenPicker = () => {
     router.push('/expense/picker');
   };
@@ -206,8 +313,7 @@ export default function ExpenseDetailsScreen() {
       showAlert('Invalid amount', 'Please enter a valid amount greater than zero.');
       return;
     }
-    // Description is required on the amount screen, which is the only way
-    // into this one — nothing here can be reached with it still blank.
+    // Description is optional; a blank one is resolved at save time in split.tsx.
     router.push('/expense/split');
   };
 
@@ -334,7 +440,7 @@ export default function ExpenseDetailsScreen() {
               <Text className="flex-1 text-sm text-error" style={{ marginLeft: 10 }}>
                 Couldn't load this circle's members.
               </Text>
-              <AnimatedPressable onPress={loadParticipants} className="px-3 py-2 rounded-full bg-primary">
+              <AnimatedPressable onPress={() => loadParticipants(groupId || paramGroupId)} className="px-3 py-2 rounded-full bg-primary">
                 <Text className="text-white text-xs font-bold">Retry</Text>
               </AnimatedPressable>
             </View>
@@ -397,6 +503,44 @@ export default function ExpenseDetailsScreen() {
             </AnimatedPressable>
           </View>
 
+          {showRecent && (
+            <AnimatedPressable
+              onPress={applyRecent}
+              accessibilityRole="button"
+              accessibilityLabel={`Split with ${recentLabel.replace('Recent: ', '')}`}
+              className="flex-row items-center self-start rounded-full px-3 py-2 mt-3"
+              style={{ backgroundColor: 'rgba(255,255,255,0.7)', borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)' }}
+            >
+              <MaterialIcons name="history" size={16} color="#4e6b5a" />
+              <Text className="text-xs text-on-surface-variant font-medium" style={{ marginLeft: 6, maxWidth: 240 }} numberOfLines={1}>
+                {recentLabel}
+              </Text>
+            </AnimatedPressable>
+          )}
+
+          {preview && (
+            <View
+              className="rounded-xl p-4 mt-4"
+              style={{ backgroundColor: 'rgba(255, 255, 255, 0.72)', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.35)' }}
+            >
+              <Text className="text-[10px] text-on-surface-variant uppercase tracking-wider font-semibold mb-2">If split equally</Text>
+              {preview.debts.slice(0, 3).map(d => (
+                <Text key={d.key} className="text-sm text-on-surface mb-1">
+                  {d.isYou
+                    ? `You owe ${preview.payerFirst} ${formatINR(d.amount)}`
+                    : `${d.name} owes ${preview.payerIsYou ? 'you' : preview.payerFirst} ${formatINR(d.amount)}`}
+                </Text>
+              ))}
+              {preview.debts.length > 3 && (
+                <Text className="text-xs text-on-surface-variant mb-1">+{preview.debts.length - 3} more</Text>
+              )}
+              {preview.payerIsYou && (
+                <Text className="text-sm font-semibold text-primary mt-1">You get back {formatINR(preview.sum)}</Text>
+              )}
+              <Text className="text-xs text-on-surface-variant mt-2">You can change how it is split on the next step.</Text>
+            </View>
+          )}
+
           {/* Paid-by popup */}
           <Modal
             visible={payerModalOpen}
@@ -427,7 +571,7 @@ export default function ExpenseDetailsScreen() {
                 </Text>
 
                 {payerOptions.map((p, index) => {
-                  const active = selectedPayer?.id === p.id;
+                  const active = isSamePerson(selectedPayer, p);
                   return (
                     <AnimatedListItem key={p.id} index={index}>
                       <AnimatedPressable

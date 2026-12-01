@@ -248,7 +248,7 @@ export default function GroupsScreen() {
 
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingBottom: 120 }}
+        contentContainerStyle={{ paddingBottom: 184 }}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#004c22" />
         }
@@ -259,7 +259,7 @@ export default function GroupsScreen() {
             <View className="flex-1 mr-4">
               <Text className="font-headline-lg-mobile text-3xl font-semibold text-primary mb-2">Your Circles</Text>
               <Text className="font-body-md text-on-surface-variant max-w-lg">
-                Manage shared expenses and balances across your different circles with mindful clarity.
+                A circle is a group that splits expenses together, like a trip or your flatmates.
               </Text>
             </View>
             <AnimatedPressable
@@ -360,10 +360,18 @@ export default function GroupsScreen() {
               </View>
             )}
 
-            {sortedGroups
-              .filter(group => group.title.toLowerCase().includes(searchQuery.toLowerCase()))
-              .map((group, groupIndex) => (
-              <AnimatedListItem key={group.id} index={groupIndex}>
+            {(() => {
+              const visible = sortedGroups.filter(group => group.title.toLowerCase().includes(searchQuery.toLowerCase()));
+              const firstSettledIdx = visible.findIndex(g => Math.abs(effectiveBalance(g)) <= SETTLED_EPS);
+              // Active circles stay first (sortedGroups); settled follow under a small label.
+              return visible.map((group, groupIndex) => (
+              <React.Fragment key={group.id}>
+              {groupIndex === firstSettledIdx && firstSettledIdx > 0 ? (
+                <Text className="text-xs font-bold text-on-surface-variant uppercase tracking-wider pl-1 mt-2 mb-3">
+                  Settled
+                </Text>
+              ) : null}
+              <AnimatedListItem index={groupIndex}>
               <AnimatedPressable
                 scaleTo={0.98}
                 onPress={() => router.push({
@@ -374,7 +382,7 @@ export default function GroupsScreen() {
                     memberCount: String(group.memberCount),
                   },
                 })}
-                className="p-6 rounded-xl w-full overflow-hidden"
+                className="p-5 rounded-xl w-full overflow-hidden"
                 style={{
                   // #fefdfc, not rgba(255,255,255,0.72): a translucent
                   // background paired with Android's `elevation` is a known
@@ -394,9 +402,9 @@ export default function GroupsScreen() {
                 }}
               >
                 <View className="absolute -top-10 -right-10 w-32 h-32 bg-primary/10 rounded-full blur-3xl" />
-                <View className="flex-row justify-between items-start mb-6">
-                  <View className={`w-12 h-12 rounded-xl items-center justify-center ${getAccentBg(group)}`}>
-                    <MaterialIcons name={group.categoryIcon as any} size={24} color={getIconColor(group)} />
+                <View className="flex-row justify-between items-start mb-4">
+                  <View className={`w-10 h-10 rounded-xl items-center justify-center ${getAccentBg(group)}`}>
+                    <MaterialIcons name={group.categoryIcon as any} size={20} color={getIconColor(group)} />
                   </View>
                   <View className="bg-[#DCFCE7] px-3 py-1 rounded-full">
                     <Text className="text-primary font-label-sm text-xs">
@@ -405,12 +413,12 @@ export default function GroupsScreen() {
                   </View>
                 </View>
                 
-                <Text className="font-headline-md text-xl mb-2">{group.title}</Text>
-                <Text className="font-label-md text-sm text-on-surface-variant mb-6">
+                <Text className="font-headline-md text-lg mb-1">{group.title}</Text>
+                <Text className="font-label-md text-sm text-on-surface-variant mb-4">
                   {group.memberCount} {group.memberCount === 1 ? 'Member' : 'Members'}
                 </Text>
                 
-                <View className="pt-4 border-t border-white/35 flex-row justify-between items-center">
+                <View className="pt-3 border-t border-white/35 flex-row justify-between items-center">
                   {(() => {
                     const bal = effectiveBalance(group);
                     const label = bal < -SETTLED_EPS
@@ -424,15 +432,26 @@ export default function GroupsScreen() {
                         ? 'text-primary'
                         : 'text-on-surface-variant';
                     return (
-                      <Text className={`font-bold text-lg ${tone}`} style={tabularNums}>
-                        {label}
-                      </Text>
+                      <View className="flex-row items-center">
+                        {bal < -SETTLED_EPS || bal > SETTLED_EPS ? (
+                          <MaterialIcons
+                            name={bal > 0 ? 'arrow-downward' : 'arrow-upward'}
+                            size={16}
+                            color={bal > 0 ? '#004c22' : '#ba1a1a'}
+                          />
+                        ) : null}
+                        <Text className={`font-bold text-base ${tone}`} style={tabularNums}>
+                          {label}
+                        </Text>
+                      </View>
                     );
                   })()}
                 </View>
               </AnimatedPressable>
               </AnimatedListItem>
-            ))}
+              </React.Fragment>
+              ));
+            })()}
           </View>
 
           {/* The "Monthly Breakdown" card that stood here has been removed.

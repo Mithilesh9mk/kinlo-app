@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import { View, Text, Animated, Easing } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -7,6 +7,9 @@ import { AnimatedPressable } from '../components/AnimatedPressable';
 import { formatINR } from '../lib/format';
 import { Sprout } from '../components/sprout/Sprout';
 import { useSprout } from '../lib/sprout/useSprout';
+import { supabase } from '../lib/supabase';
+import { useToast } from '../components/Toast';
+import { sendDebtNudge, describeNudgeResult } from '../lib/debtNudges';
 
 /**
  * Confirmation after recording a payment.
@@ -76,6 +79,61 @@ export default function SettleSuccessScreen() {
   // say so rather than claiming the two of you are square.
   const othersOpen = scopeCleared && Number.isFinite(overallRemaining) && overallRemaining > 0.005;
   const isCleared = scopeCleared && !othersOpen;
+
+  const { showToast } = useToast();
+  const [reminding, setReminding] = useState(false);
+  // The other person still owes you: you were paid (not you paying), they have a
+  // real id, and something is left in this scope. The overall figure has no direction, so
+  // it is not used: a balance open elsewhere could be one you owe.
+  const stillOwesYou =
+    !youPaid &&
+    !!friendId && friendId !== 'unknown' &&
+    remaining > 0.005;
+
+  const handleRemind = async () => {
+    if (reminding) return;
+    setReminding(true);
+    try {
+      const { data: authData } = await supabase.auth.getUser();
+      const senderName = authData?.user?.user_metadata?.full_name || 'Someone';
+      const result = await sendDebtNudge(friendId, senderName);
+      showToast(describeNudgeResult(result, firstName));
+    } catch (err: any) {
+      console.warn('Could not send reminder:', err?.message);
+      showToast('Could not send a reminder right now.');
+    } finally {
+      setReminding(false);
+    }
+  };
+
+  // Fresh expense with the same circle or friend. Nothing to reset: settling
+  // does not touch the expense form.
+  // Circle name for the next expense's header label. Optional: omitted if the read fails.
+  const [groupName, setGroupName] = useState('');
+  useEffect(() => {
+    if (!groupId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data } = await supabase.from('groups').select('title').eq('id', groupId).maybeSingle();
+        if (!cancelled && data?.title) setGroupName(String(data.title));
+      } catch {
+        /* optional extra only */
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [groupId]);
+
+  const handleAddAnother = () => {
+    router.replace({
+      pathname: '/expense/amount',
+      params: groupId
+        ? (groupName ? { groupId, groupName } : { groupId })
+        : friendId && friendId !== 'unknown'
+          ? { friendId, friendName }
+          : {},
+    });
+  };
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
@@ -182,6 +240,29 @@ export default function SettleSuccessScreen() {
             >
               <Text className="text-white font-bold text-base">Done</Text>
             </AnimatedPressable>
+
+            <AnimatedPressable
+              onPress={handleAddAnother}
+              accessibilityRole="button"
+              className="w-full rounded-2xl items-center justify-center"
+              style={{ backgroundColor: 'rgba(0,0,0,0.05)', paddingVertical: 16 }}
+            >
+              <Text className="font-semibold text-on-surface-variant text-base">Add another expense</Text>
+            </AnimatedPressable>
+
+            {stillOwesYou ? (
+              <AnimatedPressable
+                onPress={handleRemind}
+                disabled={reminding}
+                accessibilityRole="button"
+                className="w-full rounded-2xl items-center justify-center"
+                style={{ backgroundColor: 'rgba(0,0,0,0.05)', paddingVertical: 16 }}
+              >
+                <Text className="font-semibold text-on-surface-variant text-base">
+                  {reminding ? 'Sending…' : `Remind ${firstName}`}
+                </Text>
+              </AnimatedPressable>
+            ) : null}
 
             <AnimatedPressable
               onPress={() => router.replace('/')}

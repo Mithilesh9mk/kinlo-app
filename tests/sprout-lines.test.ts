@@ -94,29 +94,41 @@ test('todayCountsFrom returns counts only for today', () => {
   assert.deepEqual(todayCountsFrom(null, now), EMPTY_TODAY);
 });
 
-test('quiet tiers are calm: no nagging, no guilt, no ask to log', () => {
-  const GUILT = /log|drooping|droopy|floppy|wilted|grumpy|hmph|huff|sad|please|fix|help/i;
+const GUILT_WORDS = [
+  'drooping', 'droopy', 'wilt', 'wilting', 'wilted', 'dying', 'dead', 'floppy', 'grumpy', 'hmph', 'huff',
+  'miss', 'missed', 'lonely', 'abandoned', 'neglected', 'fail', 'failed', 'guilt', 'streak', 'broke', 'broken',
+  'shame', 'disappointed', 'where', 'ignored',
+];
+
+test('quiet tiers are calm and encouraging: sleepy or quiet, never blaming, no counts', () => {
   for (const quiet of ['droopy', 'sad', 'grumpy'] as const) {
     const seen = new Set<string>();
     for (let tapCount = 0; tapCount < 12; tapCount++) {
       const l = pickLine({ level: 4, toNext: { remaining: 3, nextName: 'Sapling' }, hour: 9, event: 'tap', tapCount, quiet });
       seen.add(l);
-      assert.equal(GUILT.test(l), false, `"${l}" is guilt or nagging`);
+      assert.equal(/\d/.test(l), false, `"${l}" has a number`);
+      assert.equal(/keep your|days? in a row/i.test(l), false, `"${l}" counts days`);
     }
     assert.ok(seen.size >= 3, `${quiet} tier should rotate`);
     const open = pickLine({ level: 4, toNext: null, hour: 9, event: 'open', quiet });
     assert.ok(open.length > 0);
   }
+  assert.ok(
+    pickLine({ level: 4, toNext: null, hour: 9, event: 'tap', tapCount: 0, quiet: 'sad' }).includes('Feeling a bit quiet'),
+  );
 });
 
-test('no line anywhere guilts or nags the user about logging', () => {
-  const GUILT = /drooping|droopy|floppy|wilted|grumpy|hmph|huff|log something|a log would|one log|tiny log|quick log|fixes it|keep your/i;
-  for (const l of allPossibleLines()) assert.equal(GUILT.test(l), false, `"${l}" guilts the user`);
+test('no line anywhere guilts the user (banned word list)', () => {
+  for (const l of allPossibleLines()) {
+    const words = l.toLowerCase().match(/[a-z]+/g) ?? [];
+    for (const w of GUILT_WORDS) assert.ok(!words.includes(w), `"${l}" contains "${w}"`);
+    assert.equal(/keep your|i miss you|you failed/i.test(l), false, `"${l}" guilts the user`);
+  }
 });
 
 test('revived line is warm, and a quiet tier never leaks into other events', () => {
   const r = pickLine({ level: 3, toNext: null, hour: 9, event: 'revived' });
-  assert.match(r, /Lovely|fresh|Welcome/);
+  assert.match(r, /woke me up|bright|perked/);
   const g = pickLine({ level: 3, toNext: null, hour: 9, event: 'gain', lastGain: 2, quiet: 'sad' });
   assert.match(g, /\+2 growth/);
 });

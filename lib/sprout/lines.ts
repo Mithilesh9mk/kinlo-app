@@ -4,8 +4,8 @@
  *
  * Guardrails (enforced by tests/sprout-lines.test.ts):
  *  - warm and short; never guilt-trips, never blames, never nags. The quiet
- *    tiers (droopy / sad / grumpy) are kept only so old callers compile and
- *    now hold calm lines (1 Dec 2026 ethics fix);
+ *    tiers (droopy / sad / grumpy) read sleepy or quiet and invite an expense
+ *    (1 Dec 2026): no streak counts, no "I miss you", no drooping or wilting;
  *  - never mentions money, amounts, debts or who owes whom (any mood);
  *  - the only digits ever produced are "N to go", "+N growth", "N days in a row".
  * Nothing here reads balances, so money cannot influence what Sprout says.
@@ -151,31 +151,32 @@ const EVENT_POOL: Record<Exclude<LineEvent, 'open' | 'tap' | 'gain' | 'levelUp' 
   scan: ['Reading receipts is thirsty work. Good one!', 'Scanned and sorted.'],
 };
 
-// Calm tiers kept for compatibility. Sprout is never sad or grumpy when you are
-// away (1 Dec 2026), so these never ask for anything and never blame.
+// Quiet tiers: sleepy and sad moods after a quiet spell. Calm and encouraging,
+// never blaming: no guilt, no streak counts, no "I miss you", nothing implying
+// the user failed. Any expense or settle-up cheers Sprout up (1 Dec 2026).
 const QUIET_LINES: Record<QuietTier, string[]> = {
   droopy: [
-    'Hello again. No rush at all.',
-    'Nice to see you. I have been enjoying the sun.',
-    'Welcome back. Take your time.',
+    'A little sleepy today. An expense would wake me up.',
+    'Hello again! Add an expense and I perk up.',
+    'Resting my leaves. No rush at all.',
   ],
   sad: [
-    'Hello again. No rush at all.',
-    'Good to see you. All is calm here.',
-    'I am right here whenever you are.',
+    'Feeling a bit quiet. Add an expense and I perk up.',
+    'It is calm in here. An expense would cheer me up.',
+    'A little low today, but a split or personal expense helps.',
   ],
   grumpy: [
-    'Hello again. No rush at all.',
-    'Good to see you. All is calm here.',
-    'Welcome back. I am happy you stopped by.',
-    'Whenever you are ready. No pressure.',
+    'Feeling quiet today. Add an expense and I cheer up.',
+    'A bit gloomy here. Any expense brightens my day.',
+    'Settle up or add an expense, and I will smile again.',
+    'Nice to see you. A small add makes me happy.',
   ],
 };
 
 const REVIVED_LINES = [
-  'Lovely to see you!',
-  'Thank you! I feel fresh.',
-  'Welcome back, friend!',
+  'That woke me up. Thanks!',
+  'Thank you! I feel bright again.',
+  'Yay, I perked right up!',
 ];
 
 const GAIN_FALLBACK = ['A little growth!', 'I grew a bit!'];

@@ -278,7 +278,7 @@ export default function AnalyticsScreen() {
       return (
         <View className="flex-1 bg-background">
           {Header}
-          <ScrollView className="flex-1" contentContainerStyle={{ paddingBottom: 100 }} scrollEnabled={false}>
+          <ScrollView className="flex-1" contentContainerStyle={{ paddingBottom: 120 }} scrollEnabled={false}>
             <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }], gap: 18 }} className="px-5 pt-6 max-w-xl mx-auto w-full">
               {Toggles}
               <View>{LoadingSkeleton}</View>
@@ -325,6 +325,21 @@ export default function AnalyticsScreen() {
           <Text className="text-sm text-on-surface-variant mt-2 text-center leading-relaxed">
             Once you add a few expenses, this screen will show where your money goes each month and how it compares with the people you split with.
           </Text>
+          <View className="w-full mt-6 gap-3">
+            <AnimatedPressable
+              onPress={() => router.push('/expense/amount')}
+              className="bg-primary py-3.5 rounded-2xl items-center shadow-md shadow-primary/20"
+            >
+              <Text className="text-white font-semibold text-base">Add an expense</Text>
+            </AnimatedPressable>
+            <AnimatedPressable
+              onPress={() => router.push('/finance')}
+              className="flex-row items-center justify-center gap-2 py-3.5 rounded-2xl border border-outline-variant bg-white/40"
+            >
+              <MaterialIcons name="document-scanner" size={16} color="#004c22" />
+              <Text className="text-primary font-semibold text-base">Scan a screenshot</Text>
+            </AnimatedPressable>
+          </View>
         </View>
       </View>
     );
@@ -379,7 +394,7 @@ export default function AnalyticsScreen() {
 
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingBottom: 100 }}
+        contentContainerStyle={{ paddingBottom: 120 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={COLORS.primary} />}
       >
         {/* Explicit gap rather than a `space-y-*` class — that utility did not
