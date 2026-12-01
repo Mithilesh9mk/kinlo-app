@@ -194,7 +194,10 @@ export const REMINDER_HOUR_LOCAL = 22;
 
 export const REMINDER_TITLE = 'Kinlo';
 /** Neutral, no streak or loss framing. Sent only when money is actually open. */
-export const REMINDER_BODY = 'Anyone to settle up with today?';
+export const REMINDER_BODY = 'Anything to add or settle up today?';
+/** Notification payload marker: a tap on the 10 PM reminder opens Add expense. */
+export const REMINDER_TAP_ROUTE = '/expense/amount';
+export const REMINDER_DATA_KIND = 'settle-reminder';
 
 /** Stored pref string to on/off. Default ON: only an explicit '0' is off (opt-out). */
 export function reminderPrefOn(raw: string | null | undefined): boolean {

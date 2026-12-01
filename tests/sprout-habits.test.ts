@@ -15,6 +15,8 @@ import {
   nextMilestone,
   nextStarterStep,
   REMINDER_BODY,
+  REMINDER_DATA_KIND,
+  REMINDER_TAP_ROUTE,
   REMINDER_TITLE,
   reminderPlan,
   reminderPrefOn,
@@ -168,7 +170,7 @@ test('reminder toggle: default ON, only an explicit "0" is off, independent of S
 
 test('reminder copy: neutral title and body, no streak or loss framing', () => {
   assert.equal(REMINDER_TITLE, 'Kinlo');
-  assert.equal(REMINDER_BODY, 'Anyone to settle up with today?');
+  assert.equal(REMINDER_BODY, 'Anything to add or settle up today?');
   assert.ok(!/\d|streak|row|keep|lose|break/i.test(REMINDER_BODY));
 });
 
@@ -191,4 +193,9 @@ test('habit copy is free of money and guilt words', () => {
     for (const w of words) assert.ok(!BANNED.includes(w), `"${t}" uses "${w}"`);
     assert.ok(!/[₹$]/.test(t), `"${t}" has a currency sign`);
   }
+});
+
+test('reminder tap opens Add expense', () => {
+  assert.equal(REMINDER_TAP_ROUTE, '/expense/amount');
+  assert.equal(REMINDER_DATA_KIND, 'settle-reminder');
 });

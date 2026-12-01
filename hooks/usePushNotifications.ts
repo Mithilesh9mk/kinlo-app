@@ -6,6 +6,7 @@ import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { supabase } from '../lib/supabase';
 import { recordPushStatus } from '../lib/pushStatus';
+import { REMINDER_DATA_KIND, REMINDER_TAP_ROUTE } from '../lib/sprout/habits';
 
 // Setup notification behavior when app is foregrounded
 Notifications.setNotificationHandler({
@@ -29,6 +30,11 @@ function openFromNotification(response: Notifications.NotificationResponse) {
     if (id && id === lastHandledNotificationId) return;
     lastHandledNotificationId = id ?? null;
     const data = (response.notification.request.content.data ?? {}) as Record<string, unknown>;
+    if (data.kind === REMINDER_DATA_KIND) {
+      // The 10 PM reminder: land on Add expense, not the default screen.
+      router.push(REMINDER_TAP_ROUTE as any);
+      return;
+    }
     router.push((data.reminderId ? '/reminders' : '/activity') as any);
   } catch {
     // Navigation not ready or malformed payload: opening the app is enough.

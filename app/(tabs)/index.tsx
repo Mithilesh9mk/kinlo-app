@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { View, Text, ScrollView, TextInput, FlatList, ActivityIndicator, RefreshControl } from 'react-native';
+import { View, Text, ScrollView, TextInput, FlatList, ActivityIndicator, RefreshControl, Modal } from 'react-native';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { AnimatedListItem } from '../../components/AnimatedListItem';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -569,6 +569,8 @@ export default function HomeScreen() {
 
   // Modal Input State
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  // Balance detail sheet: who owes whom. Opened by tapping the Home balance.
+  const [isBalanceSheetOpen, setIsBalanceSheetOpen] = useState(false);
 
   const getBorderColor = (friend: Friend) => {
     if (friend.status === 'owed') return 'border-primary';
@@ -733,8 +735,84 @@ export default function HomeScreen() {
           {greeting}{userFirstName ? `, ${userFirstName}` : ''}
         </Text>
 
-        {/* Sprout hero: first card under the greeting. Renders nothing when
-            Show Sprout is off. */}
+        {/* Balance Card */}
+        <View className="px-6 mb-6">
+          <View className="liquid-glass rounded-3xl p-6 items-center">
+            <Text className="text-sm font-medium text-on-surface-variant uppercase tracking-wider mb-2">{getBalanceCardLabel()}</Text>
+            {balancesLoading ? (
+              <Skeleton width={186} height={44} radius={12} style={{ marginBottom: 24 }} />
+            ) : balanceFailed ? (
+              // "—", not "All settled ₹0.00": a failed load is not the same as
+              // owing nothing.
+              <View className="items-center mb-6">
+                <Text className="text-5xl font-bold text-on-surface-variant">—</Text>
+                <Text className="text-xs text-on-surface-variant mt-2">Couldn't refresh your balance</Text>
+                <AnimatedPressable
+                  onPress={refreshBalances}
+                  className="flex-row items-center px-4 py-2 rounded-full bg-error/10 mt-3"
+                  accessibilityRole="button"
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <MaterialIcons name="refresh" size={14} color="#ba1a1a" />
+                  <Text className="font-bold text-[10px] uppercase tracking-wide text-error ml-1">Retry</Text>
+                </AnimatedPressable>
+              </View>
+            ) : (
+              <AnimatedPressable
+                onPress={() => balanceRows.length > 0 && setIsBalanceSheetOpen(true)}
+                disabled={balanceRows.length === 0}
+                className="items-center"
+                accessibilityRole="button"
+                accessibilityLabel={balanceRows.length > 0 ? `${getBalanceCardLabel()} ${getBalanceCardAmount()}. See who owes whom` : `${getBalanceCardLabel()} ${getBalanceCardAmount()}`}
+              >
+                <Text
+                  className={`text-5xl font-bold ${showBalanceSplit ? 'mb-2' : balanceRows.length > 0 ? 'mb-1' : 'mb-6'} ${getBalanceCardColor()}`}
+                  style={tabularNums}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.6}
+                >{getBalanceCardAmount()}</Text>
+                {showBalanceSplit && (
+                  <Text className="text-xs text-on-surface-variant mb-1" style={tabularNums}>
+                    {`Owed ${formatINR(splitOwed)} · You owe ${formatINR(splitOwe)}`}
+                  </Text>
+                )}
+                {balanceRows.length > 0 && (
+                  <View className="flex-row items-center mb-5">
+                    <Text className="text-xs font-semibold text-primary">See who</Text>
+                    <MaterialIcons name="chevron-right" size={16} color="#004c22" />
+                  </View>
+                )}
+              </AnimatedPressable>
+            )}
+            <View className="flex-row gap-3 w-full">
+              {!hideSettleUp && (
+                <AnimatedPressable
+                  onPress={() => router.push('/settle-up')}
+                  className="flex-1 bg-primary py-3.5 px-3 rounded-2xl items-center shadow-sm"
+                  accessibilityRole="button"
+                  accessibilityLabel={settleUpA11yLabel}
+                >
+                  <Text
+                    className="text-white font-semibold text-base"
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.6}
+                  >{settleUpLabel}</Text>
+                </AnimatedPressable>
+              )}
+              <AnimatedPressable 
+                onPress={() => router.push('/statement')}
+                className="flex-1 liquid-glass py-3.5 rounded-2xl items-center"
+              >
+                <Text className="text-primary font-semibold text-base">Statement</Text>
+              </AnimatedPressable>
+            </View>
+          </View>
+        </View>
+
+        {/* Sprout hero: sits below the balance, so the habit card never
+            outranks "who do I owe". Renders nothing when Show Sprout is off. */}
         <View className="px-6">
           <SproutHomeCard className="mt-1 mb-3" />
         </View>
@@ -862,70 +940,6 @@ export default function HomeScreen() {
               <Text className="text-xs font-semibold text-on-surface-variant">View All</Text>
             </AnimatedPressable>
           )}
-        </View>
-
-        {/* Balance Card */}
-        <View className="px-6 mb-6">
-          <View className="liquid-glass rounded-3xl p-6 items-center">
-            <Text className="text-sm font-medium text-on-surface-variant uppercase tracking-wider mb-2">{getBalanceCardLabel()}</Text>
-            {balancesLoading ? (
-              <Skeleton width={186} height={44} radius={12} style={{ marginBottom: 24 }} />
-            ) : balanceFailed ? (
-              // "—", not "All settled ₹0.00": a failed load is not the same as
-              // owing nothing.
-              <View className="items-center mb-6">
-                <Text className="text-5xl font-bold text-on-surface-variant">—</Text>
-                <Text className="text-xs text-on-surface-variant mt-2">Couldn't refresh your balance</Text>
-                <AnimatedPressable
-                  onPress={refreshBalances}
-                  className="flex-row items-center px-4 py-2 rounded-full bg-error/10 mt-3"
-                  accessibilityRole="button"
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <MaterialIcons name="refresh" size={14} color="#ba1a1a" />
-                  <Text className="font-bold text-[10px] uppercase tracking-wide text-error ml-1">Retry</Text>
-                </AnimatedPressable>
-              </View>
-            ) : (
-              <>
-                <Text
-                  className={`text-5xl font-bold ${showBalanceSplit ? 'mb-2' : 'mb-6'} ${getBalanceCardColor()}`}
-                  style={tabularNums}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.6}
-                >{getBalanceCardAmount()}</Text>
-                {showBalanceSplit && (
-                  <Text className="text-xs text-on-surface-variant mb-6" style={tabularNums}>
-                    {`Owed ${formatINR(splitOwed)} · You owe ${formatINR(splitOwe)}`}
-                  </Text>
-                )}
-              </>
-            )}
-            <View className="flex-row gap-3 w-full">
-              {!hideSettleUp && (
-                <AnimatedPressable
-                  onPress={() => router.push('/settle-up')}
-                  className="flex-1 bg-primary py-3.5 px-3 rounded-2xl items-center shadow-sm"
-                  accessibilityRole="button"
-                  accessibilityLabel={settleUpA11yLabel}
-                >
-                  <Text
-                    className="text-white font-semibold text-base"
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.6}
-                  >{settleUpLabel}</Text>
-                </AnimatedPressable>
-              )}
-              <AnimatedPressable 
-                onPress={() => router.push('/statement')}
-                className="flex-1 liquid-glass py-3.5 rounded-2xl items-center"
-              >
-                <Text className="text-primary font-semibold text-base">Statement</Text>
-              </AnimatedPressable>
-            </View>
-          </View>
         </View>
 
         {/* Personal Spending card — amber. While the first-run "Track your own
@@ -1208,6 +1222,64 @@ export default function HomeScreen() {
       >
         <MaterialIcons name="add" size={32} color="white" />
       </AnimatedPressable>
+
+      {/* Balance detail: who owes whom. Opened from the balance on the card
+          above, so the Home screen stays calm. Rows come from the same
+          outstanding list Settle Up uses, largest first. */}
+      <Modal visible={isBalanceSheetOpen} transparent animationType="slide" onRequestClose={() => setIsBalanceSheetOpen(false)}>
+        <View className="flex-1 justify-end bg-black/40">
+          <AnimatedPressable className="flex-1" onPress={() => setIsBalanceSheetOpen(false)} accessibilityLabel="Close" />
+          <View className="bg-background rounded-t-3xl px-6 pt-5" style={{ paddingBottom: Math.max(insets.bottom, 16) + 8, maxHeight: '75%' }}>
+            <View className="flex-row items-center justify-between mb-3">
+              <Text className="text-lg font-bold text-on-surface">Who owes whom</Text>
+              <AnimatedPressable onPress={() => setIsBalanceSheetOpen(false)} accessibilityRole="button" accessibilityLabel="Close" hitSlop={12}>
+                <MaterialIcons name="close" size={22} color="#404940" />
+              </AnimatedPressable>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {[...balanceRows]
+                .sort((x, y) => Math.abs(y.balance) - Math.abs(x.balance))
+                .map((f) => {
+                  const owedToMe = f.balance > 0;
+                  return (
+                    <AnimatedPressable
+                      key={f.id}
+                      onPress={() => {
+                        setIsBalanceSheetOpen(false);
+                        router.push({ pathname: '/friend/[id]', params: { id: f.id, friendName: f.name, friendPhone: f.phoneNumber } } as any);
+                      }}
+                      className="flex-row items-center py-3 border-b border-outline-variant/30"
+                      accessibilityRole="button"
+                      accessibilityLabel={`${f.name} ${owedToMe ? 'owes you' : 'you owe'} ${formatINR(Math.abs(f.balance))}`}
+                    >
+                      <View className="w-10 h-10 mr-3">
+                        <Avatar uri={f.avatarUrl} initials={f.initials} />
+                      </View>
+                      <View className="flex-1 pr-2">
+                        <Text className="font-semibold text-base text-on-surface" numberOfLines={1}>{f.name}</Text>
+                        <Text className="text-xs text-on-surface-variant">{owedToMe ? 'owes you' : 'you owe'}</Text>
+                      </View>
+                      <Text className={`font-bold text-base ${owedToMe ? 'text-primary' : 'text-error'}`} style={tabularNums}>
+                        {owedToMe ? '+' : '-'}{formatINR(Math.abs(f.balance))}
+                      </Text>
+                    </AnimatedPressable>
+                  );
+                })}
+            </ScrollView>
+            <AnimatedPressable
+              onPress={() => {
+                setIsBalanceSheetOpen(false);
+                router.push('/settle-up');
+              }}
+              className="bg-primary py-3.5 rounded-2xl items-center mt-4"
+              accessibilityRole="button"
+              accessibilityLabel="Settle up"
+            >
+              <Text className="text-white font-semibold text-base">Settle Up</Text>
+            </AnimatedPressable>
+          </View>
+        </View>
+      </Modal>
 
       {/* Add Friend Full Modal */}
       <AddFriendModal 
