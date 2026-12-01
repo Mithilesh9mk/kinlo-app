@@ -121,6 +121,8 @@ export default function ProfileScreen() {
   // Distinguishes "we couldn't load your balance" from "your balance is zero".
   // Without this a failed fetch renders as ₹0.00 / "You are Net Owed".
   const [balanceLoading, setBalanceLoading] = useState(true);
+  // Skeleton only until the first settlement load finishes; later focus reloads are silent.
+  const settlementsLoadedRef = React.useRef(false);
   const [balanceError, setBalanceError] = useState(false);
   
   // Settings main switches states
@@ -236,7 +238,7 @@ export default function ProfileScreen() {
   }, [loadStats]);
 
   const loadSettlements = React.useCallback(async () => {
-    setBalanceLoading(true);
+    if (!settlementsLoadedRef.current) setBalanceLoading(true);
     setBalanceError(false);
     try {
       const { supabase } = await import('../../lib/supabase');
@@ -268,6 +270,7 @@ export default function ProfileScreen() {
       console.warn('Settlements load error:', err);
       setBalanceError(true);
     } finally {
+      settlementsLoadedRef.current = true;
       setBalanceLoading(false);
     }
   }, []);

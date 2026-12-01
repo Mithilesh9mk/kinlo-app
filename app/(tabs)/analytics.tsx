@@ -90,11 +90,13 @@ export default function AnalyticsScreen() {
   }, [params.t, params.scope, params.window, params.month]);
 
   const loadSeq = useRef(0);
+  const hasDataRef = useRef(false);
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(30)).current;
 
   const load = useCallback(async (isRefresh = false) => {
-    if (!isRefresh) setLoadState('loading');
+    // Skeleton only when there is nothing to show yet; focus reloads update silently.
+    if (!isRefresh && !hasDataRef.current) setLoadState('loading');
     // Several loads can overlap (focus, window toggle, Home deep link); only
     // the newest may write, so an older window's data never lands under a
     // newer window's label.
@@ -103,6 +105,7 @@ export default function AnalyticsScreen() {
       const result = await fetchAnalytics(windowPreset);
       if (reqId !== loadSeq.current) return;
       setData(result);
+      hasDataRef.current = true;
       setLoadState('ready');
       setErrorMessage(null);
       Animated.parallel([
@@ -133,6 +136,8 @@ export default function AnalyticsScreen() {
       mountedRef.current = true;
       return;
     }
+    // New window: old numbers must not sit under the new label, show the skeleton.
+    hasDataRef.current = false;
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [windowPreset]);
