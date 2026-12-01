@@ -2,6 +2,13 @@
 
 Preview updates published with EAS Update. Newest first. Production has never received one of these.
 
+## 2026-12-01: Circles cards back (smaller), what a circle is (PR #20)
+
+- Update group: `4c12fd9a-fd77-4750-98ba-5c90b5a04f7c`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/4c12fd9a-fd77-4750-98ba-5c90b5a04f7c))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0` (fingerprint checked). Commit `a13971e`.
+- Rollback target: `42aa3538-5d2d-45d8-a6ee-559c903bf049` (batches B+C).
+
 ## 2026-12-01: Audit batches B+C: settle labels, balance-first circle, finish-joining card, opaque tab bar (PR #20)
 
 - Update group: `42aa3538-5d2d-45d8-a6ee-559c903bf049`

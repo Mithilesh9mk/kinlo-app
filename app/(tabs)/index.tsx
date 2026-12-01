@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { View, Text, ScrollView, TextInput, FlatList, ActivityIndicator, RefreshControl, Modal } from 'react-native';
+import { View, Text, ScrollView, TextInput, FlatList, ActivityIndicator, RefreshControl, Modal, Pressable } from 'react-native';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { AnimatedListItem } from '../../components/AnimatedListItem';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -591,6 +591,7 @@ export default function HomeScreen() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   // Balance detail sheet: who owes whom. Opened by tapping the Home balance.
   const [isBalanceSheetOpen, setIsBalanceSheetOpen] = useState(false);
+  const [isFabMenuOpen, setIsFabMenuOpen] = useState(false);
 
   const getBorderColor = (friend: Friend) => {
     if (friend.status === 'owed') return 'border-primary';
@@ -647,12 +648,9 @@ export default function HomeScreen() {
   // fail. Same condition that renders the "Get started" checklist in the
   // recent-activity list below, so the two cannot disagree.
   const getStartedVisible = !activityLoading && loadStatus.recent !== 'failed' && recentActivity.length === 0;
-  // Nothing open to settle: balances are known and there is no individual
-  // outstanding balance (balanceRows is already filtered to |balance| > 0.005).
-  // Uses the per-friend rows, not the net total, so two friends netting to zero
-  // still keep the button. Covers both a fresh account and an everything-settled
-  // one, so Settle Up is never offered with nothing owed.
-  const hideSettleUp = !balancesLoading && !balanceFailed && balanceRows.length === 0;
+  // Settle Up stays visible once balances are known, even when nothing is owed
+  // (Add expense lives on the + button). Hidden only while loading or failed.
+  const hideSettleUp = balancesLoading || balanceFailed;
 
   // Plain label: /settle-up can't be preselected from the aggregate home
   // balance (a friend's balance may span scopes; friend/[id] makes the user pick).
@@ -897,7 +895,7 @@ export default function HomeScreen() {
               </AnimatedPressable>
             )}
             <View className="flex-row gap-3 w-full">
-              {!hideSettleUp ? (
+              {!hideSettleUp && (
                 <AnimatedPressable
                   onPress={() => router.push('/settle-up')}
                   className="flex-1 bg-primary py-3.5 px-3 rounded-2xl items-center shadow-sm"
@@ -910,20 +908,6 @@ export default function HomeScreen() {
                     adjustsFontSizeToFit
                     minimumFontScale={0.6}
                   >{settleUpLabel}</Text>
-                </AnimatedPressable>
-              ) : (
-                <AnimatedPressable
-                  onPress={() => router.push('/expense/amount')}
-                  className="flex-1 bg-primary py-3.5 px-3 rounded-2xl items-center shadow-sm"
-                  accessibilityRole="button"
-                  accessibilityLabel="Add expense"
-                >
-                  <Text
-                    className="text-white font-semibold text-base"
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.6}
-                  >Add expense</Text>
                 </AnimatedPressable>
               )}
               <AnimatedPressable 
@@ -1252,13 +1236,47 @@ export default function HomeScreen() {
         </View>
       </ScrollView>
 
-      {/* Floating Action Button */}
-      <AnimatedPressable 
-        onPress={() => router.push('/expense/amount')}
+      {/* Floating Action Button with a small pop-out: Add expense / Settle up */}
+      <AnimatedPressable
+        onPress={() => setIsFabMenuOpen(true)}
         className="absolute bottom-[100px] right-6 w-16 h-16 rounded-2xl bg-primary items-center justify-center shadow-lg z-30"
+        accessibilityRole="button"
+        accessibilityLabel="Add expense or settle up"
+        accessibilityState={{ expanded: isFabMenuOpen }}
       >
         <MaterialIcons name="add" size={32} color="white" />
       </AnimatedPressable>
+
+      <Modal visible={isFabMenuOpen} transparent animationType="fade" onRequestClose={() => setIsFabMenuOpen(false)}>
+        <Pressable
+          className="flex-1 bg-black/30"
+          onPress={() => setIsFabMenuOpen(false)}
+          accessibilityRole="button"
+          accessibilityLabel="Close menu"
+        />
+        <View className="absolute right-6 bottom-[176px] bg-background rounded-2xl shadow-lg overflow-hidden" style={{ minWidth: 190 }}>
+          <AnimatedPressable
+            onPress={() => { setIsFabMenuOpen(false); router.push('/expense/amount'); }}
+            className="flex-row items-center px-4 border-b border-outline-variant/30"
+            style={{ minHeight: 52 }}
+            accessibilityRole="button"
+            accessibilityLabel="Add expense"
+          >
+            <MaterialIcons name="receipt-long" size={22} color="#004c22" />
+            <Text className="ml-3 text-base font-semibold text-on-surface">Add expense</Text>
+          </AnimatedPressable>
+          <AnimatedPressable
+            onPress={() => { setIsFabMenuOpen(false); router.push('/settle-up'); }}
+            className="flex-row items-center px-4"
+            style={{ minHeight: 52 }}
+            accessibilityRole="button"
+            accessibilityLabel="Settle up"
+          >
+            <MaterialIcons name="payments" size={22} color="#004c22" />
+            <Text className="ml-3 text-base font-semibold text-on-surface">Settle up</Text>
+          </AnimatedPressable>
+        </View>
+      </Modal>
 
       {/* Balance detail: who owes whom. Opened from the balance on the card
           above, so the Home screen stays calm. Rows come from the same
