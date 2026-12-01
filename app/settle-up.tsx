@@ -632,11 +632,21 @@ export default function SettleUpScreen() {
             <Text className="text-on-surface-variant text-center max-w-xs text-sm">
               You don't have any outstanding balances with your friends.
             </Text>
-            <AnimatedPressable 
-              onPress={() => router.back()}
+            <AnimatedPressable
+              onPress={() => router.replace('/expense/amount')}
               className="mt-6 bg-primary px-6 py-3 rounded-xl active:scale-95"
+              accessibilityRole="button"
+              accessibilityLabel="Add an expense"
             >
-              <Text className="text-white font-semibold">Go Back</Text>
+              <Text className="text-white font-semibold">Add an expense</Text>
+            </AnimatedPressable>
+            <AnimatedPressable
+              onPress={() => router.back()}
+              className="mt-3 px-6 py-3 rounded-xl"
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+            >
+              <Text className="text-primary font-semibold">Go Back</Text>
             </AnimatedPressable>
           </View>
         ) : (

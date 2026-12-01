@@ -6,11 +6,13 @@ import { Avatar } from '../../components/Avatar';
 import { AddNumberCard } from '../../components/AddNumberCard';
 import { AVATAR_PRESETS, presetValue, parsePreset } from '../../lib/avatarPresets';
 import { MaterialIcons } from '@expo/vector-icons';
+import { Skeleton } from '../../components/Skeleton';
 import { useSafeAreaInsets, SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import Constants from 'expo-constants';
 import { fetchMyPlan, FREE_SCANS_PER_MONTH, PlanInfo } from '../../lib/plan';
+import { fetchBalances } from '../../lib/balances';
 import { SHOW_UNBUILT_SETTINGS } from '../../lib/featureFlags';
 import { useToast } from '../../components/Toast';
 import {
@@ -112,6 +114,15 @@ export default function ProfileScreen() {
   const [expensesCount, setExpensesCount] = useState(0);
   const [logStreak, setLogStreak] = useState(0);
 
+  // Real settlement summary from Supabase
+  const [totalOwed, setTotalOwed] = useState(0);
+  const [totalOwe, setTotalOwe] = useState(0);
+  const netBalance = totalOwed - totalOwe;
+  // Distinguishes "we couldn't load your balance" from "your balance is zero".
+  // Without this a failed fetch renders as ₹0.00 / "You are Net Owed".
+  const [balanceLoading, setBalanceLoading] = useState(true);
+  const [balanceError, setBalanceError] = useState(false);
+  
   // Settings main switches states
   const [syncEnabled, setSyncEnabled] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -224,15 +235,56 @@ export default function ProfileScreen() {
     loadStats();
   }, [loadStats]);
 
+  const loadSettlements = React.useCallback(async () => {
+    setBalanceLoading(true);
+    setBalanceError(false);
+    try {
+      const { supabase } = await import('../../lib/supabase');
+      const { data: authData } = await supabase.auth.getUser();
+      if (!authData?.user) {
+        setBalanceLoading(false);
+        return;
+      }
+      // Read the ledger through the shared module rather than re-deriving
+      // totals from raw splits. The previous version summed gross amounts
+      // (every share anyone ever owed you, never netted against what you paid
+      // back), so it disagreed with every other screen even when it worked —
+      // and its `transactions!inner(...)` embedded filter is the PostgREST
+      // pattern that was failing outright and rendering as "Couldn't load
+      // your balance".
+      const { friends } = await fetchBalances();
+
+      let totalOwedCalc = 0;
+      let totalOweCalc = 0;
+      for (const f of friends) {
+        if (f.balance > 0) totalOwedCalc += f.balance;
+        else if (f.balance < 0) totalOweCalc += -f.balance;
+      }
+
+      setTotalOwed(totalOwedCalc);
+      setTotalOwe(totalOweCalc);
+    } catch (err) {
+      // Never fall through to a 0 balance — that reads as "you're all settled"
+      console.warn('Settlements load error:', err);
+      setBalanceError(true);
+    } finally {
+      setBalanceLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadSettlements();
+  }, [loadSettlements]);
+
   // Pull-to-refresh. Deliberately does not touch isEditOpen or any of the
   // modal-only local/demo state (banks, cards, sessions) — those aren't
   // network data, per the NotBuiltYet panels above.
   const [refreshing, setRefreshing] = useState(false);
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await Promise.all([loadIdentity(), loadStats()]);
+    await Promise.all([loadIdentity(), loadStats(), loadSettlements()]);
     setRefreshing(false);
-  }, [loadIdentity, loadStats]);
+  }, [loadIdentity, loadStats, loadSettlements]);
 
   // ====================================================
   // MODAL SLIDING STATE VARIABLES (Enterprise Centers)
@@ -790,6 +842,80 @@ export default function ProfileScreen() {
           </View>
 
           <AddNumberCard onSaved={(phone) => { setUserPhone(phone); setTempPhone(phone); }} />
+
+          {/* Net Settlements Summary Dashboard */}
+          <View 
+            className="p-6 rounded-3xl"
+            style={styles.liquidGlass}
+          >
+            <Text className="font-headline-md text-base font-bold text-on-surface uppercase tracking-wider pl-1 mb-4">
+              Settlements Summary
+            </Text>
+
+            {balanceLoading ? (
+              <View className="bg-primary/5 p-5 rounded-2xl border border-primary/10 items-center mb-5">
+                <Text className="font-label-md text-xs text-on-surface-variant font-semibold">Net Shared Balance</Text>
+                <Skeleton width={148} height={30} radius={9} style={{ marginTop: 12 }} />
+                <View className="flex-row mt-4">
+                  <Skeleton width={78} height={12} style={{ marginRight: 14 }} />
+                  <Skeleton width={78} height={12} />
+                </View>
+              </View>
+            ) : balanceError ? (
+              <View className="bg-error/5 p-5 rounded-2xl border border-error/20 items-center mb-5">
+                <MaterialIcons name="cloud-off" size={22} color="#b91c1c" />
+                <Text className="text-sm font-bold text-error mt-2">Couldn't load your balance</Text>
+                <Text className="text-xs text-on-surface-variant mt-1 text-center">
+                  This is not the same as being settled up. Check your connection and try again.
+                </Text>
+                <AnimatedPressable
+                  onPress={loadSettlements}
+                  className="flex-row items-center px-4 py-2 rounded-full bg-error/10 mt-3"
+                  accessibilityRole="button"
+                >
+                  <MaterialIcons name="refresh" size={14} color="#b91c1c" />
+                  <Text className="font-bold text-[10px] uppercase tracking-wide text-error ml-1">Retry</Text>
+                </AnimatedPressable>
+              </View>
+            ) : (
+              <>
+                <View className="bg-primary/5 p-5 rounded-2xl border border-primary/10 items-center mb-5">
+                  <Text className="font-label-md text-xs text-on-surface-variant font-semibold">Net Shared Balance</Text>
+                  {Math.abs(netBalance) < 0.005 ? (
+                    <>
+                      <Text className="text-3xl font-bold mt-1 text-on-surface-variant">All settled</Text>
+
+                      <View className="flex-row items-center px-3 py-1 rounded-full gap-1 mt-3 bg-surface-container">
+                        <MaterialIcons name="check-circle" size={14} color="#404940" />
+                        <Text className="font-bold text-[10px] uppercase tracking-wide text-on-surface-variant">All settled</Text>
+                      </View>
+                    </>
+                  ) : (
+                    <>
+                      <Text className={`text-3xl font-bold mt-1 ${netBalance >= 0 ? 'text-primary' : 'text-error'}`}>{formatINR(netBalance, { signed: true })}</Text>
+
+                      <View className={`flex-row items-center px-3 py-1 rounded-full gap-1 mt-3 ${netBalance >= 0 ? 'bg-[#DCFCE7]' : 'bg-error/10'}`}>
+                        <MaterialIcons name={netBalance >= 0 ? 'check-circle' : 'warning'} size={14} color={netBalance >= 0 ? '#004c22' : '#b91c1c'} />
+                        <Text className={`font-bold text-[10px] uppercase tracking-wide ${netBalance >= 0 ? 'text-primary' : 'text-error'}`}>{netBalance >= 0 ? 'You are Net Owed' : 'You Owe Net'}</Text>
+                      </View>
+                    </>
+                  )}
+                </View>
+
+                <View className="flex-row justify-between mb-4 px-2">
+                  <View className="items-center">
+                    <Text className="text-sm font-semibold text-on-surface-variant">Net Owed to You</Text>
+                    <Text className="text-lg font-bold text-primary mt-0.5">{formatINR(totalOwed, { signed: true })}</Text>
+                  </View>
+                  <View className="w-px h-8 bg-outline-variant/40" />
+                  <View className="items-center">
+                    <Text className="text-sm font-semibold text-on-surface-variant">Net You Owe</Text>
+                    <Text className="text-lg font-bold text-error mt-0.5">{formatINR(-totalOwe)}</Text>
+                  </View>
+                </View>
+              </>
+            )}
+          </View>
 
           {/* Enterprise Menu list */}
           <View 
