@@ -4,7 +4,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { Avatar } from '../Avatar';
 import { AnimatedPressable } from '../AnimatedPressable';
 import { useExpense, SplitMode } from '../../context/ExpenseContext';
-import { useSplitComputation } from '../../hooks/useSplitComputation';
+import { useSplitComputation, isSamePerson } from '../../hooks/useSplitComputation';
 import { REPEAT_SHORT, type RepeatFrequency } from '../../lib/recurringExpenses';
 import { formatINR } from '../../lib/format';
 
@@ -50,7 +50,7 @@ export function SplitOptionsSheet({
     // Share counts are whole units, half a share is not a thing anyone means.
     const numValue = field === 'shareUnits'
       ? Math.max(0, Math.floor(parseFloat(value) || 0))
-      : (parseFloat(value) || 0);
+      : Math.max(0, parseFloat(value) || 0);
     setParticipants(participants.map(p =>
       p.id === id ? { ...p, [field]: numValue } : p
     ));
@@ -138,7 +138,7 @@ export function SplitOptionsSheet({
               {/* Participants */}
               <View style={{ marginTop: 14 }}>
                 {participants.map(p => {
-                  const isActualPayer = p.id === payer.id;
+                  const isActualPayer = isSamePerson(p, payer);
                   const shareVal = shares[p.id] || 0;
                   return (
                     <View key={p.id} className="flex-row items-center justify-between" style={{ paddingVertical: 8, opacity: p.included ? 1 : 0.45 }}>

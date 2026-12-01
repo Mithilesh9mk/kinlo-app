@@ -124,7 +124,7 @@ export default function AmountScreen() {
   // the circle changed), fall back to You rather than keep a payer who is not
   // part of this expense. Not applied in edit mode or with several payers.
   useEffect(() => {
-    if (isEdit || payers.length > 1 || participants.length === 0) return;
+    if (isEdit || payers.length > 1 || participants.length === 0 || payer.isYou) return;
     if (!participants.some(p => isSamePerson(p, payer))) {
       setPayer({ id: 'you', name: 'You', isYou: true });
     }
@@ -149,9 +149,15 @@ export default function AmountScreen() {
       const draft = await loadDraft();
       if (!isDraftMeaningful(draft)) return;
 
+      const draftAmount = parseFloat(draft!.amount || '0');
+      const draftNames = ((draft!.participants || []) as { name?: string; isYou?: boolean }[]).filter(p => !p.isYou).map(p => (p.name || '').split(' ')[0]).filter(Boolean);
       const label = draft!.description?.trim()
         ? `"${draft!.description.trim()}"`
-        : formatINR(parseFloat(draft!.amount || '0'));
+        : draftAmount > 0
+          ? formatINR(draftAmount)
+          : draftNames.length > 0
+            ? `an expense with ${draftNames.length > 3 ? `${draftNames.slice(0, 3).join(', ')} and ${draftNames.length - 3} more` : draftNames.join(', ')}`
+            : 'an expense';
 
       showAlert(
         'Unfinished expense',
@@ -345,7 +351,16 @@ export default function AmountScreen() {
   // Closing with nothing typed must not leave behind a draft that only holds
   // the pre-filled people, which would prompt "Unfinished expense" next time.
   const handleClose = () => {
-    if (!isEdit && !hasAmount && !description.trim()) discardDraft();
+    if (!isEdit && !hasAmount && !description.trim()) {
+      // Only drop a draft that holds nothing but the launch pre-fill. People the
+      // user picked themselves are worth resuming, so those keep the draft.
+      const others = participants.filter(p => !p.isYou);
+      const onlyPrefill =
+        others.length === 0 ||
+        (!!friendId && others.length === 1 && others[0].id === friendId) ||
+        (!!groupId && ctxGroupId === groupId);
+      if (onlyPrefill) discardDraft();
+    }
     router.back();
   };
 

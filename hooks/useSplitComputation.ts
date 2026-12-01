@@ -72,6 +72,10 @@ export function useSplitComputation() {
     if (includedCount === 0) {
       return { valid: false, problem: 'Include at least one person in the split.' };
     }
+    if (includedParticipants.some(p =>
+      (p.percentageShare ?? 0) < 0 || (p.exactAmount ?? 0) < 0 || (p.shareUnits ?? 1) < 0 || (shares[p.id] ?? 0) < 0)) {
+      return { valid: false, problem: 'Amounts and shares cannot be negative.' };
+    }
 
     // Contributions have to account for the whole expense, exactly as the
     // shares do (§4.1). The database enforces this too — this states the
@@ -128,7 +132,7 @@ export function useSplitComputation() {
     }
 
     return { valid: false, problem: null };
-  }, [participants, splitMode, totalAmount, includedCount]);
+  }, [participants, splitMode, totalAmount, includedCount, payers, shares]);
 
   /**
    * Outside a group, you can only record an expense you are actually on:

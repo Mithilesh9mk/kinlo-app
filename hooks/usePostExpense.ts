@@ -43,6 +43,9 @@ export function usePostExpense({ repeat }: { repeat: RepeatFrequency | null }) {
     if (submitInFlight.current) return;
     submitInFlight.current = true;
     setIsSubmitting(true);
+    // Set once the expense is saved. After that the key must rotate and no
+    // failure alert may show, whatever happens next (e.g. navigation throwing).
+    let saved = false;
 
     try {
       // 1. Get authenticated user
@@ -122,6 +125,7 @@ Nothing was saved, so their version is intact.`
         );
         return;
       }
+      saved = true;
 
       // "Repeat this expense": the first one is already saved above; this stores
       // the template so the next ones are created when the due date comes
@@ -216,8 +220,6 @@ Nothing was saved, so their version is intact.`
 
       // The save succeeded, so retire this key. Without rotating we'd upsert
       // over the expense we just wrote if the screen were somehow reused.
-      idempotencyKey.current = newTransactionId();
-
       // Remember who this was shared with, for the quick-pick row on the Add
       // expense screen. New expenses only; fire-and-forget, never blocks navigation.
       if (!editTransactionId) {
@@ -288,8 +290,12 @@ Nothing was saved, so their version is intact.`
     } catch (e: any) {
       console.error(e);
       logError('expense/split', e);
-      showAlert("Couldn't save that expense", friendlyError(e, "Something went wrong. Please try again."));
+      // Once saved, a failure here (follow-up steps) is not a failed save.
+      if (!saved) showAlert("Couldn't save that expense", friendlyError(e, "Something went wrong. Please try again."));
     } finally {
+      // The save succeeded, so retire this key. Without rotating we'd upsert
+      // over the expense we just wrote if the screen were somehow reused.
+      if (saved) idempotencyKey.current = newTransactionId();
       // Runs for the early returns above too, so a failed attempt stays retryable
       submitInFlight.current = false;
       setIsSubmitting(false);
