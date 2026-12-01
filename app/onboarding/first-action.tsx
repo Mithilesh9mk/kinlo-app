@@ -108,7 +108,7 @@ export default function FirstActionScreen() {
           <View className="space-y-2 items-center">
             <Text className="font-display-lg text-3xl font-bold text-primary text-center">One quick start</Text>
             <Text className="text-sm text-on-surface-variant/80 font-medium text-center leading-relaxed max-w-[280px]">
-              Pick one to get real data in your ledger right away.
+              Start with a shared expense, or track your own spending.
             </Text>
           </View>
 
@@ -116,40 +116,46 @@ export default function FirstActionScreen() {
             <AnimatedPressable
               onPress={() => finish('friend')}
               disabled={pending !== null}
-              className="p-6 rounded-3xl flex-row items-center"
-              style={styles.card}
+              accessibilityRole="button"
+              accessibilityLabel="Split your first expense. Add a friend or circle, then add a shared expense."
+              className="p-6 rounded-3xl flex-row items-center bg-primary"
+              style={styles.primaryCard}
             >
-              <View className="w-14 h-14 rounded-full bg-[#caead6] items-center justify-center">
-                <MaterialIcons name="person-add" size={26} color="#004c22" />
+              <View className="w-14 h-14 rounded-full items-center justify-center" style={{ backgroundColor: 'rgba(255,255,255,0.18)' }}>
+                <MaterialIcons name="call-split" size={26} color="#ffffff" />
               </View>
               <View className="flex-1" style={{ marginLeft: 16 }}>
-                <Text className="font-bold text-base text-primary">Add a friend</Text>
-                <Text className="text-xs text-on-surface-variant/80 mt-0.5">Start splitting bills together</Text>
+                <Text className="font-bold text-base text-white">Split your first expense</Text>
+                <Text className="text-xs text-white/85 mt-0.5">
+                  Add a friend or circle, then split a bill or any shared cost together
+                </Text>
               </View>
               {pending === 'friend' ? (
-                <ActivityIndicator size="small" color="#004c22" />
+                <ActivityIndicator size="small" color="#ffffff" />
               ) : (
-                <MaterialIcons name="arrow-forward-ios" size={16} color="#004c22" />
+                <MaterialIcons name="arrow-forward-ios" size={16} color="#ffffff" />
               )}
             </AnimatedPressable>
 
             <AnimatedPressable
               onPress={() => finish('scan')}
               disabled={pending !== null}
-              className="p-6 rounded-3xl flex-row items-center"
+              accessibilityRole="button"
+              accessibilityLabel="Or track your own spending by scanning a screenshot"
+              className="px-4 py-3 rounded-2xl flex-row items-center"
               style={styles.card}
             >
-              <View className="w-14 h-14 rounded-full items-center justify-center" style={{ backgroundColor: 'rgba(217,119,6,0.14)' }}>
-                <MaterialIcons name="document-scanner" size={26} color="#d97706" />
+              <View className="w-9 h-9 rounded-full items-center justify-center" style={{ backgroundColor: 'rgba(217,119,6,0.14)' }}>
+                <MaterialIcons name="document-scanner" size={18} color="#d97706" />
               </View>
-              <View className="flex-1" style={{ marginLeft: 16 }}>
-                <Text className="font-bold text-base text-primary">Scan a screenshot</Text>
-                <Text className="text-xs text-on-surface-variant/80 mt-0.5">Track your own spending in seconds</Text>
+              <View className="flex-1" style={{ marginLeft: 12 }}>
+                <Text className="font-semibold text-sm text-primary">Or track your own spending</Text>
+                <Text className="text-xs text-on-surface-variant/80 mt-0.5">Scan a payment screenshot</Text>
               </View>
               {pending === 'scan' ? (
                 <ActivityIndicator size="small" color="#004c22" />
               ) : (
-                <MaterialIcons name="arrow-forward-ios" size={16} color="#004c22" />
+                <MaterialIcons name="arrow-forward-ios" size={14} color="#004c22" />
               )}
             </AnimatedPressable>
           </View>
@@ -170,6 +176,13 @@ export default function FirstActionScreen() {
 }
 
 const styles = StyleSheet.create({
+  primaryCard: {
+    shadowColor: '#004c22',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 20,
+    elevation: 4,
+  },
   card: {
     backgroundColor: 'rgba(255, 255, 255, 0.72)',
     borderWidth: 1,
