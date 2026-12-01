@@ -3,14 +3,14 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState, useRef } from 'react';
 import { useIncomingShare } from 'expo-sharing';
 import * as SplashScreen from 'expo-splash-screen';
-import { View, ActivityIndicator, AppState } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import { AppState } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GlobalBalancesProvider } from '../context/GlobalBalancesContext';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { CrashReportBanner } from '../components/CrashReportBanner';
+import { LaunchSplash } from '../components/LaunchSplash';
 import { installCrashLogger } from '../lib/crashLog';
 import { checkUsersRowOnboarded, SEEN_INTRO_KEY } from '../lib/onboardingState';
 import { clearPendingInvite, getPendingInvite, parseInviteToken, setPendingInvite } from '../lib/friendInvites';
@@ -292,23 +292,11 @@ export default function RootLayout() {
     return () => sub.remove();
   }, [reminderUserId]);
 
-  // Hand off from native splash to this view the moment it's ready to paint
-  // — same background colour as the splash (#fcf9f4), so the swap is
-  // invisible rather than a flash to a different screen.
-  useEffect(() => {
-    if (isReady) SplashScreen.hideAsync().catch(() => {});
-  }, [isReady]);
-
-  // Render simple premium sand-tinted loading view while reading storage
-  if (!isReady) {
-    return (
-      <View style={{ flex: 1, backgroundColor: '#fcf9f4', alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator size="large" color="#004c22" />
-      </View>
-    );
-  }
-
+  // LaunchSplash (below) hides the native splash and gates the whole tree until
+  // isReady, so there is no separate loading view or hideAsync effect here.
   return (
+    <LaunchSplash ready={isReady}>
+    {isReady ? (
     <GestureHandlerRootView style={{ flex: 1 }}>
     {/* Outside every provider below, deliberately — so a crash INSIDE one of
         them (SafeAreaProvider, GlobalBalancesProvider, etc.) still gets a
@@ -323,8 +311,7 @@ export default function RootLayout() {
             {/* Temporary diagnostic — shows the previous run's fatal error
                 once, then forgets it. Remove when the crash is fixed. */}
             <CrashReportBanner />
-            <Animated.View entering={FadeIn.duration(180)} style={{ flex: 1 }}>
-              <Stack
+            <Stack
                 screenOptions={{
                   headerShown: false,
                   animation: 'slide_from_right',
@@ -346,12 +333,13 @@ export default function RootLayout() {
                 <Stack.Screen name="security" options={{ headerShown: false }} />
                 <Stack.Screen name="sprout" options={{ headerShown: false }} />
               </Stack>
-            </Animated.View>
           </AlertProvider>
         </ToastProvider>
       </GlobalBalancesProvider>
     </SafeAreaProvider>
     </ErrorBoundary>
     </GestureHandlerRootView>
+    ) : null}
+    </LaunchSplash>
   );
 }

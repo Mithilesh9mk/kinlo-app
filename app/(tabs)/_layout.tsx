@@ -1,14 +1,14 @@
 import React, { useEffect, useRef } from 'react';
 import { Tabs } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
-import { Pressable, Platform, StyleSheet, type ColorValue } from 'react-native';
+import { Easing, Pressable, Platform, StyleSheet, View, type ColorValue } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
   useReducedMotion,
-  withSequence,
   withSpring,
   withTiming,
+  Easing as ReEasing,
 } from 'react-native-reanimated';
 
 const ACTIVE = '#004c22';
@@ -54,9 +54,15 @@ function TabBarButton({ children, onPress, onLongPress, style, accessibilityStat
 }
 
 /**
- * Icon-only press/focus animation. Size stays 22 inside the navigator's fixed
- * 31x28 icon box, so the bounce is a transform and does not change layout.
+ * Material-3 style focus animation. A soft pill (44x28) grows behind the
+ * focused icon while the icon eases up a touch; no dip, lift or overshoot.
+ * The navigator's icon box is a fixed 31x28, so the pill is absolutely
+ * positioned and overflows it evenly; everything is a transform or opacity.
  */
+const PILL_W = 44;
+const BOX_W = 31;
+const BOX_H = 28;
+
 function AnimatedTabIcon({
   name,
   color,
@@ -67,41 +73,52 @@ function AnimatedTabIcon({
   focused: boolean;
 }) {
   const reduceMotion = useReducedMotion();
-  const scale = useSharedValue(1);
-  // Start at the correct rest position so first mount needs no animation.
-  const lift = useSharedValue(focused ? -2 : 0);
+  // Start at the final state for `focused` so first mount needs no animation.
+  const pillOpacity = useSharedValue(focused ? 1 : 0);
+  const pillScaleX = useSharedValue(focused ? 1 : 0.5);
+  const iconScale = useSharedValue(focused ? 1.06 : 1);
   const prevFocused = useRef(focused);
 
   useEffect(() => {
     // Only react to real focus changes (also safe under StrictMode double effects).
     if (prevFocused.current === focused) return;
     prevFocused.current = focused;
+    const opacityTo = focused ? 1 : 0;
+    const scaleXTo = focused ? 1 : 0.5;
+    const iconTo = focused ? 1.06 : 1;
     if (reduceMotion) {
-      scale.value = 1;
-      lift.value = focused ? -2 : 0;
+      pillOpacity.value = opacityTo;
+      pillScaleX.value = scaleXTo;
+      iconScale.value = iconTo;
       return;
     }
     if (focused) {
-      scale.value = withSequence(
-        withTiming(0.85, { duration: 90 }),
-        withSpring(1.12, { damping: 9, stiffness: 260 }),
-        withSpring(1, { damping: 12, stiffness: 200 })
-      );
-      lift.value = withSpring(-2, { damping: 12, stiffness: 200 });
+      const timing = { duration: 220, easing: ReEasing.out(ReEasing.cubic) };
+      pillOpacity.value = withTiming(opacityTo, timing);
+      pillScaleX.value = withTiming(scaleXTo, timing);
+      iconScale.value = withSpring(iconTo, { damping: 16, stiffness: 220 });
     } else {
-      scale.value = withTiming(1, { duration: 150 });
-      lift.value = withTiming(0, { duration: 150 });
+      pillOpacity.value = withTiming(opacityTo, { duration: 160 });
+      pillScaleX.value = withTiming(scaleXTo, { duration: 160 });
+      iconScale.value = withTiming(iconTo, { duration: 160 });
     }
-  }, [focused, reduceMotion, scale, lift]);
+  }, [focused, reduceMotion, pillOpacity, pillScaleX, iconScale]);
 
-  const animStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: lift.value }, { scale: scale.value }],
+  const pillStyle = useAnimatedStyle(() => ({
+    opacity: pillOpacity.value,
+    transform: [{ scaleX: pillScaleX.value }],
+  }));
+  const iconStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: iconScale.value }],
   }));
 
   return (
-    <Animated.View style={animStyle}>
-      <MaterialIcons name={name} size={22} color={color} />
-    </Animated.View>
+    <View style={styles.iconBox}>
+      <Animated.View style={[styles.iconPill, pillStyle]} />
+      <Animated.View style={iconStyle}>
+        <MaterialIcons name={name} size={22} color={color} />
+      </Animated.View>
+    </View>
   );
 }
 
@@ -110,7 +127,13 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        animation: 'fade',
+        animation: 'shift',
+        transitionSpec: {
+          animation: 'timing',
+          config: { duration: 220, easing: Easing.out(Easing.cubic) },
+        },
+        // Opaque scene background so outgoing/incoming screens never ghost through.
+        sceneStyle: { backgroundColor: '#fcf9f4' },
         tabBarShowLabel: true,
         tabBarActiveTintColor: ACTIVE,
         tabBarInactiveTintColor: INACTIVE,
@@ -152,6 +175,22 @@ export default function TabLayout() {
 }
 
 const styles = StyleSheet.create({
+  iconBox: {
+    width: BOX_W,
+    height: BOX_H,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'visible',
+  },
+  iconPill: {
+    position: 'absolute',
+    left: (BOX_W - PILL_W) / 2,
+    top: 0,
+    width: PILL_W,
+    height: BOX_H,
+    borderRadius: 14,
+    backgroundColor: 'rgba(0, 76, 34, 0.10)',
+  },
   tabBar: {
     // Absolutely positioned so the bar floats over the screen instead of
     // occupying a row at the bottom. With margins alone the bar still took up
