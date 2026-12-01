@@ -2,6 +2,13 @@
 
 Preview updates published with EAS Update. Newest first. Production has never received one of these.
 
+## 2026-12-01: Settle Up always on Home, + menu, Profile balance card back (PR #20)
+
+- Update group: `3f121e7b-ce2a-458b-a41f-cf619a7e1458`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/3f121e7b-ce2a-458b-a41f-cf619a7e1458))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0` (fingerprint checked). Commit `b538ece`.
+- Rollback target: `4c12fd9a-fd77-4750-98ba-5c90b5a04f7c` (circles).
+
 ## 2026-12-01: Circles cards back (smaller), what a circle is (PR #20)
 
 - Update group: `4c12fd9a-fd77-4750-98ba-5c90b5a04f7c`
