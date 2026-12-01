@@ -529,6 +529,7 @@ Nothing was saved, so their version is intact.`
       // the payer can now be excluded from the split (H3) — any expense where
       // you are not a participant. Counting people rather than "friends besides
       // me" is true in every case.
+      const otherPeople = includedParticipants.filter(p => !p.isYou);
       let splitDetails = `Split between ${includedCount} ${includedCount === 1 ? 'person' : 'people'}`;
       if (groupId) {
         splitDetails = `Split in Circle`;
@@ -545,7 +546,18 @@ Nothing was saved, so their version is intact.`
           // Lets "View Details" open the transaction just written.
           transactionId: txId,
           // Title on the success screen: this is an edit or a new expense.
-          kind: editTransactionId ? 'updated' : 'added'
+          kind: editTransactionId ? 'updated' : 'added',
+          // Context for "Add another": the same circle, or the same single
+          // friend, so the next expense starts where this one did.
+          ...(groupId ? { groupId } : {}),
+          ...(!groupId && otherPeople.length === 1
+            ? { ctxFriendId: otherPeople[0].id, ctxFriendName: otherPeople[0].name }
+            : {}),
+          // Only when you paid, one other person is in a 1-on-1 split and
+          // their own share is above zero, so "they owe you" is true.
+          ...(!groupId && !editTransactionId && payer.isYou && otherPeople.length === 1 && (shares[otherPeople[0].id] || 0) > 0
+            ? { remindId: otherPeople[0].id, remindName: otherPeople[0].name }
+            : {}),
         }
       });
 
