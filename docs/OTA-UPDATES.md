@@ -3,6 +3,13 @@
 Preview updates published with EAS Update. Newest first. Production has never received one of these.
 
 
+## 2026-12-01: Tab bar back to translucent look, includes Sprout page (PR #20 + #21)
+
+- Update group: `7b6c7481-596e-414b-bf6e-f3b2d3fe674a`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/7b6c7481-596e-414b-bf6e-f3b2d3fe674a))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0` (fingerprint checked). Commit `d3bea41`.
+- Rollback target: `7d798bc3-a2dd-4a78-8a6f-1f53e52f5b2c` (Sprout page).
+
 ## 2026-12-01: Sprout page redesign (PR #21, includes PR #20 b538ece)
 
 - Update group: `7d798bc3-a2dd-4a78-8a6f-1f53e52f5b2c`
