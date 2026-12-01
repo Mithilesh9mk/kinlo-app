@@ -1,14 +1,14 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Tabs } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
-import { Easing, Pressable, Platform, StyleSheet, View, type ColorValue } from 'react-native';
+import { Pressable, Platform, StyleSheet, View, type ColorValue, type LayoutChangeEvent } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
   useReducedMotion,
+  withSequence,
   withSpring,
   withTiming,
-  Easing as ReEasing,
 } from 'react-native-reanimated';
 
 const ACTIVE = '#004c22';
@@ -54,12 +54,10 @@ function TabBarButton({ children, onPress, onLongPress, style, accessibilityStat
 }
 
 /**
- * Material-3 style focus animation. A soft pill (44x28) grows behind the
- * focused icon while the icon eases up a touch; no dip, lift or overshoot.
- * The navigator's icon box is a fixed 31x28, so the pill is absolutely
- * positioned and overflows it evenly; everything is a transform or opacity.
+ * Icon "bounce" on focus (same as the sister app RT): a quick press, a spring
+ * overshoot, then settle, plus a 2px lift. Plays only on a real focus change.
+ * Transform-only, so the navigator's fixed 31x28 icon box never reflows.
  */
-const PILL_W = 44;
 const BOX_W = 31;
 const BOX_H = 28;
 
@@ -74,47 +72,38 @@ function AnimatedTabIcon({
 }) {
   const reduceMotion = useReducedMotion();
   // Start at the final state for `focused` so first mount needs no animation.
-  const pillOpacity = useSharedValue(focused ? 1 : 0);
-  const pillScaleX = useSharedValue(focused ? 1 : 0.5);
-  const iconScale = useSharedValue(focused ? 1.06 : 1);
+  const scale = useSharedValue(1);
+  const lift = useSharedValue(focused ? -2 : 0);
   const prevFocused = useRef(focused);
 
   useEffect(() => {
     // Only react to real focus changes (also safe under StrictMode double effects).
     if (prevFocused.current === focused) return;
     prevFocused.current = focused;
-    const opacityTo = focused ? 1 : 0;
-    const scaleXTo = focused ? 1 : 0.5;
-    const iconTo = focused ? 1.06 : 1;
     if (reduceMotion) {
-      pillOpacity.value = opacityTo;
-      pillScaleX.value = scaleXTo;
-      iconScale.value = iconTo;
+      scale.value = 1;
+      lift.value = focused ? -2 : 0;
       return;
     }
     if (focused) {
-      const timing = { duration: 220, easing: ReEasing.out(ReEasing.cubic) };
-      pillOpacity.value = withTiming(opacityTo, timing);
-      pillScaleX.value = withTiming(scaleXTo, timing);
-      iconScale.value = withSpring(iconTo, { damping: 16, stiffness: 220 });
+      scale.value = withSequence(
+        withTiming(0.85, { duration: 90 }),
+        withSpring(1.12, { damping: 9, stiffness: 260 }),
+        withSpring(1, { damping: 12, stiffness: 200 }),
+      );
+      lift.value = withSpring(-2, { damping: 12, stiffness: 200 });
     } else {
-      pillOpacity.value = withTiming(opacityTo, { duration: 160 });
-      pillScaleX.value = withTiming(scaleXTo, { duration: 160 });
-      iconScale.value = withTiming(iconTo, { duration: 160 });
+      scale.value = withTiming(1, { duration: 150 });
+      lift.value = withTiming(0, { duration: 150 });
     }
-  }, [focused, reduceMotion, pillOpacity, pillScaleX, iconScale]);
+  }, [focused, reduceMotion, scale, lift]);
 
-  const pillStyle = useAnimatedStyle(() => ({
-    opacity: pillOpacity.value,
-    transform: [{ scaleX: pillScaleX.value }],
-  }));
   const iconStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: iconScale.value }],
+    transform: [{ translateY: lift.value }, { scale: scale.value }],
   }));
 
   return (
     <View style={styles.iconBox}>
-      <Animated.View style={[styles.iconPill, pillStyle]} />
       <Animated.View style={iconStyle}>
         <MaterialIcons name={name} size={22} color={color} />
       </Animated.View>
@@ -122,16 +111,67 @@ function AnimatedTabIcon({
   );
 }
 
+/**
+ * Sliding pill behind the active tab (same spring/shape as RT). Rendered via
+ * `tabBarBackground`, which sits absoluteFill behind the items. The bar has
+ * paddingHorizontal 4, so the four items span (width - 8) / 4 each.
+ */
+const BAR_PAD = 4;
+const TAB_COUNT = 4;
+const PILL_SPRING = { damping: 18, stiffness: 220, mass: 0.8 };
+
+function SlidingTabPill({ activeIndex }: { activeIndex: number }) {
+  const reduceMotion = useReducedMotion();
+  const [width, setWidth] = useState(0);
+  const x = useSharedValue(0);
+  const opacity = useSharedValue(0);
+  const ready = useRef(false);
+  const tabW = (width - BAR_PAD * 2) / TAB_COUNT;
+
+  useEffect(() => {
+    if (width <= 0) return;
+    const target = BAR_PAD + activeIndex * tabW + 6;
+    if (!ready.current) {
+      // First known position: place without animating, then show.
+      ready.current = true;
+      x.value = target;
+      opacity.value = 1;
+      return;
+    }
+    x.value = reduceMotion ? target : withSpring(target, PILL_SPRING);
+  }, [width, activeIndex, tabW, reduceMotion, x, opacity]);
+
+  const style = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ translateX: x.value }],
+  }));
+
+  return (
+    <View
+      pointerEvents="none"
+      style={styles.pillLayer}
+      onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
+    >
+      {width > 0 ? <Animated.View style={[styles.slidingPill, { width: tabW - 12 }, style]} /> : null}
+    </View>
+  );
+}
+
+const TAB_ROUTES = ['index', 'groups', 'analytics', 'profile'];
+
 export default function TabLayout() {
+  const [activeIndex, setActiveIndex] = useState(0);
   return (
     <Tabs
+      screenListeners={{
+        state: (e: any) => {
+          const i = e?.data?.state?.index;
+          if (typeof i === 'number' && i >= 0 && i < TAB_ROUTES.length) setActiveIndex(i);
+        },
+      }}
       screenOptions={{
         headerShown: false,
-        animation: 'shift',
-        transitionSpec: {
-          animation: 'timing',
-          config: { duration: 220, easing: Easing.out(Easing.cubic) },
-        },
+        animation: 'none',
         // Opaque scene background so outgoing/incoming screens never ghost through.
         sceneStyle: { backgroundColor: '#fcf9f4' },
         tabBarShowLabel: true,
@@ -139,6 +179,7 @@ export default function TabLayout() {
         tabBarInactiveTintColor: INACTIVE,
         tabBarStyle: styles.tabBar,
         tabBarLabelStyle: styles.tabLabel,
+        tabBarBackground: () => <SlidingTabPill activeIndex={activeIndex} />,
         tabBarButton: (props) => <TabBarButton {...props} />,
       }}
     >
@@ -182,14 +223,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'visible',
   },
-  iconPill: {
+  pillLayer: {
+    ...StyleSheet.absoluteFill as object,
+    backgroundColor: 'transparent',
+  },
+  slidingPill: {
     position: 'absolute',
-    left: (BOX_W - PILL_W) / 2,
-    top: 0,
-    width: PILL_W,
-    height: BOX_H,
-    borderRadius: 14,
-    backgroundColor: 'rgba(0, 76, 34, 0.10)',
+    top: 8,
+    bottom: 8,
+    left: 0,
+    borderRadius: 999,
+    backgroundColor: 'rgba(0, 76, 34, 0.12)',
   },
   tabBar: {
     // Absolutely positioned so the bar floats over the screen instead of
