@@ -1,6 +1,15 @@
+import React, { useEffect, useRef } from 'react';
 import { Tabs } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Pressable, Platform, StyleSheet } from 'react-native';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  useReducedMotion,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 
 const ACTIVE = '#004c22';
 const INACTIVE = '#707a6f';
@@ -44,11 +53,64 @@ function TabBarButton({ children, onPress, onLongPress, style, accessibilityStat
   );
 }
 
+/**
+ * Icon-only press/focus animation. Size stays 22 inside the navigator's fixed
+ * 31x28 icon box, so the bounce is a transform and does not change layout.
+ */
+function AnimatedTabIcon({
+  name,
+  color,
+  focused,
+}: {
+  name: React.ComponentProps<typeof MaterialIcons>['name'];
+  color: string;
+  focused: boolean;
+}) {
+  const reduceMotion = useReducedMotion();
+  const scale = useSharedValue(1);
+  // Start at the correct rest position so first mount needs no animation.
+  const lift = useSharedValue(focused ? -2 : 0);
+  const prevFocused = useRef(focused);
+
+  useEffect(() => {
+    // Only react to real focus changes (also safe under StrictMode double effects).
+    if (prevFocused.current === focused) return;
+    prevFocused.current = focused;
+    if (reduceMotion) {
+      scale.value = 1;
+      lift.value = focused ? -2 : 0;
+      return;
+    }
+    if (focused) {
+      scale.value = withSequence(
+        withTiming(0.85, { duration: 90 }),
+        withSpring(1.12, { damping: 9, stiffness: 260 }),
+        withSpring(1, { damping: 12, stiffness: 200 })
+      );
+      lift.value = withSpring(-2, { damping: 12, stiffness: 200 });
+    } else {
+      scale.value = withTiming(1, { duration: 150 });
+      lift.value = withTiming(0, { duration: 150 });
+    }
+  }, [focused, reduceMotion, scale, lift]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: lift.value }, { scale: scale.value }],
+  }));
+
+  return (
+    <Animated.View style={animStyle}>
+      <MaterialIcons name={name} size={22} color={color} />
+    </Animated.View>
+  );
+}
+
 export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
+        animation: 'fade',
         tabBarShowLabel: true,
         tabBarActiveTintColor: ACTIVE,
         tabBarInactiveTintColor: INACTIVE,
@@ -61,28 +123,28 @@ export default function TabLayout() {
         name="index"
         options={{
           tabBarLabel: 'Home',
-          tabBarIcon: ({ color }) => <MaterialIcons name="home" size={22} color={color} />,
+          tabBarIcon: ({ color, focused }) => <AnimatedTabIcon name="home" color={color} focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="groups"
         options={{
           tabBarLabel: 'Circles',
-          tabBarIcon: ({ color }) => <MaterialIcons name="group" size={22} color={color} />,
+          tabBarIcon: ({ color, focused }) => <AnimatedTabIcon name="group" color={color} focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="analytics"
         options={{
           tabBarLabel: 'Insights',
-          tabBarIcon: ({ color }) => <MaterialIcons name="bar-chart" size={22} color={color} />,
+          tabBarIcon: ({ color, focused }) => <AnimatedTabIcon name="bar-chart" color={color} focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
           tabBarLabel: 'Profile',
-          tabBarIcon: ({ color }) => <MaterialIcons name="person" size={22} color={color} />,
+          tabBarIcon: ({ color, focused }) => <AnimatedTabIcon name="person" color={color} focused={focused} />,
         }}
       />
     </Tabs>
