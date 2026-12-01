@@ -181,10 +181,10 @@ export function allNudgeTexts(): string[] {
 
 /** Milestone celebration line (shown once per milestone). */
 export function milestoneLine(m: number): string {
-  if (m >= 100) return `${m} days in a row! You and I are unstoppable.`;
-  if (m >= 30) return `${m} days in a row! I am so proud of us.`;
-  if (m >= 7) return `${m} days in a row! A whole habit now.`;
-  return `${m} days in a row! We are on a roll.`;
+  if (m >= 100) return `${m} days of settling up. Steady work.`;
+  if (m >= 30) return `${m} days of settling up. Calm and steady.`;
+  if (m >= 7) return `${m} days of settling up. A steady habit now.`;
+  return `${m} days of settling up. Nice and tidy.`;
 }
 
 // ------------------------------------------------------------ settle-up reminder
