@@ -3,9 +3,11 @@
  * PURE (no React / Supabase imports), unit-tested with
  * `npx tsx --test tests/sprout-habits.test.ts`.
  *
- * Built only from the per-day counts Sprout already has (model.ts). Nothing
- * here reads balances or amounts, so money can never change what it says
- * (same rule as lines.ts). Streak data stays local (CHARACTER_PLAN.md §3).
+ * Built only from the per-day counts Sprout already has (model.ts). Copy never
+ * reads balances or amounts, so money can never change what it says (same rule
+ * as lines.ts). The one money-aware decision, whether a reminder may fire at
+ * all, is reminderPlan, which takes a plain boolean. Streak data stays local
+ * (CHARACTER_PLAN.md §3).
  */
 import { istDay, streakInfo, type DayCounts, type SproutCounts } from './model';
 
@@ -117,20 +119,16 @@ export function milestoneToCelebrate(streakDays: number, lastCelebrated: number 
 export type NudgeKind =
   /** Nothing ever logged: point at the first starter step. */
   | 'start'
-  /** Logged at least once today: the day is done. */
+  /** Settled up today: the streak day is done. */
   | 'done'
-  /** A run is going and today is still open: keep it. */
-  | 'keep'
-  /** 2+ quiet days: one log perks Sprout up. */
-  | 'revive'
-  /** Active before, not today, no run to protect (e.g. 1 quiet day after a 1-day run). */
-  | 'nudge';
+  /** Anything else: a calm, optional line. No button, no loss framing. */
+  | 'calm';
 
 export interface TodayNudge {
   kind: NudgeKind;
   /** One short line for the Home card. No money words, no guilt. */
   text: string;
-  /** Show the "Log an expense" button. */
+  /** Show the "Log an expense" button (only for brand-new users). */
   showAction: boolean;
   streakDays: number;
   daysQuiet: number;
@@ -146,15 +144,16 @@ function hasAny(counts: SproutCounts): boolean {
   );
 }
 
-function activeToday(counts: SproutCounts, now: Date): boolean {
-  const d = istDay(now);
-  const maps = [counts.expensesByDay, counts.settlementsByDay, counts.scansByDay, counts.friendsByDay];
-  return maps.some((m) => typeof m?.[d] === 'number' && m[d] > 0);
+function settledToday(counts: SproutCounts, now: Date): boolean {
+  const v = counts.settlementsByDay?.[istDay(now)];
+  return typeof v === 'number' && v > 0;
 }
 
 /**
- * What the Home card should nudge toward today. Same IST day and streak rules
- * as streakInfo, so the nudge and Sprout's mood always agree.
+ * What the Home card should say today. The streak counts settle-up days only
+ * (streakInfo), so "done" means settled today. The card never pushes the user
+ * to log or settle: a streak at risk is not a reason to nudge (only a real open
+ * balance is, and that is the 10 PM reminder, not this card).
  */
 export function todayNudge(counts: SproutCounts | null | undefined, now: Date): TodayNudge {
   const { streakDays, daysQuiet } = streakInfo(counts ?? null, now);
@@ -162,73 +161,67 @@ export function todayNudge(counts: SproutCounts | null | undefined, now: Date): 
   if (!counts || !hasAny(counts)) {
     return { ...base, kind: 'start', text: 'Log your first expense to help Sprout grow.', showAction: true };
   }
-  if (activeToday(counts, now)) {
+  if (settledToday(counts, now)) {
     // The Home card already shows "N days in a row" under the bar, so no count here.
-    const text = streakDays >= 2 ? 'Today is done. See you tomorrow!' : 'Today is done. Sprout is happy.';
+    const text = streakDays >= 2 ? 'You settled up today. See you tomorrow!' : 'You settled up today. Sprout is happy.';
     return { ...base, kind: 'done', text, showAction: false };
   }
-  if (daysQuiet >= 2) {
-    return { ...base, kind: 'revive', text: 'One quick log perks Sprout right up.', showAction: true };
-  }
-  if (streakDays >= 2) {
-    return { ...base, kind: 'keep', text: `Log one thing today to keep your ${streakDays} days in a row.`, showAction: true };
-  }
-  return { ...base, kind: 'nudge', text: 'Log one thing today to start a run.', showAction: true };
+  return { ...base, kind: 'calm', text: 'Settling up with a friend helps Sprout grow.', showAction: false };
 }
 
-/** Every line todayNudge can produce for a range of streaks (tests only). */
+/** Every line todayNudge can produce (tests only). */
 export function allNudgeTexts(): string[] {
-  const out = new Set<string>([
+  return [
     'Log your first expense to help Sprout grow.',
-    'Today is done. Sprout is happy.',
-    'One quick log perks Sprout right up.',
-    'Log one thing today to start a run.',
-    'Today is done. See you tomorrow!',
-  ]);
-  for (let s = 2; s <= 120; s++) {
-    out.add(`Log one thing today to keep your ${s} days in a row.`);
-  }
-  return [...out];
+    'You settled up today. Sprout is happy.',
+    'You settled up today. See you tomorrow!',
+    'Settling up with a friend helps Sprout grow.',
+  ];
 }
 
 /** Milestone celebration line (shown once per milestone). */
 export function milestoneLine(m: number): string {
-  if (m >= 100) return `${m} days in a row! You and I are unstoppable.`;
-  if (m >= 30) return `${m} days in a row! I am so proud of us.`;
-  if (m >= 7) return `${m} days in a row! A whole habit now.`;
-  return `${m} days in a row! We are on a roll.`;
+  if (m >= 100) return `${m} days of settling up. Steady work.`;
+  if (m >= 30) return `${m} days of settling up. Calm and steady.`;
+  if (m >= 7) return `${m} days of settling up. A steady habit now.`;
+  return `${m} days of settling up. Nice and tidy.`;
 }
 
-// ------------------------------------------------------------ streak reminder
+// ------------------------------------------------------------ settle-up reminder
 
-/** Local hour (Asia/Kolkata) the opt-in streak reminder fires. */
-export const REMINDER_HOUR_IST = 22;
-/** Only runs at least this long are worth a reminder (keeps it rare and calm). */
-export const REMINDER_MIN_STREAK = 2;
+/** Local hour (device time zone) the settle-up reminder fires. */
+export const REMINDER_HOUR_LOCAL = 22;
 
-const IST_MS = (5 * 60 + 30) * 60 * 1000;
-const DAY = 24 * 60 * 60 * 1000;
+export const REMINDER_TITLE = 'Kinlo';
+/** Neutral, no streak or loss framing. Sent only when money is actually open. */
+export const REMINDER_BODY = 'Anything to add or settle up today?';
+/** Notification payload marker: a tap on the 10 PM reminder opens Add expense. */
+export const REMINDER_TAP_ROUTE = '/expense/amount';
+export const REMINDER_DATA_KIND = 'settle-reminder';
+
+/** Stored pref string to on/off. Default ON: only an explicit '0' is off (opt-out). */
+export function reminderPrefOn(raw: string | null | undefined): boolean {
+  return raw !== '0';
+}
 
 /**
- * When the opt-in streak reminder should fire, or null for "do not schedule".
- * The run breaks after two quiet days in a row (one grace day, streakInfo),
- * so the last safe day to log is the day after the last active day. The
- * reminder fires at 22:00 IST on that day, only if it is still in the future
- * and the run is at least REMINDER_MIN_STREAK days. Logging moves the last
- * active day forward, so rescheduling on every refresh replaces it.
+ * When the settle-up reminder should fire, or null for "do not schedule".
+ * The ONLY reasons to schedule are: the user has not opted out, the phone
+ * allows notifications, and there is a real open balance (they owe or are
+ * owed). A streak at risk is never a reason. Fires at the next 22:00 local
+ * time; every Sprout refresh re-plans it, so settling up clears it.
+ * Independent of the "Show Sprout" setting.
  */
-export function nextReminderAt(counts: SproutCounts | null | undefined, now: Date): Date | null {
-  const { streakDays, daysQuiet } = streakInfo(counts ?? null, now);
-  if (streakDays < REMINDER_MIN_STREAK) return null;
-  // IST midnight (as a UTC instant) of today, then of the last safe day.
-  const todayStart = Math.floor((now.getTime() + IST_MS) / DAY) * DAY - IST_MS;
-  const lastActiveStart = todayStart - daysQuiet * DAY;
-  const at = new Date(lastActiveStart + DAY + REMINDER_HOUR_IST * 60 * 60 * 1000);
-  return at.getTime() > now.getTime() ? at : null;
-}
-
-/** Reminder text. Same guardrails as lines.ts: no money words, no guilt. */
-export function reminderBody(streakDays: number): string {
-  const s = Math.max(REMINDER_MIN_STREAK, Math.floor(Number(streakDays)) || 0);
-  return `Log one thing today to keep your ${s} days in a row.`;
+export function reminderPlan(input: {
+  prefOn: boolean;
+  permissionGranted: boolean;
+  hasOpenBalance: boolean;
+  now: Date;
+}): Date | null {
+  const { prefOn, permissionGranted, hasOpenBalance, now } = input;
+  if (!prefOn || !permissionGranted || !hasOpenBalance) return null;
+  const at = new Date(now);
+  at.setHours(REMINDER_HOUR_LOCAL, 0, 0, 0);
+  if (at.getTime() <= now.getTime()) at.setDate(at.getDate() + 1);
+  return at;
 }

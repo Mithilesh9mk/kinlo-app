@@ -9,7 +9,7 @@ import { loadDraft, isDraftMeaningful } from '../../lib/drafts';
 import { useAlert } from '../../components/AppAlert';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { AnimatedListItem } from '../../components/AnimatedListItem';
-import { CATEGORIES, MAX_CATEGORY_LENGTH } from '../../lib/categories';
+import { CATEGORIES, MAX_CATEGORY_LENGTH, fallbackDescription } from '../../lib/categories';
 import { formatINR } from '../../lib/format';
 
 /**
@@ -261,7 +261,7 @@ export default function AmountScreen() {
     }
   };
 
-  const isNextDisabled = parseFloat(amount) <= 0 || amount === '0' || amount === '0.' || !description.trim();
+  const isNextDisabled = parseFloat(amount) <= 0 || amount === '0' || amount === '0.';
 
   const handleNext = () => {
     if (!isNextDisabled) {
@@ -362,8 +362,9 @@ export default function AmountScreen() {
             <TextInput
               value={description}
               onChangeText={setDescription}
-              placeholder="What was it for?"
+              placeholder="What was it for? (optional)"
               placeholderTextColor="rgba(64, 73, 64, 0.4)"
+              maxLength={255}
               returnKeyType="done"
               onSubmitEditing={() => Keyboard.dismiss()}
               className="w-full text-center text-base font-semibold text-on-surface px-4 py-3 rounded-2xl"
@@ -373,13 +374,12 @@ export default function AmountScreen() {
                 borderColor: 'rgba(255, 255, 255, 0.35)',
               }}
             />
-            {/* This used to be enforced on the details screen, one page after
-                the description field itself — so leaving it blank let you
-                proceed, pick a group or friend, and only then get turned back
-                with an alert. The requirement now shows where the field is. */}
+            {/* The description is optional. A blank one is resolved to the
+                category label (or "Expense") at save time in split.tsx; the
+                draft keeps the raw blank value. */}
             {!description.trim() && parseFloat(amount) > 0 && (
-              <Text className="text-error text-xs mt-2 text-center">
-                Add a description to continue
+              <Text className="text-on-surface-variant text-xs mt-2 text-center">
+                Leave it blank and it will be saved as "{fallbackDescription(category)}".
               </Text>
             )}
           </View>
@@ -580,11 +580,7 @@ export default function AmountScreen() {
             }`}
           >
             <Text className={`font-headline-md text-xl font-semibold ${isNextDisabled ? 'text-on-surface-variant/40' : 'text-on-primary'}`}>
-              {!isNextDisabled
-                ? 'Next'
-                : !(parseFloat(amount) > 0)
-                  ? 'Enter an amount'
-                  : 'Add what it was for'}
+              {!isNextDisabled ? 'Next' : 'Enter an amount'}
             </Text>
             <MaterialIcons
               name="chevron-right"

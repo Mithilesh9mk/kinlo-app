@@ -44,7 +44,7 @@ Open source under the [MIT licence](LICENSE). Reuse the code with credit; the Ki
 2. Open the file. If Android asks, allow installs from your browser or file manager.
 3. Sign up with an email address and you're in.
 
-> Sign in with Google and Sign in with Apple aren't available yet. Use email for now.
+> You can sign in with Google or with email. Sign in with Apple isn't available yet.
 
 This is a preview build (EAS `preview` profile) and gets over-the-air updates. It isn't on the Play Store yet.
 

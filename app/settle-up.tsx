@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { View, Text, ScrollView, TextInput, Modal, AppState, Linking, ActivityIndicator } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -20,6 +21,8 @@ interface PaymentMethod {
   icon: string;
   label: string;
 }
+
+export const SETTLE_LAST_METHOD_KEY = 'kinlo.settleLastMethod.v1';
 
 const METHODS: PaymentMethod[] = [
   { id: 'cash', icon: 'payments', label: 'Cash' },
@@ -64,6 +67,47 @@ export default function SettleUpScreen() {
       : initialBalance;
   const [amount, setAmount] = useState(initialAmount);
   const [activeMethod, setActiveMethod] = useState<PaymentMethod>(METHODS[0]);
+  // Remember the last method the user picked; Cash stays the default when
+  // nothing is stored, the stored id is no longer offered, or UPI is stored
+  // but the selected friend has no UPI ID on file.
+  const userPickedMethod = React.useRef(false);
+  const [storedMethodId, setStoredMethodId] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    AsyncStorage.getItem(SETTLE_LAST_METHOD_KEY)
+      .then((id) => {
+        if (!cancelled) setStoredMethodId(id);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  useEffect(() => {
+    if (!storedMethodId || userPickedMethod.current) return;
+    const found = METHODS.find((m) => m.id === storedMethodId);
+    if (!found) return;
+    if (found.id !== 'upi') {
+      setActiveMethod(found);
+      return;
+    }
+    // UPI only when the friend has an address saved; otherwise stay on Cash.
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(selectedFriendId)) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { supabase } = await import('../lib/supabase');
+        const { data } = await supabase.from('users').select('upi_address').eq('id', selectedFriendId).single();
+        if (cancelled || userPickedMethod.current) return;
+        setActiveMethod(data?.upi_address ? found : METHODS[0]);
+      } catch {
+        if (!cancelled && !userPickedMethod.current) setActiveMethod(METHODS[0]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [storedMethodId, selectedFriendId]);
   const [note, setNote] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -118,8 +162,34 @@ export default function SettleUpScreen() {
     setFriendsError(null);
     try {
       const { outstanding } = await fetchBalances();
+      // Per-friend scope summary for the row subtitle. Best-effort: if it
+      // fails the rows simply show no subtitle (tapping still resolves scopes).
+      const scopeNotes: Record<string, string> = {};
+      try {
+        const { supabase } = await import('../lib/supabase');
+        const { data: authData } = await supabase.auth.getUser();
+        const myId = authData?.user?.id;
+        if (myId) {
+          const rows = await fetchBalanceRows(myId);
+          const gids = Array.from(new Set(rows.filter(r => r.group_id).map(r => r.group_id as string)));
+          const directMap = balanceMapForScope(rows, myId, null);
+          const groupMaps = gids.map(gid => balanceMapForScope(rows, myId, gid));
+          for (const f of outstanding) {
+            const hasDirect = Math.abs(directMap[f.id] || 0) > 0.005;
+            const circles = groupMaps.filter(m => Math.abs(m[f.id] || 0) > 0.005).length;
+            if (hasDirect && circles > 0) {
+              scopeNotes[f.id] = `across 1-on-1 and ${circles} ${circles === 1 ? 'circle' : 'circles'}`;
+            } else if (circles > 1) {
+              scopeNotes[f.id] = `across ${circles} circles`;
+            }
+          }
+        }
+      } catch (e) {
+        console.warn('Could not summarise settle-up scopes:', e);
+      }
       setFriendsList(
         outstanding.map(f => ({
+          scopeNote: scopeNotes[f.id] ?? null,
           id: f.id,
           name: f.fullName,
           balance: Math.abs(f.balance),
@@ -370,7 +440,14 @@ export default function SettleUpScreen() {
            dispatchPushNotification(
              [finalFriendId],
              'Payment Received 💸',
-             `${userName} recorded a payment of ${formatINR(amount)} to you.`,
+             // overallRemaining is the open amount between the two of you after
+             // this payment (null when it could not be read: then say nothing extra).
+             `${userName} recorded a payment of ${formatINR(amount)} to you.` +
+               (overallRemaining === null
+                 ? ''
+                 : overallRemaining > 0.005
+                   ? ` ${formatINR(overallRemaining)} is still open.`
+                   : ' You are all settled up.'),
              { action: 'settlement_recorded' }
            );
          }
@@ -413,6 +490,19 @@ export default function SettleUpScreen() {
     });
     // Note: No need to setIsSubmitting(false) on success since we are navigating away.
   };
+
+  const firstName = (selectedFriendName || '').trim().split(' ')[0];
+  const hasTarget = selectedFriendId !== 'unknown' && !!firstName && amount > 0;
+  const ctaLabel =
+    activeMethod.id === 'upi' && currentStatus !== 'owed'
+      ? `Pay ${formatINR(amount)} via UPI`
+      : hasTarget
+        ? currentStatus === 'owed'
+          ? `Record ${formatINR(amount)} received from ${firstName}`
+          : `Record ${formatINR(amount)} paid to ${firstName}`
+        : amount > 0
+          ? `Record ${formatINR(amount)} payment`
+          : 'Record Payment';
 
   const handleRecord = async () => {
     // Ref, not state: isSubmitting lags a fast double-tap by a render.
@@ -526,7 +616,7 @@ export default function SettleUpScreen() {
           // Never fall through to "All Settled Up!" on a failed load — that
           // tells the user they owe nothing when we simply do not know.
           <View className="flex-1 items-center justify-center px-6">
-            <MaterialIcons name="error-outline" size={40} color="#b91c1c" />
+            <MaterialIcons name="error-outline" size={40} color="#ba1a1a" />
             <Text className="text-on-surface font-bold text-lg mb-1 mt-3">Could not load balances</Text>
             <Text className="text-on-surface-variant text-center max-w-xs text-sm">{friendsError}</Text>
             <AnimatedPressable onPress={fetchActiveFriends} className="mt-5 bg-primary px-6 py-3 rounded-xl">
@@ -542,11 +632,21 @@ export default function SettleUpScreen() {
             <Text className="text-on-surface-variant text-center max-w-xs text-sm">
               You don't have any outstanding balances with your friends.
             </Text>
-            <AnimatedPressable 
-              onPress={() => router.back()}
+            <AnimatedPressable
+              onPress={() => router.replace('/expense/amount')}
               className="mt-6 bg-primary px-6 py-3 rounded-xl active:scale-95"
+              accessibilityRole="button"
+              accessibilityLabel="Add an expense"
             >
-              <Text className="text-white font-semibold">Go Back</Text>
+              <Text className="text-white font-semibold">Add an expense</Text>
+            </AnimatedPressable>
+            <AnimatedPressable
+              onPress={() => router.back()}
+              className="mt-3 px-6 py-3 rounded-xl"
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+            >
+              <Text className="text-primary font-semibold">Go Back</Text>
             </AnimatedPressable>
           </View>
         ) : (
@@ -575,14 +675,29 @@ export default function SettleUpScreen() {
                         textClassName="text-primary font-bold text-base"
                       />
                     </View>
-                    <Text className="font-semibold text-on-surface text-base" style={{ marginLeft: 8 }}>
-                      {friend.name}
-                    </Text>
+                    <View style={{ marginLeft: 8 }}>
+                      <Text className="font-semibold text-on-surface text-base">
+                        {friend.name}
+                      </Text>
+                      {friend.scopeNote ? (
+                        <Text className="text-xs text-on-surface-variant">{friend.scopeNote}</Text>
+                      ) : null}
+                    </View>
                   </View>
                   <View className="items-end">
-                    <Text className={`font-bold text-base ${friend.status === 'owed' ? 'text-primary' : 'text-error'}`}>
-                      {friend.status === 'owed' ? formatINR(friend.balance, { signed: true }) : formatINR(-friend.balance)}
-                    </Text>
+                    <View className="flex-row items-center">
+                      <MaterialIcons
+                        name={friend.status === 'owed' ? 'arrow-downward' : 'arrow-upward'}
+                        size={14}
+                        color={friend.status === 'owed' ? '#004c22' : '#ba1a1a'}
+                      />
+                      <Text
+                        className={`font-bold text-base ${friend.status === 'owed' ? 'text-primary' : 'text-error'}`}
+                        style={{ fontVariant: ['tabular-nums'] }}
+                      >
+                        {friend.status === 'owed' ? formatINR(friend.balance, { signed: true }) : formatINR(-friend.balance)}
+                      </Text>
+                    </View>
                     <Text className="text-xs text-on-surface-variant">
                       {friend.status === 'owed' ? 'owes you' : 'you owe'}
                     </Text>
@@ -748,7 +863,7 @@ export default function SettleUpScreen() {
             ) : null}
             {isPartial ? (
               <Text className="text-xs text-on-surface-variant text-center mt-1">
-                {formatINR(Math.max(0, currentBalance - amount))} will remain
+                {formatINR(Math.max(0, currentBalance - amount))} left after this
               </Text>
             ) : null}
           </View>
@@ -764,7 +879,11 @@ export default function SettleUpScreen() {
                 return (
                   <AnimatedPressable
                     key={method.id}
-                    onPress={() => setActiveMethod(method)}
+                    onPress={() => {
+                      userPickedMethod.current = true;
+                      setActiveMethod(method);
+                      AsyncStorage.setItem(SETTLE_LAST_METHOD_KEY, method.id).catch(() => {});
+                    }}
                     className="p-4 flex-col items-center justify-center rounded-2xl w-[48%] h-24 mb-4 border transition-all"
                     style={{
                       backgroundColor: isActive ? 'rgba(202, 234, 214, 0.2)' : 'rgba(255, 255, 255, 0.72)',
@@ -821,7 +940,7 @@ export default function SettleUpScreen() {
         >
           <MaterialIcons name="check-circle" size={20} color="white" className="mr-2" />
           <Text className="text-white font-semibold text-base" style={{ marginLeft: 6 }}>
-            {activeMethod.id === 'upi' && currentStatus !== 'owed' ? `Pay ${formatINR(amount)} via UPI` : 'Record Payment'}
+            {ctaLabel}
           </Text>
         </AnimatedPressable>
         <Text className="text-xs text-on-surface-variant text-center leading-relaxed">

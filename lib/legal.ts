@@ -84,6 +84,8 @@ export function webLegalLinks(): { label: string; url: string }[] {
  *  website: that is the only edit. */
 export const STUDIO_EMAIL = '';
 export const CONTACT_LINE = STUDIO_EMAIL || 'Studio email coming soon.';
+/** Derived. Empty until STUDIO_EMAIL is set, so no dead mailto link ships. */
+export const CONTACT_MAILTO = STUDIO_EMAIL ? `mailto:${STUDIO_EMAIL}` : '';
 
 /** Supabase database region, stated in the privacy text only when set, so no
  *  unverified region is published. Seoul, South Korea (ap-northeast-2): matches

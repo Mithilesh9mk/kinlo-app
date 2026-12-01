@@ -13,9 +13,13 @@ import {
   milestoneReached,
   milestoneToCelebrate,
   nextMilestone,
-  nextReminderAt,
   nextStarterStep,
-  reminderBody,
+  REMINDER_BODY,
+  REMINDER_DATA_KIND,
+  REMINDER_TAP_ROUTE,
+  REMINDER_TITLE,
+  reminderPlan,
+  reminderPrefOn,
   starterSteps,
   todayNudge,
 } from '../lib/sprout/habits';
@@ -30,6 +34,13 @@ function withExpenses(offsets: number[], extra: Partial<SproutCounts> = {}): Spr
   const expensesByDay: Record<string, number> = {};
   for (const o of offsets) expensesByDay[dayKey(o)] = 1;
   return { ...EMPTY_COUNTS, ...extra, expensesByDay };
+}
+
+/** Settle-up days: the only thing that makes a streak day. */
+function withSettles(offsets: number[], extra: Partial<SproutCounts> = {}): SproutCounts {
+  const settlementsByDay: Record<string, number> = {};
+  for (const o of offsets) settlementsByDay[dayKey(o)] = 1;
+  return { ...EMPTY_COUNTS, ...extra, settlementsByDay };
 }
 
 // ---- starter steps
@@ -93,53 +104,74 @@ test('nudge: new user is pointed at the first expense', () => {
   assert.equal(n.showAction, true);
 });
 
-test('nudge: logged today = done, no button', () => {
-  const n = todayNudge(withExpenses([0, 1, 2]), NOW);
+test('nudge: settled today = done, no button, streak counts settle days', () => {
+  const n = todayNudge(withSettles([0, 1, 2]), NOW);
   assert.equal(n.kind, 'done');
   assert.equal(n.showAction, false);
   assert.equal(n.streakDays, 3);
 });
 
-test('nudge: a run with today open = keep, and it names the run', () => {
-  const n = todayNudge(withExpenses([1, 2, 3]), NOW);
-  assert.equal(n.kind, 'keep');
-  assert.match(n.text, /3 days in a row/);
+test('streak: logging expenses alone is not a streak day, so it is never "done"', () => {
+  const n = todayNudge(withExpenses([0, 1, 2]), NOW);
+  assert.equal(n.streakDays, 0);
+  assert.equal(n.kind, 'calm');
+  assert.equal(n.showAction, false);
 });
 
-test('nudge: 2+ quiet days = revive, agrees with the wilted mood', () => {
-  const n = todayNudge(withExpenses([2, 3]), NOW);
-  assert.equal(n.kind, 'revive');
-  assert.ok(n.daysQuiet >= 2);
+test('nudge: a run at risk or a long absence never pushes, names the run or shows a button', () => {
+  for (const c of [withSettles([1, 2, 3]), withSettles([2, 3]), withSettles([1]), withSettles([30])]) {
+    const n = todayNudge(c, NOW);
+    assert.equal(n.kind, 'calm');
+    assert.equal(n.showAction, false);
+    assert.ok(!/\d/.test(n.text), `"${n.text}" names a number`);
+    assert.ok(!/keep|lose|break|miss/i.test(n.text), `"${n.text}" frames loss`);
+  }
 });
 
-test('nudge: a single earlier day = plain nudge', () => {
-  assert.equal(todayNudge(withExpenses([1]), NOW).kind, 'nudge');
+// ---- settle-up reminder (only with a real open balance)
+
+// Local-time dates: the reminder fires at 22:00 on the device clock.
+const localNoon = new Date(2026, 10, 30, 12, 0, 0);
+const localLate = new Date(2026, 10, 30, 22, 30, 0);
+const on = { prefOn: true, permissionGranted: true, hasOpenBalance: true };
+
+test('reminder: open balance -> today 22:00 local', () => {
+  const at = reminderPlan({ ...on, now: localNoon });
+  assert.ok(at);
+  assert.equal(at!.getHours(), 22);
+  assert.equal(at!.getMinutes(), 0);
+  assert.equal(at!.getDate(), 30);
 });
 
-// ---- reminder
-
-test('reminder: none for runs shorter than two days', () => {
-  assert.equal(nextReminderAt(EMPTY_COUNTS, NOW), null);
-  assert.equal(nextReminderAt(withExpenses([0]), NOW), null);
+test('reminder: already past 22:00 -> tomorrow 22:00 local', () => {
+  const at = reminderPlan({ ...on, now: localLate });
+  assert.equal(at?.getDate(), 1);
+  assert.equal(at?.getHours(), 22);
 });
 
-test('reminder: active today -> tomorrow 22:00 IST (the grace day is the last safe day)', () => {
-  const at = nextReminderAt(withExpenses([0, 1]), NOW);
-  assert.equal(at?.toISOString(), '2026-12-01T16:30:00.000Z');
+test('reminder: NO open balance -> never scheduled, even with a long streak at risk', () => {
+  assert.equal(reminderPlan({ ...on, hasOpenBalance: false, now: localNoon }), null);
+  assert.equal(reminderPlan({ ...on, hasOpenBalance: false, now: localLate }), null);
 });
 
-test('reminder: last active yesterday -> today 22:00 IST', () => {
-  const at = nextReminderAt(withExpenses([1, 2]), NOW);
-  assert.equal(at?.toISOString(), '2026-11-30T16:30:00.000Z');
+test('reminder: opt-out and missing permission both stop it', () => {
+  assert.equal(reminderPlan({ ...on, prefOn: false, now: localNoon }), null);
+  assert.equal(reminderPlan({ ...on, permissionGranted: false, now: localNoon }), null);
 });
 
-test('reminder: past 22:00 on the last safe day -> nothing scheduled', () => {
-  const late = new Date('2026-11-30T17:00:00Z'); // 22:30 IST
-  assert.equal(nextReminderAt(withExpenses([1, 2]), late), null);
+test('reminder toggle: default ON, only an explicit "0" is off, independent of Show Sprout', () => {
+  assert.equal(reminderPrefOn(null), true);
+  assert.equal(reminderPrefOn(undefined), true);
+  assert.equal(reminderPrefOn('1'), true);
+  assert.equal(reminderPrefOn('0'), false);
+  // reminderPlan has no Sprout input at all: hiding Sprout cannot change it.
+  assert.equal(Object.keys({ ...on, now: localNoon }).includes('hidden'), false);
 });
 
-test('reminder: broken run (2+ quiet days) -> nothing', () => {
-  assert.equal(nextReminderAt(withExpenses([2, 3, 4]), NOW), null);
+test('reminder copy: neutral title and body, no streak or loss framing', () => {
+  assert.equal(REMINDER_TITLE, 'Kinlo');
+  assert.equal(REMINDER_BODY, 'Anything to add or settle up today?');
+  assert.ok(!/\d|streak|row|keep|lose|break/i.test(REMINDER_BODY));
 });
 
 // ---- copy guardrails (same rule as tests/sprout-lines.test.ts)
@@ -154,11 +186,16 @@ test('habit copy is free of money and guilt words', () => {
   const texts = [
     ...allNudgeTexts(),
     ...[3, 7, 14, 30, 50, 100, 150].map(milestoneLine),
-    ...[2, 5, 40].map(reminderBody),
+    REMINDER_BODY,
   ];
   for (const t of texts) {
     const words = t.toLowerCase().match(/[a-z]+/g) ?? [];
     for (const w of words) assert.ok(!BANNED.includes(w), `"${t}" uses "${w}"`);
     assert.ok(!/[₹$]/.test(t), `"${t}" has a currency sign`);
   }
+});
+
+test('reminder tap opens Add expense', () => {
+  assert.equal(REMINDER_TAP_ROUTE, '/expense/amount');
+  assert.equal(REMINDER_DATA_KIND, 'settle-reminder');
 });

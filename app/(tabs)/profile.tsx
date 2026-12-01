@@ -30,8 +30,7 @@ import { formatINR } from '../../lib/format';
 import * as Device from 'expo-device';
 import { getHidden as getSproutHidden, setHiddenPref as setSproutHiddenPref } from '../../lib/sprout/prefs';
 import { setMySproutShown } from '../../lib/sprout/friends';
-import { cancelStreakReminder, getStreakReminderOn, setStreakReminderOn } from '../../lib/sprout/reminder';
-import { getCachedCounts } from '../../lib/sprout/stats';
+import { getStreakReminderOn, setStreakReminderOn } from '../../lib/sprout/reminder';
 import { checkAndDownloadUpdate, restartToApplyUpdate, openStoreListing, STORE_LISTING_URL } from '../../lib/appUpdates';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -410,13 +409,12 @@ export default function ProfileScreen() {
     setSproutShown(next);
     void setSproutHiddenPref(!next);
     void setMySproutShown(next);
-    // Hiding Sprout also silences its reminder; showing it again re-plans on the next refresh.
-    if (!next) void cancelStreakReminder();
+    // The settle-up reminder has its own toggle below and is not affected by this one.
   };
 
-  // Streak reminder (on by default, opt-out here): one 10 PM nudge, only on the
-  // last day a run can be kept. Local notification, no server. Shows off when
-  // the phone blocks Kinlo's notifications.
+  // Settle-up reminder (on by default, opt-out here): one 10 PM nudge, only when
+  // you have a real open balance. Local notification, no server. Independent of
+  // Show Sprout. Shows off when the phone blocks Kinlo's notifications.
   const [streakReminderOn, setStreakReminderOnState] = useState(true);
   useEffect(() => {
     getStreakReminderOn().then(setStreakReminderOnState);
@@ -424,14 +422,7 @@ export default function ProfileScreen() {
   const handleToggleStreakReminder = async () => {
     const next = !streakReminderOn;
     setStreakReminderOnState(next);
-    let counts = null;
-    if (next) {
-      const { supabase } = await import('../../lib/supabase');
-      const { data } = await supabase.auth.getSession();
-      const uid = data.session?.user?.id;
-      if (uid) counts = await getCachedCounts(uid);
-    }
-    const ok = await setStreakReminderOn(next, counts);
+    const ok = await setStreakReminderOn(next);
     if (next && !ok) {
       setStreakReminderOnState(false);
       triggerToast('Turn on notifications for Kinlo in your phone settings to get the reminder');
@@ -636,6 +627,8 @@ export default function ProfileScreen() {
         'contacts_sync_enabled',
         'kinlo.hint.firstSplit',
         'kinlo.hint.firstPersonal',
+        'kinlo.expenseLastUsed.v1',
+        'kinlo.settleLastMethod.v1',
       ]);
       // Most kinlo.cache.* keys are per-friend/per-group, so a fixed list
       // above can't cover them — this sweeps every one so a shared device
@@ -1243,7 +1236,7 @@ export default function ProfileScreen() {
                   </View>
                   <View className="flex-1">
                     <Text className="font-semibold text-base text-on-surface">Show Sprout</Text>
-                    <Text className="text-xs text-on-surface-variant">Your Kinlo plant. Friends can see its stage and points; turn off to hide it everywhere, including from friends.</Text>
+                    <Text className="text-xs text-on-surface-variant">Your Kinlo plant. Friends can see its stage and points; turn off to hide it everywhere, including from friends. Does not change the settle-up reminder.</Text>
                   </View>
                 </View>
                 <View className={`w-12 h-6 rounded-full p-1 flex-row items-center transition-colors ${
@@ -1255,13 +1248,12 @@ export default function ProfileScreen() {
               </Animated.View>
               </View>
 
-              {sproutShown ? (
-                <AnimatedPressable
+              <AnimatedPressable
                   onPress={handleToggleStreakReminder}
                   activeOpacity={0.8}
                   accessibilityRole="switch"
                   accessibilityState={{ checked: streakReminderOn }}
-                  accessibilityLabel="Streak reminder"
+                  accessibilityLabel="Settle-up reminder (10 PM)"
                   className="flex-row items-center justify-between py-3 border-b border-outline-variant/30 pb-4"
                 >
                   <View className="flex-row items-center gap-4 flex-1 pr-3">
@@ -1269,8 +1261,8 @@ export default function ProfileScreen() {
                       <MaterialIcons name="notifications-none" size={20} color="#004c22" />
                     </View>
                     <View className="flex-1">
-                      <Text className="font-semibold text-base text-on-surface">Streak reminder</Text>
-                      <Text className="text-xs text-on-surface-variant">One gentle nudge at 10 PM, only on a day your Sprout run would end.</Text>
+                      <Text className="font-semibold text-base text-on-surface">Settle-up reminder (10 PM)</Text>
+                      <Text className="text-xs text-on-surface-variant">A short note at 10 PM, only when you have a balance to settle. Works with or without Sprout.</Text>
                     </View>
                   </View>
                   <View className={`w-12 h-6 rounded-full p-1 flex-row items-center transition-colors ${
@@ -1279,7 +1271,6 @@ export default function ProfileScreen() {
                     <View className="w-4 h-4 bg-white rounded-full shadow-sm" />
                   </View>
                 </AnimatedPressable>
-              ) : null}
 
               {/* Downloads a newer over-the-air update if one exists for this
                   build. Store builds cannot be installed from here; see

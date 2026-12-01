@@ -2,6 +2,107 @@
 
 Preview updates published with EAS Update. Newest first. Production has never received one of these.
 
+
+## 2026-12-01: Tab bar back to translucent look, includes Sprout page (PR #20 + #21)
+
+- Update group: `7b6c7481-596e-414b-bf6e-f3b2d3fe674a`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/7b6c7481-596e-414b-bf6e-f3b2d3fe674a))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0` (fingerprint checked). Commit `d3bea41`.
+- Rollback target: `7d798bc3-a2dd-4a78-8a6f-1f53e52f5b2c` (Sprout page).
+
+## 2026-12-01: Sprout page redesign (PR #21, includes PR #20 b538ece)
+
+- Update group: `7d798bc3-a2dd-4a78-8a6f-1f53e52f5b2c`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/7d798bc3-a2dd-4a78-8a6f-1f53e52f5b2c))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0`.
+- Built from commit `1ea4416` in a temporary LF worktree (deleted after), with the usual publish-only `app.json` omission. 136 tests passed and `tsc` was clean. This eas-cli needs `--environment preview`.
+- Rollback target: `3f121e7b-ce2a-458b-a41f-cf619a7e1458` (PR #20 Settle Up menu).
+
+```powershell
+npx eas-cli update:republish --group 3f121e7b-ce2a-458b-a41f-cf619a7e1458 --destination-branch preview --non-interactive
+```
+
+## 2026-12-01: Settle Up always on Home, + menu, Profile balance card back (PR #20)
+
+- Update group: `3f121e7b-ce2a-458b-a41f-cf619a7e1458`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/3f121e7b-ce2a-458b-a41f-cf619a7e1458))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0` (fingerprint checked). Commit `b538ece`.
+- Rollback target: `4c12fd9a-fd77-4750-98ba-5c90b5a04f7c` (circles).
+
+## 2026-12-01: Circles cards back (smaller), what a circle is (PR #20)
+
+- Update group: `4c12fd9a-fd77-4750-98ba-5c90b5a04f7c`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/4c12fd9a-fd77-4750-98ba-5c90b5a04f7c))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0` (fingerprint checked). Commit `a13971e`.
+- Rollback target: `42aa3538-5d2d-45d8-a6ee-559c903bf049` (batches B+C).
+
+## 2026-12-01: Audit batches B+C: settle labels, balance-first circle, finish-joining card, opaque tab bar (PR #20)
+
+- Update group: `42aa3538-5d2d-45d8-a6ee-559c903bf049`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/42aa3538-5d2d-45d8-a6ee-559c903bf049))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0` (fingerprint checked before publish).
+- Built from commit `869ac33` in a temporary LF worktree, publish-only `app.json` omission. tsc clean, 129 tests passed.
+- Rollback target: `652b100c-92a7-489b-a801-e609c26f6347` (batch A).
+
+```powershell
+npx eas-cli update:republish --group 652b100c-92a7-489b-a801-e609c26f6347 --destination-branch preview --non-interactive
+```
+
+## 2026-12-01: Audit batch A: checklist, Gold coupon path, empty circle, invite dead end, calm milestones (PR #20)
+
+- Update group: `652b100c-92a7-489b-a801-e609c26f6347`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/652b100c-92a7-489b-a801-e609c26f6347))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0`.
+- Built from commit `14e7089` in a temporary worktree (deleted after), with the usual publish-only `app.json` omission. The worktree must have LF line endings: a CRLF checkout changed the fingerprint to `895338de` and would not reach installed phones.
+- Rollback target: `5de2a6c2-d347-402b-b07b-0ac54c0e309d` (PR #16 cumulative).
+
+```powershell
+npx eas-cli update:republish --group 5de2a6c2-d347-402b-b07b-0ac54c0e309d --destination-branch preview --non-interactive
+```
+
+## 2026-12-01: Home card order: friends strip, balance, Sprout (PR #17, stacked on #15)
+
+- Update group: `5db4fcc8-9f4f-47eb-a6e5-a8ca33718167`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/5db4fcc8-9f4f-47eb-a6e5-a8ca33718167))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0`.
+- Built from commit `e0bd1c2` in `Kinlo/kinlo-ota` (same temporary, uncommitted `app.json` edit as the previous entry). tsc clean, 126 tests passed.
+- Rollback target: `e1a9852d-24b0-4f94-b546-b64f59a0efd9` (PR #15).
+
+```powershell
+npx eas-cli update:republish --group e1a9852d-24b0-4f94-b546-b64f59a0efd9 --destination-branch preview --non-interactive
+```
+
+## 2026-12-01: Reminder opens Add expense, invite with amount owed, balance detail sheet (PR #15, includes #14)
+
+- Update group: `e1a9852d-24b0-4f94-b546-b64f59a0efd9`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/e1a9852d-24b0-4f94-b546-b64f59a0efd9))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0` (matches the installed preview APK).
+- Built from commit `a8bf0ce` (head of PR #15, stacked on #14) in `Kinlo/kinlo-ota`. `npx tsc --noEmit` clean, 126 tests passed.
+- To match the installed build's runtime, `versionCode` and `blockedPermissions` were removed from `app.json` in the working copy for the publish only, then reverted (not committed).
+- Rollback target: PR #14 update `c763ef26-862f-4c2e-bb7b-5eec089751c7` (published just before this one). Older: PR #12 `41df93a3-e0a3-4d12-ae55-bfb8d7ddf005`.
+
+```powershell
+npx eas-cli update:republish --group c763ef26-862f-4c2e-bb7b-5eec089751c7 --destination-branch preview --non-interactive
+```
+
+Note: a 10 PM reminder already scheduled on a phone keeps its old text and tap target until the app next re-plans it (it re-plans on each Sprout refresh).
+
+## 2026-12-01: Settle-up streak, calm Sprout, own 10 PM reminder toggle (PR #14)
+
+- Update group: `c763ef26-862f-4c2e-bb7b-5eec089751c7`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/c763ef26-862f-4c2e-bb7b-5eec089751c7))
+- Channel/branch: `preview`, platform android, runtime fingerprint `be3b6cf6` (same as the preview APK).
+- Built from commit `9a914a0` (head of PR #14). `android.versionCode` and `android.blockedPermissions` were left out of
+  `app.json` only during the publish (never committed) so the fingerprint matches the installed APK. A new preview APK
+  built from master makes the permission removals real.
+- Rollback target: the 30 Nov update below.
+
+```powershell
+npx eas-cli update:republish --group 41df93a3-e0a3-4d12-ae55-bfb8d7ddf005 --destination-branch preview --non-interactive
+```
+
+Push itself still needs the Firebase rebuild (`docs/PUSH_SETUP.md`).
+
 ## 2026-11-30: Sprout habit loop and 10 PM streak reminder (PR #12)
 
 - Update group: `41df93a3-e0a3-4d12-ae55-bfb8d7ddf005`

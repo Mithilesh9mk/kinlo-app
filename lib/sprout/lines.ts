@@ -3,9 +3,9 @@
  * unit-tested with `npx tsx --test tests/sprout-lines.test.ts`.
  *
  * Guardrails (enforced by tests/sprout-lines.test.ts):
- *  - warm and short; when Sprout is quiet-mood (droopy / sad / grumpy, from
- *    days without logging only, 23 Nov owner decision) it only nudges gently
- *    toward logging, never guilt-trips;
+ *  - warm and short; never guilt-trips, never blames, never nags. The quiet
+ *    tiers (droopy / sad / grumpy) read sleepy or quiet and invite an expense
+ *    (1 Dec 2026): no streak counts, no "I miss you", no drooping or wilting;
  *  - never mentions money, amounts, debts or who owes whom (any mood);
  *  - the only digits ever produced are "N to go", "+N growth", "N days in a row".
  * Nothing here reads balances, so money cannot influence what Sprout says.
@@ -151,29 +151,32 @@ const EVENT_POOL: Record<Exclude<LineEvent, 'open' | 'tap' | 'gain' | 'levelUp' 
   scan: ['Reading receipts is thirsty work. Good one!', 'Scanned and sorted.'],
 };
 
+// Quiet tiers: sleepy and sad moods after a quiet spell. Calm and encouraging,
+// never blaming: no guilt, no streak counts, no "I miss you", nothing implying
+// the user failed. Any expense or settle-up cheers Sprout up (1 Dec 2026).
 const QUIET_LINES: Record<QuietTier, string[]> = {
   droopy: [
-    'I am a bit droopy. A quick log perks me up.',
-    'My leaves feel floppy. Log something?',
-    'A tiny log would cheer me right up.',
+    'A little sleepy today. An expense would wake me up.',
+    'Hello again! Add an expense and I perk up.',
+    'Resting my leaves. No rush at all.',
   ],
   sad: [
-    'Feeling a bit wilted. One little log helps!',
-    'It is quiet in here. Log something?',
-    'My leaves are drooping. A log would help.',
+    'Feeling a bit quiet. Add an expense and I perk up.',
+    'It is calm in here. An expense would cheer me up.',
+    'A little low today, but a split or personal expense helps.',
   ],
   grumpy: [
-    'Hmph... log something?',
-    'Huff! Even a tiny log would do.',
-    'I am a little grumpy. A log fixes it!',
-    'Hmph. One log, please?',
+    'Feeling quiet today. Add an expense and I cheer up.',
+    'A bit gloomy here. Any expense brightens my day.',
+    'Settle up or add an expense, and I will smile again.',
+    'Nice to see you. A small add makes me happy.',
   ],
 };
 
 const REVIVED_LINES = [
-  'Ahh, that perked me right up!',
-  'Thank you! I feel fresh again.',
-  'My leaves are lifting. Lovely!',
+  'That woke me up. Thanks!',
+  'Thank you! I feel bright again.',
+  'Yay, I perked right up!',
 ];
 
 const GAIN_FALLBACK = ['A little growth!', 'I grew a bit!'];

@@ -7,16 +7,16 @@
 export type SproutStage = 'seed' | 'sprout' | 'sapling' | 'tree';
 
 /**
- * Moods. Negative moods (droopy, sad, grumpy) exist since the owner decision
- * of 23 Nov, under ONE rule: they come ONLY from inactivity, i.e. whole IST
- * days without a logged action (`daysQuiet`, see streakInfo). They must NEVER
- * be derived from money, balances, `hasOpenBalances`, amounts or who owes whom.
- * They are mood and wilting only: level, points, the progress bar, server data
- * (sprout_stats) and what friends see never drop. A new user with no activity
- * at all has daysQuiet 0 and is never sad. A logged action ends a quiet spell
- * ('revived' one-shot). 'welcomeBack' is kept in the union so older callers
- * compile, but resolveMood no longer returns it (quiet time is measured from
- * the last logged action, not from app open).
+ * Moods. Quiet moods (droopy, sad, grumpy) are back (1 Dec 2026, owner: Sprout
+ * has NO guilt, but it does have sad and good moods), under ONE rule: they come
+ * ONLY from a quiet spell, i.e. whole IST days without an intentional action
+ * (a split expense, a personal expense or a settle-up; see quietInfo). They
+ * must NEVER be derived from money, balances, `hasOpenBalances`, amounts or who
+ * owes whom. They are look only: level, points, the progress bar, server data
+ * (sprout_stats) and what friends see never drop. A user with no intentional
+ * action at all is never sad. Any intentional action ends the spell
+ * ('revived' one-shot). 'welcomeBack' stays in the union so older callers
+ * compile, but resolveMood does not return it.
  */
 export type SproutMood =
   | 'idle'
@@ -247,11 +247,15 @@ function dayIndex(key: string): number {
 
 /**
  * Streak and quiet time, from the existing per-day counts only (no new data).
- * An active day is an IST day with >= 1 counted action in any of the four
- * per-day maps. LOCAL display only: never stored in sprout_stats.
+ * A streak day is an IST day with >= 1 settle-up (a settlement recorded or
+ * confirmed, `settlementsByDay`). Logging expenses, scans and adding friends
+ * do NOT count: the streak rewards squaring up, not logging (1 Dec 2026).
+ * Existing stored counts stay valid; only which map is read changed.
+ * LOCAL display only: never stored in sprout_stats.
  *
- * - daysQuiet: whole IST days since the last active day (0 if active today).
- *   No activity at all => 0 (a brand-new user is neutral, never sad).
+ * - daysQuiet: whole IST days since the last streak day (0 if one today).
+ *   Used for the today nudge only. It never drives a mood: moods use
+ *   quietInfo (below). No settle-ups at all => 0.
  * - streakDays: number of active days in the chain ending at the last active
  *   day, provided that day is today or yesterday. A single missed day between
  *   two active days is a grace day and does not break the chain (it is not
@@ -267,9 +271,8 @@ export function streakInfo(
   const today = dayIndex(istDay(now));
   if (!Number.isFinite(today)) return none;
   const active = new Set<number>();
-  const maps = [counts.expensesByDay, counts.settlementsByDay, counts.scansByDay, counts.friendsByDay];
-  for (const map of maps) {
-    if (!map || typeof map !== 'object') continue;
+  const map = counts.settlementsByDay;
+  if (map && typeof map === 'object') {
     for (const key of Object.keys(map)) {
       if (safeCount(map[key]) < 1) continue;
       const d = dayIndex(key);
@@ -290,6 +293,38 @@ export function streakInfo(
     streakDays += 1;
   }
   return { streakDays, daysQuiet };
+}
+
+/**
+ * Quiet time for the sad moods. Separate from the streak (which stays
+ * settle-up only). The last intentional action is the latest of: a settle-up
+ * day (settlementsByDay) and `lastIntentDay`, the IST day of the last split or
+ * personal expense the user added by hand on this device (prefs, see
+ * lib/sprout/intent.ts). Scans and added friends never count. 0 when there is
+ * no intentional action at all (a new user is never sad). Pure.
+ */
+export function quietInfo(
+  counts: SproutCounts | null | undefined,
+  now: Date,
+  lastIntentDay?: string | null,
+): { daysQuiet: number } {
+  const today = dayIndex(istDay(now));
+  if (!Number.isFinite(today)) return { daysQuiet: 0 };
+  let last = -Infinity;
+  const map = counts?.settlementsByDay;
+  if (map && typeof map === 'object') {
+    for (const key of Object.keys(map)) {
+      if (safeCount(map[key]) < 1) continue;
+      const d = dayIndex(key);
+      if (Number.isFinite(d) && d <= today && d > last) last = d;
+    }
+  }
+  if (typeof lastIntentDay === 'string') {
+    const d = dayIndex(lastIntentDay);
+    if (Number.isFinite(d) && d <= today && d > last) last = d;
+  }
+  if (last === -Infinity) return { daysQuiet: 0 };
+  return { daysQuiet: today - last };
 }
 
 /** 0..1 how wilted Sprout looks for a quiet spell. Look only; never touches data. */
@@ -440,9 +475,9 @@ export interface MoodInput {
   lastOpenAt?: number | null;
   /** true = the user has open balances, false = none (all settled), undefined = unknown. 'proud' only when false. NEVER yields a negative mood. */
   hasOpenBalances?: boolean;
-  /** Whole IST days since the last logged action (streakInfo). Missing, 0 or 1 = no quiet mood. */
+  /** Whole IST days since the last intentional action (quietInfo). Missing, 0 or 1 = no quiet mood. */
   daysQuiet?: number;
-  /** One-shot: a logged action just ended a quiet spell. */
+  /** One-shot: an intentional action just ended a quiet spell. */
   justRevived?: boolean;
   now: Date;
 }
@@ -468,7 +503,7 @@ export function resolveMood(input: MoodInput): SproutMood {
 
   if (scanning || event === 'scanStarted') return 'curious';
 
-  // Inactivity only. hasOpenBalances and amounts are deliberately not read here.
+  // Quiet spell only. hasOpenBalances and amounts are deliberately not read here.
   if (daysQuiet >= 5) return 'grumpy';
   if (daysQuiet >= 3) return 'sad';
   if (daysQuiet === 2) return 'droopy';

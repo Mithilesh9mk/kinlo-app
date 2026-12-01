@@ -12,6 +12,7 @@ import {
   CONTACT_SYNC_DISCLOSURE_TITLE,
   CONTACT_SYNC_DISCLOSURE_BODY,
 } from '../../lib/contactsSync';
+import { recordPushStatus } from '../../lib/pushStatus';
 import { useAlert } from '../../components/AppAlert';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
 
@@ -62,6 +63,7 @@ async function registerForPushNotificationsAsync() {
       token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
     } catch (e) {
       console.warn('Error fetching push token', e);
+      void recordPushStatus('error', e);
     }
   }
   return token;
@@ -207,6 +209,9 @@ export default function PermissionsScreen() {
                 <Text className="font-bold text-sm text-primary">Notifications</Text>
                 <Text className="text-xs text-on-surface-variant/80 leading-relaxed mt-0.5">
                   Lets Kinlo notify you when a friend adds an expense, settles up with you or sends a reminder.
+                </Text>
+                <Text className="text-xs text-on-surface-variant/80 leading-relaxed mt-1">
+                  Kinlo may send one reminder at 10 PM when money is still open. Turn it off in Profile.
                 </Text>
                 {statusLine(notifState) && (
                   <Text className="text-xs font-bold mt-1" style={{ color: notifState === 'granted' ? '#004c22' : '#b45309' }}>
