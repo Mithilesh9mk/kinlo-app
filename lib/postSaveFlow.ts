@@ -43,6 +43,8 @@ export interface PostSaveSteps {
   /** Empties the form. Runs after navigate so the screen does not flash empty. */
   reset: () => void;
   timeoutMs?: number;
+  /** Pause after closing sheets so Android finishes tearing down the Modal windows. */
+  settleMs?: number;
 }
 
 /**
@@ -52,6 +54,8 @@ export interface PostSaveSteps {
 export async function runPostSave(steps: PostSaveSteps): Promise<void> {
   steps.closeSheets();
   steps.discardDraft();
+  // Navigating in the same tick as a Modal closing can leave a blank native window on Android.
+  await new Promise<void>(r => setTimeout(r, steps.settleMs ?? 80));
   try {
     await withTimeout(steps.refresh(), steps.timeoutMs ?? FOLLOW_UP_TIMEOUT_MS, 'refreshBalances');
   } catch (e) {

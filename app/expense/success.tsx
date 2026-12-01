@@ -287,7 +287,11 @@ export default function SuccessScreen() {
   // (resetAfterPost in split.tsx), so this opens like any new expense, with
   // the same circle or friend pre-selected.
   const handleAddAnother = () => {
-    router.replace({
+    // The old Add expense screen is still underneath (stack is [amount, success])
+    // and was opened without this context, so a replace would leave two amount
+    // screens stacked. Go Home (closing the whole modal stack) and open a fresh one.
+    router.replace('/');
+    router.push({
       pathname: '/expense/amount',
       params: ctxGroupId
         ? { groupId: ctxGroupId, groupName }
