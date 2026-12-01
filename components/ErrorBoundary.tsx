@@ -46,17 +46,21 @@ export class ErrorBoundary extends React.Component<Props, State> {
           Something went wrong on this screen
         </Text>
         <Text style={{ fontSize: 13, color: '#404940', marginBottom: 16 }}>
-          Close the app fully and reopen it. If it keeps happening, the text below is what to report.
+          {__DEV__
+            ? 'Close the app fully and reopen it. If it keeps happening, the text below is what to report.'
+            : 'Something went wrong. Restart the app to keep going.'}
         </Text>
-        <ScrollView
-          style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.04)', borderRadius: 12, padding: 12 }}
-        >
-          <Text selectable style={{ fontFamily: 'monospace', fontSize: 12, color: '#1c1c19' }}>
-            {this.state.error.name}: {this.state.error.message}
-            {'\n\n'}
-            {this.state.error.stack}
-          </Text>
-        </ScrollView>
+        {__DEV__ && (
+          <ScrollView
+            style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.04)', borderRadius: 12, padding: 12 }}
+          >
+            <Text selectable style={{ fontFamily: 'monospace', fontSize: 12, color: '#1c1c19' }}>
+              {this.state.error.name}: {this.state.error.message}
+              {'\n\n'}
+              {this.state.error.stack}
+            </Text>
+          </ScrollView>
+        )}
       </View>
     );
   }

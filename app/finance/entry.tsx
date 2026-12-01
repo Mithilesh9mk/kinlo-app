@@ -261,7 +261,7 @@ export default function FinanceEntryScreen() {
           bad_request: 'That image could not be scanned — enter it manually',
           upstream_error: 'Scanning is unavailable right now — enter it manually',
         };
-        const message = messages[result.error.code] || result.error.message || 'Scanning failed — enter it manually';
+        const message = messages[result.error.code] || 'Scanning failed — enter it manually';
         showToast(message);
         setScanFailed(true);
         refreshPlan();

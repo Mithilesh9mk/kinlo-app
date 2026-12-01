@@ -15,6 +15,7 @@ import { formatINR } from '../lib/format';
 import { Skeleton, SkeletonListRow } from '../components/Skeleton';
 import { AnimatedPressable } from '../components/AnimatedPressable';
 import { AnimatedListItem } from '../components/AnimatedListItem';
+import { friendlyError, logError } from '../lib/friendlyError';
 
 interface PaymentMethod {
   id: string;
@@ -200,7 +201,8 @@ export default function SettleUpScreen() {
       );
     } catch (err: any) {
       console.warn('Error fetching active friends:', err);
-      setFriendsError(err?.message || 'Could not load your balances.');
+      logError('settle-up', err);
+      setFriendsError(friendlyError(err, 'Could not load your balances.'));
     } finally {
       setLoadingFriends(false);
     }
@@ -386,11 +388,16 @@ export default function SettleUpScreen() {
             /already square|more than is outstanding/i.test(settlementError.message || '');
 
           if (isNothingOwed) {
-            showAlert('Nothing to settle', settlementError.message);
+            logError('settle-up', settlementError);
+            showAlert(
+              'Nothing to settle',
+              "You're already square, or that's more than is owed. Check the amount and try again."
+            );
           } else {
+            logError('settle-up', settlementError);
             showAlert(
               'Could not record payment',
-              `${settlementError.message}\n\nNothing was saved. Please try again.`
+              `${friendlyError(settlementError, 'Something went wrong.')}\n\nNothing was saved. Please try again.`
             );
           }
 

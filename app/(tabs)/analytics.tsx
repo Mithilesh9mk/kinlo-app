@@ -9,6 +9,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { fetchAnalytics, AnalyticsData, SpendScope, WindowPreset } from '../../lib/analytics';
 import { categoryMeta } from '../../lib/categories';
 import { formatINR, tabularNums } from '../../lib/format';
+import { friendlyError, logError } from '../../lib/friendlyError';
 
 // Premium HSL Tailored Kinlo Theme Colors
 const COLORS = {
@@ -116,7 +117,8 @@ export default function AnalyticsScreen() {
       if (reqId !== loadSeq.current) return;
       console.warn('Analytics load failed:', e);
       setLoadState('error');
-      setErrorMessage(e?.message || 'Could not load your spending data.');
+      logError('analytics', e);
+      setErrorMessage(friendlyError(e, 'Could not load your spending data.'));
     }
   }, [fadeAnim, slideAnim, windowPreset]);
 

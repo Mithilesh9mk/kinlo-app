@@ -32,6 +32,7 @@ import { getHidden as getSproutHidden, setHiddenPref as setSproutHiddenPref } fr
 import { setMySproutShown } from '../../lib/sprout/friends';
 import { getStreakReminderOn, setStreakReminderOn } from '../../lib/sprout/reminder';
 import { checkAndDownloadUpdate, restartToApplyUpdate, openStoreListing, STORE_LISTING_URL } from '../../lib/appUpdates';
+import { friendlyError, logError } from '../../lib/friendlyError';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -718,9 +719,10 @@ export default function ProfileScreen() {
       router.replace('/onboarding/login');
     } catch (e: any) {
       console.error('Account deletion failed:', e);
+      logError('profile', e);
       showAlert(
         'Could not delete your account',
-        e?.message || 'Something went wrong. Please try again.',
+        friendlyError(e, 'Something went wrong. Please try again.'),
         [{ text: 'OK' }]
       );
     } finally {

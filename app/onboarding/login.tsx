@@ -8,13 +8,14 @@ import { supabase } from '../../lib/supabase';
 import { checkUsersRowOnboarded } from '../../lib/onboardingState';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { takeAuthAttempt, takeResetEmail, clearAuthAttempts, throttleMessage } from '../../lib/authThrottle';
+import { friendlyError, logError } from '../../lib/friendlyError';
 
 const GOOGLE_REDIRECT_URL = 'kinlo://onboarding/name-setup';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 // Plain-language versions of the Supabase auth errors people actually hit.
-// Anything unrecognised falls back to the original message.
+// Anything unrecognised shows the given fallback, never the raw message.
 function friendlyAuthError(message: string | undefined, fallback: string): string {
   const m = (message || '').toLowerCase();
   if (!m) return fallback;
@@ -24,7 +25,7 @@ function friendlyAuthError(message: string | undefined, fallback: string): strin
   if (m.includes('network request failed') || m.includes('failed to fetch') || m.includes('network error')) {
     return 'Could not reach the server. Check your connection and try again.';
   }
-  return message as string;
+  return friendlyError({ message }, fallback);
 }
 
 export default function LoginScreen() {
@@ -157,7 +158,8 @@ export default function LoginScreen() {
 
     const { error } = await supabase.auth.setSession({ access_token, refresh_token });
     if (error) {
-      setAuthError(error.message);
+      logError('login', error);
+      setAuthError(friendlyAuthError(error.message, "Sign-in didn't finish. Try again."));
       setIsLoading(false);
       setActiveMethod(null);
       return;

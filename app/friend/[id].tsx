@@ -21,6 +21,7 @@ import { inviteForOwedMessage } from '../../lib/inviteMessage';
 import { SproutCompare } from '../../components/sprout/SproutCompare';
 import { useSprout } from '../../lib/sprout/useSprout';
 import { fetchFriendSprout, type FriendSprout } from '../../lib/sprout/friends';
+import { friendlyError, logError } from '../../lib/friendlyError';
 
 // Transaction with exact Date tags for mindful timeline filtering
 interface Transaction {
@@ -384,7 +385,8 @@ export default function FriendDetailScreen() {
           setLoadError(null);
         } else {
           setLoadState('error');
-          setLoadError(err?.message || 'Could not load this balance.');
+          logError('friend', err);
+          setLoadError(friendlyError(err, 'Could not load this balance.'));
         }
       }
     }

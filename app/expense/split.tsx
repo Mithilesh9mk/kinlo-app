@@ -18,6 +18,7 @@ import { AnimatedListItem } from '../../components/AnimatedListItem';
 import { formatINR } from '../../lib/format';
 import { resolveDescription } from '../../lib/categories';
 import { saveLastUsedRecipients } from '../../lib/expenseLastUsed';
+import { friendlyError, logError } from '../../lib/friendlyError';
 
 // Display-only: the group flow's "You" carries the auth uid while the default payer is 'you'.
 const isSamePerson = (a: { id: string; isYou?: boolean }, b: { id: string; isYou?: boolean }) =>
@@ -388,13 +389,14 @@ export default function SplitExpenseScreen() {
           (expenseError as any).code === '40001' ||
           /changed this expense while you were editing/i.test(expenseError.message || '');
 
+        logError('expense/split', expenseError);
         showAlert(
-          isConflict ? 'Someone else edited this' : 'Could not save expense',
+          isConflict ? 'Someone else edited this' : "Couldn't save that expense",
           isConflict
-            ? `${expenseError.message}
+            ? `Someone else changed this expense while you were editing.
 
 Nothing was saved, so their version is intact.`
-            : expenseError.message,
+            : friendlyError(expenseError, 'Something went wrong. Please try again.'),
         );
         return;
       }
@@ -570,7 +572,8 @@ Nothing was saved, so their version is intact.`
 
     } catch (e: any) {
       console.error(e);
-      showAlert("Error", e.message || "Failed to post transaction");
+      logError('expense/split', e);
+      showAlert("Couldn't save that expense", friendlyError(e, "Something went wrong. Please try again."));
     } finally {
       // Runs for the early returns above too, so a failed attempt stays retryable
       submitInFlight.current = false;

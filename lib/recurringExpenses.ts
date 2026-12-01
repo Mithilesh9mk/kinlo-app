@@ -10,6 +10,7 @@
 // Every function degrades instead of throwing: a missing migration, a dropped
 // connection or a bad row must never break the screen that calls it.
 import { supabase } from './supabase';
+import { friendlyError, logError } from './friendlyError';
 import { recordExpense } from './recalculateSettlements';
 import { dispatchPushNotification } from './pushDispatcher';
 import { nextOccurrence, type ReminderRecurrence } from './recurrence';
@@ -113,7 +114,7 @@ export async function createRecurringRule(input: CreateRuleInput): Promise<strin
   try {
     const { data: auth } = await supabase.auth.getUser();
     const uid = auth?.user?.id;
-    if (!uid) return 'Not signed in';
+    if (!uid) return 'Your session has ended. Please sign in again.';
     const today = new Date();
     today.setHours(12, 0, 0, 0);
     const { error } = await supabase.from('recurring_expenses').insert({
@@ -129,9 +130,14 @@ export async function createRecurringRule(input: CreateRuleInput): Promise<strin
       anchor_day: today.getDate(),
       next_due: nextDueAfter(today, input.frequency, today.getDate()),
     });
-    return error ? error.message : null;
+    if (error) {
+      logError('recurringExpenses', error);
+      return friendlyError(error, 'Could not save the repeat');
+    }
+    return null;
   } catch (e: any) {
-    return e?.message ?? 'Could not save the repeat';
+    logError('recurringExpenses', e);
+    return friendlyError(e, 'Could not save the repeat');
   }
 }
 

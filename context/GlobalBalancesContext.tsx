@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
 import { fetchBalances, FriendBalance } from '../lib/balances';
+import { friendlyError, logError } from '../lib/friendlyError';
 
 /**
  * Holds the balance snapshot for the whole app.
@@ -45,7 +46,8 @@ export const GlobalBalancesProvider = ({ children }: { children: ReactNode }) =>
       console.warn('Balance refresh error:', err);
       // Keep the previous snapshot rather than zeroing it. Showing ₹0 on a
       // failed refresh reads as "you are settled up", which is a lie.
-      setError(err?.message || 'Could not refresh balances.');
+      logError('GlobalBalancesContext', err);
+      setError(friendlyError(err, 'Could not refresh balances.'));
     } finally {
       setLoading(false);
     }
