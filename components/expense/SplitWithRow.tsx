@@ -8,26 +8,55 @@ import { useExpense } from '../../context/ExpenseContext';
 import type { RecentFriend } from '../../lib/expenseLastUsed';
 import type { ExpenseParticipantsApi, RecentCircle } from '../../hooks/useExpenseParticipants';
 
-const ITEM_W = 68;
+const ITEM_W = 60;
+const RING = 56; // 48px avatar + 2px ring + 2px offset, so the ring is never clipped
+const AV = 48;
+
+// Warm tint means "circle" and nothing else.
+export const CIRCLE_BG = '#f3e6d6';
+export const CIRCLE_FG = '#7a4a17';
+export const MINT = '#e3f1e6';
 
 const Check = () => (
   <View
     className="absolute bg-primary items-center justify-center border-2 border-white"
-    style={{ bottom: -2, right: -2, width: 20, height: 20, borderRadius: 10 }}
+    style={{ bottom: 0, right: 0, width: 20, height: 20, borderRadius: 10 }}
   >
-    <MaterialIcons name="check" size={12} color="white" />
+    <MaterialIcons name="check" size={11} color="white" />
   </View>
 );
 
+/** Avatar with a green ring (offset from the circle) when selected. */
+function Ring({ active, children }: { active: boolean; children: React.ReactNode }) {
+  return (
+    <View style={{ width: RING, height: RING, alignItems: 'center', justifyContent: 'center' }}>
+      <View
+        style={{
+          width: RING,
+          height: RING,
+          borderRadius: RING / 2,
+          borderWidth: 2,
+          borderColor: active ? '#004c22' : 'transparent',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        {children}
+      </View>
+      {active && <Check />}
+    </View>
+  );
+}
+
 /**
- * "Split with" quick picks: recent friends and circles as avatars. Friends
+ * "With" quick picks: recent friends and circles as avatars. Friends
  * multi-select; a circle is single-select and clears friends (and vice versa),
  * the same rule as the full picker. "More" opens that picker unchanged.
- * Hidden by the screen when launched from a friend/circle or when editing.
+ * Renders the label row and the avatars only; the screen supplies the card.
  */
 export function SplitWithRow({ api }: { api: ExpenseParticipantsApi }) {
   const router = useRouter();
-  const { participants, groupId } = useExpense();
+  const { participants, groupId, setParticipants } = useExpense();
 
   // Currently selected people are always shown, even if not in the recent list.
   const selectedFriends: RecentFriend[] = groupId
@@ -45,9 +74,25 @@ export function SplitWithRow({ api }: { api: ExpenseParticipantsApi }) {
     circles.unshift({ id: groupId, title: api.circleTitles[groupId] || 'Circle' });
   }
 
+  const pickedCount = groupId ? 1 : selectedFriends.length;
+
   return (
-    <View className="w-full mt-4">
-      <Text className="text-xs uppercase tracking-wider font-semibold text-on-surface-variant mb-2">Split with</Text>
+    <View className="w-full">
+      <View className="flex-row items-center justify-between" style={{ marginBottom: 8, minHeight: 20 }}>
+        <Text className="text-xs font-semibold text-on-surface-variant">
+          {pickedCount > 1 ? `With · ${pickedCount} picked` : 'With'}
+        </Text>
+        {pickedCount > 1 && !groupId && (
+          <AnimatedPressable
+            onPress={() => setParticipants([])}
+            accessibilityRole="button"
+            accessibilityLabel="Clear picked people"
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          >
+            <Text className="text-xs font-bold text-primary">Clear</Text>
+          </AnimatedPressable>
+        )}
+      </View>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -63,24 +108,14 @@ export function SplitWithRow({ api }: { api: ExpenseParticipantsApi }) {
               accessibilityRole="checkbox"
               accessibilityLabel={f.name}
               accessibilityState={{ checked: active }}
-              style={{ width: ITEM_W, alignItems: 'center', marginRight: 6 }}
+              style={{ width: ITEM_W, alignItems: 'center' }}
             >
-              <View>
-                <View
-                  className="items-center justify-center overflow-hidden bg-secondary-container"
-                  style={{
-                    width: 52,
-                    height: 52,
-                    borderRadius: 26,
-                    borderWidth: 2,
-                    borderColor: active ? '#004c22' : 'transparent',
-                  }}
-                >
+              <Ring active={active}>
+                <View className="items-center justify-center overflow-hidden bg-primary-fixed/40" style={{ width: AV, height: AV, borderRadius: AV / 2, backgroundColor: '#e3f1e6' }}>
                   <Avatar uri={f.image} initials={f.initials || f.name.charAt(0)} textClassName="text-primary font-bold text-sm" />
                 </View>
-                {active && <Check />}
-              </View>
-              <Text className="text-xs text-on-surface-variant mt-1" numberOfLines={1} style={{ maxWidth: ITEM_W - 4 }}>
+              </Ring>
+              <Text className="text-xs text-on-surface-variant" numberOfLines={1} style={{ maxWidth: ITEM_W - 4, marginTop: 2 }}>
                 {f.name.split(' ')[0]}
               </Text>
             </AnimatedPressable>
@@ -96,25 +131,14 @@ export function SplitWithRow({ api }: { api: ExpenseParticipantsApi }) {
               accessibilityRole="radio"
               accessibilityLabel={`${c.title} circle`}
               accessibilityState={{ selected: active, checked: active }}
-              style={{ width: ITEM_W, alignItems: 'center', marginRight: 6 }}
+              style={{ width: ITEM_W, alignItems: 'center' }}
             >
-              <View>
-                <View
-                  className="items-center justify-center"
-                  style={{
-                    width: 52,
-                    height: 52,
-                    borderRadius: 16,
-                    backgroundColor: '#f1e0cf',
-                    borderWidth: 2,
-                    borderColor: active ? '#004c22' : 'transparent',
-                  }}
-                >
-                  <MaterialIcons name="group" size={26} color="#8a4b17" />
+              <Ring active={active}>
+                <View className="items-center justify-center" style={{ width: AV, height: AV, borderRadius: AV / 2, backgroundColor: CIRCLE_BG }}>
+                  <MaterialIcons name="group" size={24} color={CIRCLE_FG} />
                 </View>
-                {active && <Check />}
-              </View>
-              <Text className="text-xs text-on-surface-variant mt-1" numberOfLines={1} style={{ maxWidth: ITEM_W - 4 }}>
+              </Ring>
+              <Text className="text-xs text-on-surface-variant" numberOfLines={1} style={{ maxWidth: ITEM_W - 4, marginTop: 2 }}>
                 {c.title}
               </Text>
             </AnimatedPressable>
@@ -127,13 +151,15 @@ export function SplitWithRow({ api }: { api: ExpenseParticipantsApi }) {
           accessibilityLabel="More friends and circles"
           style={{ width: ITEM_W, alignItems: 'center' }}
         >
-          <View
-            className="items-center justify-center"
-            style={{ width: 52, height: 52, borderRadius: 26, borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#707a6f' }}
-          >
-            <MaterialIcons name="search" size={24} color="#404940" />
+          <View style={{ width: RING, height: RING, alignItems: 'center', justifyContent: 'center' }}>
+            <View
+              className="items-center justify-center"
+              style={{ width: AV, height: AV, borderRadius: AV / 2, borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#9aa19a' }}
+            >
+              <MaterialIcons name="search" size={22} color="#404940" />
+            </View>
           </View>
-          <Text className="text-xs text-on-surface-variant mt-1">More</Text>
+          <Text className="text-xs text-on-surface-variant" style={{ marginTop: 2 }}>More</Text>
         </AnimatedPressable>
       </ScrollView>
     </View>

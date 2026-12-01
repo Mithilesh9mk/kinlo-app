@@ -8,8 +8,8 @@ import { supabase } from '../../lib/supabase';
 import { loadDraft, isDraftMeaningful } from '../../lib/drafts';
 import { useAlert } from '../../components/AppAlert';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
-import { AnimatedListItem } from '../../components/AnimatedListItem';
-import { SplitWithRow } from '../../components/expense/SplitWithRow';
+import { Avatar } from '../../components/Avatar';
+import { SplitWithRow, CIRCLE_BG, CIRCLE_FG, MINT } from '../../components/expense/SplitWithRow';
 import { WhoPaidSheet } from '../../components/expense/WhoPaidSheet';
 import { SplitOptionsSheet } from '../../components/expense/SplitOptionsSheet';
 import { CATEGORIES, MAX_CATEGORY_LENGTH, fallbackDescription } from '../../lib/categories';
@@ -30,39 +30,55 @@ const KeypadButton = ({ value, onPress, icon, label }: { value?: string; onPress
     onPress={onPress}
     accessibilityRole="button"
     accessibilityLabel={label ?? (value === '.' ? 'Decimal point' : value)}
-    className="w-full rounded-2xl flex items-center justify-center border border-white/35 active:scale-95 active:bg-white/90"
-    style={{
-      height: 46,
-      backgroundColor: 'rgba(255, 255, 255, 0.65)',
-      shadowColor: '#1c1917',
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.05,
-      shadowRadius: 12,
-      elevation: 1,
-    }}
+    className="w-full flex items-center justify-center active:bg-black/5"
+    style={{ height: 50, borderRadius: 12 }}
   >
     {value ? (
-      <Text className="font-headline-md text-xl text-on-surface">{value}</Text>
+      <Text className="text-on-surface" style={{ fontSize: 22, fontWeight: '600' }}>{value}</Text>
     ) : (
       icon
     )}
   </AnimatedPressable>
 );
 
-const METHOD_LABEL: Record<SplitMode, string> = {
-  equal: 'Equally',
-  shares: 'Shares',
-  percent: 'Percent',
-  exact: 'Exact',
+const METHOD_WORD: Record<SplitMode, string> = {
+  equal: 'equally',
+  shares: 'by shares',
+  percent: 'by percent',
+  exact: 'exactly',
 };
 
 const firstName = (name: string) => (name || '').split(' ')[0];
 
-const GLASS = {
-  backgroundColor: 'rgba(255, 255, 255, 0.72)',
-  borderWidth: 1,
-  borderColor: 'rgba(255, 255, 255, 0.35)',
-} as const;
+const HAIRLINE = 'rgba(28,28,25,0.08)';
+const MUTED = '#9aa19a';
+
+/** "1200." -> "1,200." with Indian grouping, keeping what was typed after the point. */
+function displayAmount(raw: string): string {
+  const [int, frac] = raw.split('.');
+  const grouped = Number(int || '0').toLocaleString('en-IN');
+  return frac === undefined ? grouped : `${grouped}.${frac}`;
+}
+
+/** Tappable word inside the "Paid by you, split equally" sentence. */
+const Token = ({ label, onPress, a11y }: { label: string; onPress: () => void; a11y: string }) => (
+  <AnimatedPressable
+    onPress={onPress}
+    accessibilityRole="button"
+    accessibilityLabel={a11y}
+    hitSlop={{ top: 12, bottom: 12, left: 4, right: 4 }}
+    className="flex-row items-center"
+    style={{ flexShrink: 1, marginHorizontal: 4 }}
+  >
+    <Text
+      numberOfLines={1}
+      style={{ fontSize: 14, fontWeight: '700', color: '#1c1c19', textDecorationLine: 'underline', textDecorationStyle: 'dotted', flexShrink: 1 }}
+    >
+      {label}
+    </Text>
+    <MaterialIcons name="expand-more" size={16} color="#404940" />
+  </AnimatedPressable>
+);
 
 export default function AmountScreen() {
   const router = useRouter();
@@ -105,16 +121,19 @@ export default function AmountScreen() {
   const [repeat, setRepeat] = React.useState<RepeatFrequency | null>(null);
   const [payerOpen, setPayerOpen] = React.useState(false);
   const [splitOpen, setSplitOpen] = React.useState(false);
+  const [catOpen, setCatOpen] = React.useState(false);
 
   const { totalAmount, includedParticipants, includedCount, shares, validation, isValidSplit } = useSplitComputation();
   // Sheets and the custom category dialog are RN Modals, which on Android are
   // separate native windows: close them all before leaving for the success screen.
-  const closeAllSheets = () => { setPayerOpen(false); setSplitOpen(false); setCustomOpen(false); };
+  const closeAllSheets = () => { setPayerOpen(false); setSplitOpen(false); setCustomOpen(false); setCatOpen(false); };
   const { post, isSubmitting } = usePostExpense({ repeat, closeSheets: closeAllSheets });
 
-  const contextLabel = groupName
-    ? `In ${groupName}${participants.length > 0 ? ` · ${participants.length} ${participants.length === 1 ? 'person' : 'people'}` : ''}`
-    : friendName ? `With ${friendName}` : '';
+  const groupTitle = groupName || (ctxGroupId ? participantsApi.circleTitles[ctxGroupId] : '') || '';
+  const inCircle = !!groupId || (!isEdit && !!ctxGroupId);
+  const circleChip = groupTitle
+    ? `${groupTitle}${participants.length > 0 ? ` · ${participants.length} ${participants.length === 1 ? 'person' : 'people'}` : ''}`
+    : '';
 
   // If navigating from a group, set groupId in context immediately
   useEffect(() => {
@@ -338,11 +357,8 @@ export default function AmountScreen() {
       if (debts.length === 0) return { ok: true, text: 'No one owes you for this one.' };
       const sum = debts.reduce((t, d) => t + d.amount, 0);
       if (debts.length === 1) return { ok: true, text: `${firstName(debts[0].p.name)} owes you ${formatINR(debts[0].amount)}` };
-      const same = debts.every(d => d.amount === debts[0].amount);
-      return {
-        ok: true,
-        text: `${debts.length} people owe you${same ? ` ${formatINR(debts[0].amount)} each` : ''} · you get back ${formatINR(sum)}`,
-      };
+      if (inCircle) return { ok: true, text: `You get back ${formatINR(sum)}` };
+      return { ok: true, text: `${debts.length} people owe you ${formatINR(sum)}` };
     }
     const mine = debts.find(d => d.p.isYou);
     const who = firstName(payer.name) || 'They';
@@ -397,250 +413,223 @@ export default function AmountScreen() {
     );
   }
 
-  const payerLabel = payer.isYou ? 'You' : (payer.name || 'You');
-  const splitLabel = `${METHOD_LABEL[splitMode]}${includedCount > 0 ? ` · ${includedCount}` : ''}`;
+  const payerWord = payer.isYou ? 'you' : (firstName(payer.name) || 'you');
+  const splitWord = METHOD_WORD[splitMode];
+  const catMeta = CATEGORIES.find(c => c.id === category);
+  const catIcon = (catMeta ? catMeta.icon : 'edit') as any;
+  const catLabel = catMeta ? catMeta.label : category;
+
+  const shown = displayAmount(amount);
+  const amountSize = shown.length <= 7 ? 52 : shown.length <= 9 ? 44 : shown.length <= 11 ? 38 : 32;
+
+  // Who the expense is with, for the Save button suffix.
+  const others = participants.filter(p => !p.isYou && p.included);
+  const saveSuffix = !blockReason
+    ? (inCircle && groupTitle ? `in ${groupTitle}` : others.length === 1 ? `with ${firstName(others[0].name)}` : others.length > 1 ? `with ${others.length}` : '')
+    : '';
+
+  // Fixed context (launched from a circle or friend, or editing): no picker, show who.
+  const fixedContext = isEdit || !!friendId || !!groupId;
+  const allEqual = splitMode === 'equal' && includedParticipants.length > 0;
+  const eachShare = allEqual && isValidSplit && hasAmount ? shares[includedParticipants[0].id] : undefined;
+  const contextPeople = friendId && !isEdit ? participants.filter(p => p.id === friendId) : participants;
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
-      {/* Decorative Blur Orbs */}
-      <View className="absolute -top-10 -right-10 w-72 h-72 rounded-full bg-secondary-container/30 blur-3xl opacity-50" />
-      <View className="absolute -bottom-10 -left-10 w-64 h-64 rounded-full bg-tertiary-fixed/20 blur-3xl opacity-50" />
-
       {/* Header */}
-      <View className="flex-row items-center justify-between px-5 h-14 w-full z-50">
+      <View className="flex-row items-center justify-between px-5 w-full z-50" style={{ height: 56 }}>
         <AnimatedPressable
           onPress={handleClose}
           accessibilityRole="button"
           accessibilityLabel="Close"
-          className="w-10 h-10 items-center justify-center rounded-full hover:bg-surface-container"
+          className="items-center justify-center rounded-full"
+          style={{ width: 44, height: 44, marginLeft: -8 }}
         >
-          <MaterialIcons name="close" size={24} color="#1c1c19" />
+          <MaterialIcons name="close" size={24} color="#707a6f" />
         </AnimatedPressable>
         <View className="flex-1 items-center mx-2">
-          <Text className="font-headline-md text-xl text-primary font-semibold">
-            {isEdit ? 'Edit expense' : 'Add expense'}
-          </Text>
-          {contextLabel ? (
-            <View className="bg-surface-container rounded-full px-3 py-0.5 self-center max-w-full">
-              <Text className="text-xs text-on-surface-variant" numberOfLines={1}>{contextLabel}</Text>
+          {isEdit || (!groupId && !friendId) ? (
+            <Text className="text-on-surface" style={{ fontSize: 16, fontWeight: '700' }}>
+              {isEdit ? 'Edit expense' : 'Add expense'}
+            </Text>
+          ) : groupId ? (
+            <View className="flex-row items-center self-center rounded-full px-3" style={{ backgroundColor: CIRCLE_BG, height: 30, maxWidth: '100%' }}>
+              <MaterialIcons name="group" size={15} color={CIRCLE_FG} />
+              <Text style={{ fontSize: 13, fontWeight: '700', color: CIRCLE_FG, marginLeft: 6, flexShrink: 1 }} numberOfLines={1}>
+                {circleChip || 'Circle'}
+              </Text>
             </View>
-          ) : null}
+          ) : (
+            <View className="flex-row items-center self-center rounded-full px-3" style={{ backgroundColor: MINT, height: 30, maxWidth: '100%' }}>
+              <MaterialIcons name="person-outline" size={15} color="#004c22" />
+              <Text style={{ fontSize: 13, fontWeight: '700', color: '#004c22', marginLeft: 6, flexShrink: 1 }} numberOfLines={1}>
+                {friendName ? `With ${friendName}` : 'With friend'}
+              </Text>
+            </View>
+          )}
         </View>
-        <View className="w-10">
+        <View style={{ width: 36, alignItems: 'flex-end' }}>
           {isLoading && <ActivityIndicator color="#004c22" size="small" />}
         </View>
       </View>
 
-      {/* Everything scrolls on small phones; on a tall one it fits without. */}
+      {/* Fits a tall phone without scrolling; scrolls on a small one. */}
       <ScrollView
         className="flex-1"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12 }}
+        contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 20, paddingBottom: 8 }}
       >
-        <View className="w-full max-w-md mx-auto">
+        <View className="w-full max-w-md mx-auto flex-1">
           {/* Amount */}
-          <View className="flex-row items-baseline justify-center mt-1">
-            <Text className="font-display-lg text-primary opacity-50 text-4xl font-bold mr-1">₹</Text>
+          <View className="flex-row items-baseline justify-center" style={{ marginTop: 2, paddingHorizontal: 8 }}>
+            <Text style={{ fontSize: Math.round(amountSize * 0.55), fontWeight: '700', marginRight: 2, color: hasAmount ? MUTED : '#c9ccc7' }}>₹</Text>
             <Text
-              className={`font-display-lg text-on-surface tracking-tight font-bold ${amount.length > 7 ? 'text-4xl' : 'text-5xl'}`}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              accessibilityLabel={`Amount ${shown} rupees`}
+              style={{ fontSize: amountSize, fontWeight: '700', color: hasAmount ? '#1c1c19' : '#c9ccc7', letterSpacing: -1, flexShrink: 1 }}
             >
-              {amount}
+              {shown}
             </Text>
           </View>
 
-          {/* Description and category sit with the amount: both describe the
-              same one thing. */}
-          <View className="w-full mt-3">
-            <TextInput
-              value={description}
-              onChangeText={setDescription}
-              placeholder="What was it for? (optional)"
-              placeholderTextColor="rgba(64, 73, 64, 0.4)"
-              maxLength={255}
-              returnKeyType="done"
-              onSubmitEditing={() => Keyboard.dismiss()}
-              className="w-full text-base font-semibold text-on-surface px-4 py-3 rounded-2xl"
-              style={{
-                backgroundColor: 'rgba(255, 255, 255, 0.65)',
-                borderWidth: 1,
-                borderColor: 'rgba(255, 255, 255, 0.35)',
-              }}
-            />
-            {/* A blank description is resolved to the category label (or
-                "Expense") when the expense is saved; the draft keeps the raw
-                blank value. */}
-            {!description.trim() && hasAmount && (
-              <Text className="text-on-surface-variant text-xs mt-1 text-center">
-                Leave it blank and it will be saved as "{fallbackDescription(category)}".
-              </Text>
+          {/* Consequence pill, or a hint, or the validation error */}
+          <View className="items-center justify-center" style={{ minHeight: 40, marginTop: 6 }}>
+            {summary ? (
+              <View
+                accessibilityLiveRegion="polite"
+                className="rounded-full px-4 justify-center"
+                style={{ minHeight: 32, paddingVertical: 6, backgroundColor: summary.ok ? MINT : '#fbe9e6', maxWidth: '100%' }}
+              >
+                <Text
+                  className="text-center"
+                  style={{ fontSize: 14, fontWeight: '700', color: summary.ok ? '#004c22' : '#a3261b' }}
+                  numberOfLines={2}
+                >
+                  {summary.text}
+                </Text>
+              </View>
+            ) : (
+              <Text style={{ fontSize: 13, color: MUTED }}>Type the amount, then pick who</Text>
             )}
           </View>
 
-          {/* Category. Spacing is explicit marginRight per chip rather than a
-              `gap` on the content container — gap was not being applied here,
-              so the chips ran together against the rounded backgrounds. */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            className="w-full mt-3"
-            contentContainerStyle={{ paddingHorizontal: 2, paddingVertical: 2 }}
-          >
-            {CATEGORIES.map((c, index) => {
-              const active = category === c.id;
-              return (
-                <AnimatedListItem key={c.id} index={index}>
-                  <AnimatedPressable
-                    onPress={() => setCategory(c.id)}
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      paddingHorizontal: 14,
-                      paddingVertical: 9,
-                      borderRadius: 999,
-                      marginRight: 10,
-                      backgroundColor: active ? '#caead6' : 'rgba(255,255,255,0.7)',
-                      borderWidth: 1,
-                      borderColor: active ? '#004c22' : 'rgba(0,0,0,0.06)',
-                    }}
-                  >
-                    <MaterialIcons name={c.icon as any} size={16} color={active ? '#004c22' : '#707a6f'} />
-                    <Text
-                      style={{
-                        fontSize: 13,
-                        fontWeight: '600',
-                        marginLeft: 7,
-                        color: active ? '#004c22' : '#404940',
-                      }}
-                    >
-                      {c.label}
+          {/* One card: who it is with, paid by, split */}
+          <View style={{ marginTop: 10, backgroundColor: '#ffffff', borderRadius: 20, borderWidth: 1, borderColor: HAIRLINE, padding: 14 }}>
+            {!fixedContext ? (
+              <SplitWithRow api={participantsApi} />
+            ) : (
+              <View>
+                <Text className="text-xs font-semibold text-on-surface-variant" style={{ marginBottom: 8 }}>{inCircle ? 'Split' : 'With'}</Text>
+                <View className="flex-row items-center" style={{ minHeight: 36 }}>
+                  <View className="flex-row items-center">
+                    {contextPeople.slice(0, 4).map((p, i) => (
+                      <View
+                        key={p.id}
+                        className="rounded-full overflow-hidden items-center justify-center"
+                        style={{ width: 32, height: 32, marginLeft: i === 0 ? 0 : -8, backgroundColor: inCircle ? CIRCLE_BG : MINT, borderWidth: 2, borderColor: '#ffffff' }}
+                      >
+                        <Avatar uri={p.image} initials={p.initials || p.name.charAt(0)} textClassName={`font-bold text-[11px] ${inCircle ? 'text-on-surface' : 'text-primary'}`} />
+                      </View>
+                    ))}
+                    {contextPeople.length > 4 && (
+                      <Text className="text-xs font-semibold text-on-surface-variant" style={{ marginLeft: 6 }}>+{contextPeople.length - 4}</Text>
+                    )}
+                  </View>
+                  {eachShare !== undefined && (
+                    <Text style={{ fontSize: 13, color: '#5c645c', marginLeft: 10, flexShrink: 1 }} numberOfLines={1}>
+                      {formatINR(eachShare)} each
                     </Text>
-                  </AnimatedPressable>
-                </AnimatedListItem>
-              );
-            })}
+                  )}
+                </View>
+              </View>
+            )}
 
-            {/* Custom — opens a dialog. The inline input this replaced was
-                rendered inside a vertically-centred flex container and was
-                being pushed out of view by the keypad, so tapping Custom
-                appeared to do nothing. */}
-            <AnimatedPressable
-              onPress={() => {
-                setCustomDraft(isPreset ? '' : category);
-                setCustomOpen(true);
-              }}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                paddingHorizontal: 14,
-                paddingVertical: 9,
-                borderRadius: 999,
-                marginRight: 10,
-                backgroundColor: !isPreset ? '#caead6' : 'rgba(255,255,255,0.7)',
-                borderWidth: 1,
-                borderColor: !isPreset ? '#004c22' : 'rgba(0,0,0,0.06)',
-              }}
-            >
-              <MaterialIcons name={!isPreset ? 'edit' : 'add'} size={16} color={!isPreset ? '#004c22' : '#707a6f'} />
-              <Text
-                style={{
-                  fontSize: 13,
-                  fontWeight: '600',
-                  marginLeft: 7,
-                  maxWidth: 130,
-                  color: !isPreset ? '#004c22' : '#404940',
-                }}
-                numberOfLines={1}
-              >
-                {!isPreset ? category : 'Custom'}
-              </Text>
-            </AnimatedPressable>
-          </ScrollView>
+            {membersError && (
+              <View className="flex-row items-center" style={{ marginTop: 10, padding: 10, borderRadius: 12, backgroundColor: '#fbe9e6' }}>
+                <MaterialIcons name="error-outline" size={18} color="#a3261b" />
+                <Text className="flex-1 text-sm" style={{ marginLeft: 8, color: '#a3261b' }}>
+                  Couldn't load this circle's members.
+                </Text>
+                <AnimatedPressable
+                  onPress={() => loadParticipants(ctxGroupId || groupId)}
+                  className="px-3 rounded-full bg-primary items-center justify-center"
+                  style={{ minHeight: 36 }}
+                >
+                  <Text className="text-white text-xs font-bold">Retry</Text>
+                </AnimatedPressable>
+              </View>
+            )}
 
-          {/* Split with: quick picks. Hidden when launched from a friend or
-              circle, or when editing, because who it is with is already set. */}
-          {!isEdit && !friendId && !groupId && <SplitWithRow api={participantsApi} />}
+            <View style={{ height: 1, backgroundColor: HAIRLINE, marginVertical: 10 }} />
 
-          {membersError && (
-            <View className="mt-3 p-3 rounded-xl border border-error/20 bg-error-container/30 flex-row items-center">
-              <MaterialIcons name="error-outline" size={20} color="#ba1a1a" />
-              <Text className="flex-1 text-sm text-error" style={{ marginLeft: 10 }}>
-                Couldn't load this circle's members.
-              </Text>
-              <AnimatedPressable onPress={() => loadParticipants(ctxGroupId || groupId)} className="px-3 py-2 rounded-full bg-primary">
-                <Text className="text-white text-xs font-bold">Retry</Text>
-              </AnimatedPressable>
+            {/* "Paid by you, split equally": each bold word opens its sheet */}
+            <View className="flex-row items-center flex-wrap" style={{ minHeight: 28 }}>
+              <Text style={{ fontSize: 14, color: '#5c645c' }}>Paid by</Text>
+              <Token label={payerWord} onPress={() => setPayerOpen(true)} a11y={`Paid by ${payerWord}. Change`} />
+              <Text style={{ fontSize: 14, color: '#9aa19a' }}>·</Text>
+              <Text style={{ fontSize: 14, color: '#5c645c', marginLeft: 4 }}>split</Text>
+              <Token label={splitWord} onPress={() => setSplitOpen(true)} a11y={`Split ${splitWord}. Change`} />
             </View>
-          )}
-
-          {/* Paid by / Split pills */}
-          <View className="flex-row mt-4" style={{ gap: 10 }}>
-            <AnimatedPressable
-              onPress={() => setPayerOpen(true)}
-              accessibilityRole="button"
-              accessibilityLabel={`Paid by ${payerLabel}. Change`}
-              className="flex-1 flex-row items-center justify-between rounded-2xl px-4 py-2"
-              style={GLASS}
-            >
-              <View className="flex-1 mr-2">
-                <Text className="text-[10px] uppercase tracking-wider text-on-surface-variant font-semibold">Paid by</Text>
-                <Text className="text-base font-semibold text-on-surface" numberOfLines={1}>{payerLabel}</Text>
-              </View>
-              <MaterialIcons name="expand-more" size={22} color="#707a6f" />
-            </AnimatedPressable>
-            <AnimatedPressable
-              onPress={() => setSplitOpen(true)}
-              accessibilityRole="button"
-              accessibilityLabel={`Split ${splitLabel}. Change`}
-              className="flex-1 flex-row items-center justify-between rounded-2xl px-4 py-2"
-              style={GLASS}
-            >
-              <View className="flex-1 mr-2">
-                <Text className="text-[10px] uppercase tracking-wider text-on-surface-variant font-semibold">Split</Text>
-                <Text className="text-base font-semibold text-on-surface" numberOfLines={1}>{splitLabel}</Text>
-              </View>
-              <MaterialIcons name="tune" size={20} color="#707a6f" />
-            </AnimatedPressable>
           </View>
 
-          {/* One-line outcome */}
-          {summary && (
-            <View
-              accessibilityLiveRegion="polite"
-              className="flex-row items-center rounded-xl px-3 py-2 mt-3"
-              style={{ backgroundColor: summary.ok ? 'rgba(202,234,214,0.5)' : 'rgba(255,218,214,0.45)' }}
+          {/* Category and description on one line */}
+          <View className="flex-row items-center" style={{ marginTop: 10, gap: 8 }}>
+            <AnimatedPressable
+              onPress={() => { Keyboard.dismiss(); setCatOpen(true); }}
+              accessibilityRole="button"
+              accessibilityLabel={`Category ${catLabel}. Change`}
+              className="flex-row items-center"
+              style={{ height: 44, borderRadius: 12, backgroundColor: '#ffffff', borderWidth: 1, borderColor: HAIRLINE, paddingHorizontal: 10, maxWidth: 140 }}
             >
-              <MaterialIcons name={summary.ok ? 'check-circle' : 'error-outline'} size={18} color={summary.ok ? '#004c22' : '#ba1a1a'} />
-              <Text
-                className={`flex-1 text-sm font-semibold ${summary.ok ? 'text-primary' : 'text-error'}`}
-                style={{ marginLeft: 8 }}
-                numberOfLines={3}
-              >
-                {summary.text}
-              </Text>
-            </View>
-          )}
+              <MaterialIcons name={catIcon} size={18} color="#004c22" />
+              <Text style={{ fontSize: 13, fontWeight: '700', color: '#1c1c19', marginLeft: 6, flexShrink: 1 }} numberOfLines={1}>{catLabel}</Text>
+              <MaterialIcons name="expand-more" size={16} color="#707a6f" style={{ marginLeft: 2 }} />
+            </AnimatedPressable>
+            <TextInput
+              value={description}
+              onChangeText={setDescription}
+              placeholder={hasAmount && !description.trim() ? `Saved as "${fallbackDescription(category)}"` : 'What was it for? (optional)'}
+              placeholderTextColor="#9aa19a"
+              maxLength={255}
+              returnKeyType="done"
+              onSubmitEditing={() => Keyboard.dismiss()}
+              accessibilityLabel="Description"
+              numberOfLines={1}
+              className="flex-1 text-on-surface"
+              style={{
+                height: 44,
+                borderRadius: 12,
+                backgroundColor: '#ffffff',
+                borderWidth: 1,
+                borderColor: HAIRLINE,
+                paddingHorizontal: 12,
+                paddingVertical: 0,
+                fontSize: 14,
+                fontWeight: '600',
+              }}
+            />
+          </View>
 
-          {/* Keypad */}
-          <View
-            className="w-full mt-3 p-3 rounded-3xl"
-            style={{ ...GLASS, backgroundColor: 'rgba(255, 255, 255, 0.65)' }}
-          >
+          <View style={{ flexGrow: 1, minHeight: 8 }} />
+
+          {/* Keypad: plain numbers */}
+          <View className="w-full" style={{ marginTop: 6 }}>
             {[['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9']].map((row, i) => (
-              <View key={i} className="w-full flex-row justify-between" style={{ marginBottom: 8 }}>
+              <View key={i} className="w-full flex-row justify-between">
                 {row.map(k => (
-                  <View key={k} className="w-[31%]"><KeypadButton value={k} onPress={() => appendValue(k)} /></View>
+                  <View key={k} className="w-[32%]"><KeypadButton value={k} onPress={() => appendValue(k)} /></View>
                 ))}
               </View>
             ))}
             <View className="w-full flex-row justify-between">
-              <View className="w-[31%]"><KeypadButton value="." onPress={() => appendValue('.')} /></View>
-              <View className="w-[31%]"><KeypadButton value="0" onPress={() => appendValue('0')} /></View>
-              <View className="w-[31%]">
+              <View className="w-[32%]"><KeypadButton value="." onPress={() => appendValue('.')} /></View>
+              <View className="w-[32%]"><KeypadButton value="0" onPress={() => appendValue('0')} /></View>
+              <View className="w-[32%]">
                 <KeypadButton
                   label="Delete last digit"
-                  icon={<MaterialIcons name="backspace" size={22} color="#1c1c19" />}
+                  icon={<MaterialIcons name="backspace" size={22} color="#9aa19a" />}
                   onPress={deleteValue}
                 />
               </View>
@@ -648,6 +637,52 @@ export default function AmountScreen() {
           </View>
         </View>
       </ScrollView>
+
+      {/* Category picker */}
+      <Modal visible={catOpen} transparent animationType="fade" onRequestClose={() => setCatOpen(false)}>
+        <Pressable style={{ flex: 1, backgroundColor: 'rgba(28,28,25,0.45)', justifyContent: 'flex-end' }} onPress={() => setCatOpen(false)}>
+          <Pressable
+            onPress={(e) => e.stopPropagation()}
+            style={{ backgroundColor: '#fcf9f4', borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingTop: 10, paddingHorizontal: 20, paddingBottom: 28 }}
+          >
+            <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.15)', marginBottom: 14 }} />
+            <Text className="font-bold text-on-surface" style={{ fontSize: 20, marginBottom: 6 }}>Category</Text>
+            {CATEGORIES.map(c => {
+              const active = category === c.id;
+              return (
+                <AnimatedPressable
+                  key={c.id}
+                  onPress={() => { setCategory(c.id); setCatOpen(false); }}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: active, checked: active }}
+                  className="flex-row items-center"
+                  style={{ minHeight: 52 }}
+                >
+                  <MaterialIcons name={c.icon as any} size={22} color={active ? '#004c22' : '#707a6f'} />
+                  <Text className="flex-1 text-base text-on-surface" style={{ marginLeft: 14, fontWeight: active ? '700' : '500' }}>{c.label}</Text>
+                  {active && <MaterialIcons name="check" size={22} color="#004c22" />}
+                </AnimatedPressable>
+              );
+            })}
+            <AnimatedPressable
+              onPress={() => {
+                setCustomDraft(isPreset ? '' : category);
+                setCatOpen(false);
+                setCustomOpen(true);
+              }}
+              accessibilityRole="button"
+              className="flex-row items-center"
+              style={{ minHeight: 52 }}
+            >
+              <MaterialIcons name={!isPreset ? 'edit' : 'add'} size={22} color={!isPreset ? '#004c22' : '#707a6f'} />
+              <Text className="flex-1 text-base text-on-surface" numberOfLines={1} style={{ marginLeft: 14, fontWeight: !isPreset ? '700' : '500' }}>
+                {!isPreset ? category : 'Custom'}
+              </Text>
+              {!isPreset && <MaterialIcons name="check" size={22} color="#004c22" />}
+            </AnimatedPressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       {/* Custom category dialog */}
         <Modal visible={customOpen} transparent animationType="fade" onRequestClose={() => setCustomOpen(false)}>
@@ -710,25 +745,28 @@ export default function AmountScreen() {
         </Modal>
 
       {/* Primary action, pinned below the scroll area */}
-      <View className="px-5 pt-2 pb-4 w-full max-w-md mx-auto">
+      <View className="px-5 pt-2 pb-3 w-full max-w-md mx-auto">
         <AnimatedPressable
-          scaleTo={0.95}
+          scaleTo={0.97}
           disabled={saveDisabled}
           onPress={post}
           accessibilityRole="button"
-          accessibilityLabel={blockReason ?? (isEdit ? 'Save changes' : `Save ${formatINR(totalAmount)}`)}
-          className={`w-full h-14 rounded-xl flex-row items-center justify-center px-4 ${saveDisabled ? 'bg-outline-variant/30' : 'bg-primary'}`}
+          accessibilityLabel={blockReason ?? (isEdit ? 'Save changes' : `Save ${formatINR(totalAmount)}${saveSuffix ? ' ' + saveSuffix : ''}`)}
+          className="w-full flex-row items-center justify-center px-4"
+          style={{ height: 54, borderRadius: 16, backgroundColor: saveDisabled ? '#e8e5df' : '#004c22' }}
         >
           {isSubmitting ? (
-            <ActivityIndicator color="white" />
+            <ActivityIndicator color={saveDisabled ? '#9ca29b' : 'white'} />
           ) : blockReason ? (
-            <Text className="text-sm font-semibold text-on-surface-variant text-center" numberOfLines={2}>{blockReason}</Text>
+            <Text className="text-center" style={{ fontSize: 15, fontWeight: '600', color: '#9ca29b' }} numberOfLines={2}>{blockReason}</Text>
           ) : (
             <>
-              <MaterialIcons name="check" size={22} color="#ffffff" />
-              <Text className="font-headline-md text-lg font-semibold text-on-primary" style={{ marginLeft: 8 }}>
+              <Text style={{ fontSize: 17, fontWeight: '700', color: '#ffffff' }}>
                 {isEdit ? 'Save changes' : `Save ${formatINR(totalAmount)}`}
               </Text>
+              {!isEdit && saveSuffix ? (
+                <Text style={{ fontSize: 12, fontWeight: '500', color: 'rgba(255,255,255,0.75)', marginLeft: 8, flexShrink: 1 }} numberOfLines={1}>{saveSuffix}</Text>
+              ) : null}
             </>
           )}
         </AnimatedPressable>

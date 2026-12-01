@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, Modal, Pressable, ScrollView, TextInput, KeyboardAvoidingView, Platform, GestureResponderEvent } from 'react-native';
+import { View, Text, Modal, Pressable, ScrollView, TextInput, Switch, KeyboardAvoidingView, Platform, GestureResponderEvent } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Avatar } from '../Avatar';
 import { AnimatedPressable } from '../AnimatedPressable';
@@ -11,7 +11,7 @@ import { formatINR } from '../../lib/format';
 const METHODS: { id: SplitMode; label: string }[] = [
   { id: 'equal', label: 'Equally' },
   { id: 'shares', label: 'Shares' },
-  { id: 'percent', label: 'Percent' },
+  { id: 'percent', label: '%' },
   { id: 'exact', label: 'Exact ₹' },
 ];
 
@@ -76,6 +76,8 @@ export function SplitOptionsSheet({
     : splitMode === 'percent' ? 'Allocate by proportion. The percentages must total exactly 100%.'
     : "Type each person's exact amount. The amounts must add up to the total.";
 
+  const inputBox = { backgroundColor: '#ffffff', borderWidth: 1, borderColor: 'rgba(28,28,25,0.1)', borderRadius: 12, height: 40, width: 112, paddingHorizontal: 12 } as const;
+
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
@@ -84,32 +86,22 @@ export function SplitOptionsSheet({
             onPress={(e: GestureResponderEvent) => e.stopPropagation()}
             style={{
               backgroundColor: '#fcf9f4',
-              borderTopLeftRadius: 28,
-              borderTopRightRadius: 28,
+              borderTopLeftRadius: 20,
+              borderTopRightRadius: 20,
               paddingTop: 10,
               paddingHorizontal: 20,
               paddingBottom: 24,
               maxHeight: '88%',
             }}
           >
-            <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.15)', marginBottom: 12 }} />
+            <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.15)', marginBottom: 14 }} />
 
-            <View className="flex-row items-center justify-between mb-3">
-              <Text className="font-headline-md text-lg font-bold text-on-surface">How to split {formatINR(totalAmount)}</Text>
-              <AnimatedPressable
-                onPress={onClose}
-                accessibilityRole="button"
-                accessibilityLabel="Close"
-                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                className="w-9 h-9 items-center justify-center rounded-full"
-              >
-                <MaterialIcons name="close" size={22} color="#1c1c19" />
-              </AnimatedPressable>
-            </View>
+            <Text className="font-headline-md font-bold text-on-surface" style={{ fontSize: 20 }}>Split {formatINR(totalAmount)}</Text>
+            <Text className="text-sm text-on-surface-variant" style={{ marginTop: 2, marginBottom: 12 }}>Turn people off to leave them out.</Text>
 
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
               {/* Method tabs */}
-              <View className="flex-row rounded-2xl" style={{ padding: 4, backgroundColor: 'rgba(0,0,0,0.04)' }}>
+              <View className="flex-row" style={{ padding: 4, borderRadius: 14, backgroundColor: '#eeebe5' }}>
                 {METHODS.map(tab => {
                   const isActive = splitMode === tab.id;
                   return (
@@ -120,14 +112,14 @@ export function SplitOptionsSheet({
                       accessibilityState={{ selected: isActive }}
                       style={{
                         flex: 1,
-                        paddingVertical: 11,
-                        borderRadius: 14,
+                        minHeight: 40,
+                        borderRadius: 10,
                         alignItems: 'center',
                         justifyContent: 'center',
-                        backgroundColor: isActive ? '#004c22' : 'transparent',
+                        backgroundColor: isActive ? '#ffffff' : 'transparent',
                       }}
                     >
-                      <Text style={{ fontSize: 13, fontWeight: isActive ? '700' : '500', color: isActive ? '#ffffff' : '#404940' }}>
+                      <Text style={{ fontSize: 13, fontWeight: isActive ? '700' : '600', color: isActive ? '#004c22' : '#5c645c' }}>
                         {tab.label}
                       </Text>
                     </AnimatedPressable>
@@ -136,91 +128,91 @@ export function SplitOptionsSheet({
               </View>
 
               {/* Participants */}
-              <View style={{ marginTop: 14 }}>
+              <View style={{ marginTop: 10 }}>
                 {participants.map(p => {
                   const isActualPayer = isSamePerson(p, payer);
                   const shareVal = shares[p.id] || 0;
+                  const bad = !isValidSplit && p.included && splitMode !== 'equal' && splitMode !== 'shares';
+                  const fieldBox = { ...inputBox, ...(bad ? { borderColor: '#a3261b' } : null) };
+                  const fieldText = { color: bad ? '#a3261b' : '#1c1c19' };
                   return (
-                    <View key={p.id} className="flex-row items-center justify-between" style={{ paddingVertical: 8, opacity: p.included ? 1 : 0.45 }}>
-                      <View className="flex-row items-center flex-1" style={{ marginRight: 8 }}>
-                        <AnimatedPressable
-                          onPress={() => toggleParticipant(p.id)}
-                          accessibilityRole="checkbox"
-                          accessibilityLabel={`Include ${p.name}`}
-                          accessibilityState={{ checked: p.included }}
-                          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                        >
-                          <MaterialIcons
-                            name={p.included ? 'check-box' : 'check-box-outline-blank'}
-                            size={26}
-                            color={p.included ? '#004c22' : '#707a6f'}
-                          />
-                        </AnimatedPressable>
-                        <View className="rounded-full overflow-hidden bg-secondary-container" style={{ width: 40, height: 40, marginLeft: 12 }}>
+                    <View key={p.id} className="flex-row items-center" style={{ minHeight: 56, paddingVertical: 4 }}>
+                      <View className="flex-row items-center flex-1" style={{ marginRight: 8, minWidth: 0, opacity: p.included ? 1 : 0.5 }}>
+                        <View className="rounded-full overflow-hidden items-center justify-center" style={{ width: 40, height: 40, backgroundColor: '#e3f1e6' }}>
                           <Avatar uri={p.image} initials={p.initials || p.name.charAt(0)} size={40} textClassName="text-primary font-bold" />
                         </View>
                         <View style={{ marginLeft: 12, flex: 1 }}>
                           <Text className="text-base font-semibold text-on-surface" numberOfLines={1}>{p.isYou ? 'You' : p.name}</Text>
-                          {isActualPayer && <Text className="text-[10px] text-primary font-bold uppercase tracking-wider">Paid the bill</Text>}
+                          {isActualPayer && <Text className="text-xs text-on-surface-variant">Paid the bill</Text>}
                         </View>
                       </View>
 
-                      <View className="items-end justify-center" style={{ minWidth: 96 }}>
+                      <View className="items-end justify-center" style={{ marginRight: 10 }}>
                         {splitMode === 'equal' && (
-                          <Text className="text-base font-bold text-on-surface">{p.included ? formatINR(shareVal) : formatINR(0)}</Text>
+                          <Text className="text-base font-bold text-on-surface" style={{ opacity: p.included ? 1 : 0.5 }}>{p.included ? formatINR(shareVal) : formatINR(0)}</Text>
                         )}
 
-                        {splitMode === 'percent' && p.included && (
-                          <View className="flex-row items-center rounded-xl px-3" style={{ backgroundColor: '#ffffff', borderWidth: 1, borderColor: 'rgba(0,0,0,0.08)' }}>
+                        {splitMode === 'percent' && (
+                          <View className="flex-row items-center justify-end" style={{ ...fieldBox, opacity: p.included ? 1 : 0.5 }}>
                             <TextInput
-                              value={inputDisplay(p, 'percentageShare')}
+                              value={p.included ? inputDisplay(p, 'percentageShare') : '0'}
+                              editable={p.included}
                               onChangeText={(val) => handleInputChange(p.id, 'percentageShare', val)}
                               placeholder="0"
+                              accessibilityLabel={`${p.isYou ? 'You' : p.name} percent`}
                               keyboardType="numeric"
-                              className="font-bold text-base text-primary text-right"
-                              style={{ minWidth: 40, paddingVertical: 8 }}
+                              className="font-bold text-base text-right"
+                              style={{ flex: 1, minWidth: 0, paddingVertical: 0, ...fieldText }}
                             />
-                            <Text className="font-bold text-base text-primary">%</Text>
+                            <Text className="font-bold text-base" style={fieldText}>%</Text>
                           </View>
                         )}
 
-                        {splitMode === 'shares' && p.included && (
+                        {splitMode === 'shares' && (
                           <View className="items-end">
-                            <View className="flex-row items-center rounded-xl px-3" style={{ backgroundColor: '#ffffff', borderWidth: 1, borderColor: 'rgba(0,0,0,0.08)' }}>
+                            <View className="flex-row items-center justify-end" style={{ ...fieldBox, opacity: p.included ? 1 : 0.5 }}>
                               <TextInput
-                                value={(p.shareUnits ?? 1).toString()}
+                                value={p.included ? (p.shareUnits ?? 1).toString() : '0'}
+                                editable={p.included}
                                 onChangeText={(val) => handleInputChange(p.id, 'shareUnits', val)}
                                 placeholder="1"
+                                accessibilityLabel={`${p.isYou ? 'You' : p.name} shares`}
                                 keyboardType="numeric"
-                                className="font-bold text-base text-primary text-right"
-                                style={{ minWidth: 32, paddingVertical: 8 }}
+                                className="font-bold text-base text-right"
+                                style={{ flex: 1, minWidth: 0, paddingVertical: 0, ...fieldText }}
                               />
                               <Text className="text-xs text-on-surface-variant" style={{ marginLeft: 4 }}>
                                 {(p.shareUnits ?? 1) === 1 ? 'share' : 'shares'}
                               </Text>
                             </View>
-                            <Text className="text-xs text-on-surface-variant mt-1">{formatINR(shareVal)}</Text>
+                            {p.included && <Text className="text-xs text-on-surface-variant" style={{ marginTop: 2 }}>{formatINR(shareVal)}</Text>}
                           </View>
                         )}
 
-                        {splitMode === 'exact' && p.included && (
-                          <View className="flex-row items-center rounded-xl px-3" style={{ backgroundColor: '#ffffff', borderWidth: 1, borderColor: 'rgba(0,0,0,0.08)' }}>
-                            <Text className="font-bold text-base text-primary">₹</Text>
+                        {splitMode === 'exact' && (
+                          <View className="flex-row items-center justify-end" style={{ ...fieldBox, opacity: p.included ? 1 : 0.5 }}>
+                            <Text className="font-bold text-base" style={fieldText}>₹</Text>
                             <TextInput
-                              value={inputDisplay(p, 'exactAmount')}
+                              value={p.included ? inputDisplay(p, 'exactAmount') : '0'}
+                              editable={p.included}
                               onChangeText={(val) => handleInputChange(p.id, 'exactAmount', val)}
                               placeholder="0.00"
+                              accessibilityLabel={`${p.isYou ? 'You' : p.name} amount`}
                               keyboardType="numeric"
-                              className="font-bold text-base text-primary text-right"
-                              style={{ minWidth: 60, paddingVertical: 8 }}
+                              className="font-bold text-base text-right"
+                              style={{ flex: 1, minWidth: 0, paddingVertical: 0, ...fieldText }}
                             />
                           </View>
                         )}
-
-                        {!p.included && splitMode !== 'equal' && (
-                          <Text className="text-base font-bold text-on-surface-variant">{formatINR(0)}</Text>
-                        )}
                       </View>
+
+                      <Switch
+                        value={p.included}
+                        onValueChange={() => toggleParticipant(p.id)}
+                        accessibilityLabel={`Include ${p.isYou ? 'You' : p.name}`}
+                        trackColor={{ false: '#d8d5cf', true: '#166534' }}
+                        thumbColor="#ffffff"
+                      />
                     </View>
                   );
                 })}
@@ -228,29 +220,29 @@ export function SplitOptionsSheet({
 
               {/* Adds-up status. When it does not reconcile, say by how much. */}
               <View
-                className="flex-row items-center rounded-xl px-3 py-3 mt-2"
-                style={{ backgroundColor: isValidSplit ? 'rgba(202,234,214,0.5)' : 'rgba(255,218,214,0.45)' }}
+                className="flex-row items-center justify-center"
+                style={{ marginTop: 8, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12, backgroundColor: isValidSplit ? '#e3f1e6' : '#fbe9e6' }}
                 accessibilityLiveRegion="polite"
               >
-                <MaterialIcons name={isValidSplit ? 'check-circle' : 'error-outline'} size={18} color={isValidSplit ? '#004c22' : '#ba1a1a'} />
-                <Text className={`flex-1 text-sm font-semibold ${isValidSplit ? 'text-primary' : 'text-error'}`} style={{ marginLeft: 8 }}>
+                <MaterialIcons name={isValidSplit ? 'check-circle' : 'error-outline'} size={18} color={isValidSplit ? '#004c22' : '#a3261b'} />
+                <Text className="text-sm font-bold" style={{ marginLeft: 8, flexShrink: 1, color: isValidSplit ? '#004c22' : '#a3261b' }}>
                   {isValidSplit ? `Adds up to ${formatINR(totalAmount)}` : (validation.problem ?? 'This split cannot be saved yet.')}
                 </Text>
               </View>
-              <Text className="text-xs text-on-surface-variant mt-2 leading-relaxed">{infoText}</Text>
+              <Text className="text-xs text-on-surface-variant leading-relaxed" style={{ marginTop: 8 }}>{infoText}</Text>
 
               {/* Repeat: only for a new, single-payer expense. */}
               {!editTransactionId && payers.length <= 1 && (
-                <View className="rounded-2xl mt-4 p-4" style={{ backgroundColor: 'rgba(255,255,255,0.72)', borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)' }}>
-                  <View className="flex-row items-center mb-1" style={{ gap: 8 }}>
+                <View style={{ marginTop: 12, borderRadius: 12, padding: 12, backgroundColor: '#ffffff', borderWidth: 1, borderColor: 'rgba(28,28,25,0.08)' }}>
+                  <View className="flex-row items-center" style={{ gap: 8, marginBottom: repeat ? 4 : 8 }}>
                     <MaterialIcons name="autorenew" size={18} color="#004c22" />
-                    <Text className="font-bold text-sm text-on-surface">Repeat this expense</Text>
+                    <Text className="font-bold text-sm text-on-surface">Repeat</Text>
                   </View>
-                  <Text className="text-xs text-on-surface-variant mb-3 leading-relaxed">
-                    {repeat
-                      ? 'The same split is added again each time, when you open Kinlo on or after the due date. Manage it in Profile → Repeating expenses.'
-                      : 'For rent, Wi-Fi or a subscription you split every time.'}
-                  </Text>
+                  {repeat ? (
+                    <Text className="text-xs text-on-surface-variant leading-relaxed" style={{ marginBottom: 8 }}>
+                      The same split is added again each time, when you open Kinlo on or after the due date. Manage it in Profile → Repeating expenses.
+                    </Text>
+                  ) : null}
                   <View className="flex-row" style={{ gap: 8 }}>
                     {([null, 'weekly', 'monthly', 'yearly'] as (RepeatFrequency | null)[]).map(opt => {
                       const active = repeat === opt;
@@ -260,7 +252,8 @@ export function SplitOptionsSheet({
                           onPress={() => setRepeat(opt)}
                           accessibilityRole="radio"
                           accessibilityState={{ selected: active, checked: active }}
-                          className={`px-3 py-2 rounded-full border ${active ? 'bg-primary border-primary' : 'bg-white border-outline-variant/40'}`}
+                          className={`px-3 rounded-full border items-center justify-center ${active ? 'bg-primary border-primary' : 'bg-white border-outline-variant/40'}`}
+                          style={{ minHeight: 36 }}
                         >
                           <Text className={`text-xs font-semibold ${active ? 'text-white' : 'text-on-surface-variant'}`}>
                             {opt ? REPEAT_SHORT[opt] : 'Never'}
@@ -273,12 +266,18 @@ export function SplitOptionsSheet({
               )}
             </ScrollView>
 
+            {/* Done always closes; Save on the screen stays blocked while invalid. */}
             <AnimatedPressable
               scaleTo={0.96}
               onPress={onClose}
-              className="w-full h-14 rounded-2xl items-center justify-center bg-primary mt-4"
+              accessibilityRole="button"
+              accessibilityLabel={isValidSplit ? 'Done' : `Done. ${validation.problem ?? 'Split needs fixing'}`}
+              className="w-full items-center justify-center"
+              style={{ minHeight: 54, paddingVertical: 6, paddingHorizontal: 16, borderRadius: 16, marginTop: 12, backgroundColor: isValidSplit ? '#004c22' : '#e8e5df' }}
             >
-              <Text className="text-white font-bold text-base">Done</Text>
+              <Text className="font-bold text-base text-center" numberOfLines={1} style={{ color: isValidSplit ? '#ffffff' : '#9ca29b' }}>
+                {isValidSplit ? 'Done' : (validation.problem && validation.problem.length <= 30 ? validation.problem : 'Fix the split')}
+              </Text>
             </AnimatedPressable>
           </Pressable>
         </Pressable>
