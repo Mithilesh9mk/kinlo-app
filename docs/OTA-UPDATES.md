@@ -2,6 +2,18 @@
 
 Preview updates published with EAS Update. Newest first. Production has never received one of these.
 
+## 2026-12-01: Audit batches B+C: settle labels, balance-first circle, finish-joining card, opaque tab bar (PR #20)
+
+- Update group: `42aa3538-5d2d-45d8-a6ee-559c903bf049`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/42aa3538-5d2d-45d8-a6ee-559c903bf049))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0` (fingerprint checked before publish).
+- Built from commit `869ac33` in a temporary LF worktree, publish-only `app.json` omission. tsc clean, 129 tests passed.
+- Rollback target: `652b100c-92a7-489b-a801-e609c26f6347` (batch A).
+
+```powershell
+npx eas-cli update:republish --group 652b100c-92a7-489b-a801-e609c26f6347 --destination-branch preview --non-interactive
+```
+
 ## 2026-12-01: Audit batch A: checklist, Gold coupon path, empty circle, invite dead end, calm milestones (PR #20)
 
 - Update group: `652b100c-92a7-489b-a801-e609c26f6347`
