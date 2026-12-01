@@ -25,6 +25,7 @@ import { readCache, writeCache, isLikelyNetworkError } from '../../lib/offlineCa
 import { OfflineBanner } from '../../components/OfflineBanner';
 import { formatINR, tabularNums } from '../../lib/format';
 import GroupInviteModal from '../../components/GroupInviteModal';
+import { friendlyError, logError } from '../../lib/friendlyError';
 
 // DB-native category ids, matching the `category` column values this screen
 // already maps to labels below — not create.tsx's own UI ids (which get
@@ -487,7 +488,8 @@ export default function GroupDetailScreen() {
             setTxError(null);
             setLoadedOnce(true);
           } else {
-            setTxError(err?.message || 'Could not load this circle.');
+            logError('group', err);
+            setTxError(friendlyError(err, 'Could not load this circle.'));
           }
         } finally {
           // In `finally` so a failed load stops showing placeholders — a
@@ -701,7 +703,8 @@ export default function GroupDetailScreen() {
               await loadMembers();
               triggerToast(`${memberName} removed from the circle`);
             } catch (e: any) {
-              triggerToast(e?.message || 'Could not remove this member.');
+              logError('group', e);
+              triggerToast(friendlyError(e, 'Could not remove this member.'));
             } finally {
               setRemovingMemberId(null);
             }
@@ -747,7 +750,8 @@ export default function GroupDetailScreen() {
               triggerToast('You left the circle');
               router.replace('/groups');
             } catch (e: any) {
-              triggerToast(e?.message || 'Could not leave this circle.');
+              logError('group', e);
+              triggerToast(friendlyError(e, 'Could not leave this circle.'));
             }
           },
         },
@@ -1662,7 +1666,8 @@ export default function GroupDetailScreen() {
                               const err = await setGroupSimplification(groupId, mode.simplify);
                               setSwitchingMode(false);
                               if (err) {
-                                triggerToast(err.message || 'Could not change how this circle settles up.');
+                                logError('group', err);
+                                triggerToast(friendlyError(err, 'Could not change how this circle settles up.'));
                                 return;
                               }
                               setSimplifyDebts(mode.simplify);

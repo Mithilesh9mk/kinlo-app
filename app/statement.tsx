@@ -18,6 +18,7 @@ import { BILLING_LIVE, fetchMyPlan } from '../lib/plan';
 import { shareStatementCsv } from '../lib/statementCsv';
 import { useToast } from '../components/Toast';
 import { useAlert } from '../components/AppAlert';
+import { friendlyError, logError } from '../lib/friendlyError';
 
 // 'Personal' and 'Split' partition the feed by which ledger a row came from;
 // 'You Paid' / 'You Owe' partition it by debt direction. Those two ideas are
@@ -167,7 +168,8 @@ export default function StatementScreen() {
           setCachedAt(cached.cachedAt);
           setLoadError(null);
         } else {
-          setLoadError(error?.message || 'Could not load your statement.');
+          logError('statement', error);
+          setLoadError(friendlyError(error, 'Could not load your statement.'));
         }
         // Independent of whether the transaction list came from cache —
         // fetchBalances() has its own offline fallback, so still worth trying.
@@ -362,7 +364,8 @@ export default function StatementScreen() {
         setCachedAt(cached.cachedAt);
         setLoadError(null);
       } else {
-        setLoadError(err?.message || 'Could not load your statement.');
+        logError('statement', err);
+        setLoadError(friendlyError(err, 'Could not load your statement.'));
       }
     } finally {
       setLoading(false);

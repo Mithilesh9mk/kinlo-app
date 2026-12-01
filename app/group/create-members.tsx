@@ -10,6 +10,7 @@ import { newTransactionId } from '../../lib/idempotency';
 import { useToast } from '../../components/Toast';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { AnimatedListItem } from '../../components/AnimatedListItem';
+import { friendlyError, logError } from '../../lib/friendlyError';
 
 interface Contact {
   id: string;
@@ -96,7 +97,8 @@ export default function CreateCircleMembersScreen() {
       router.replace('/');
     } catch (err: any) {
       console.error(err);
-      showToast(err?.message || 'Could not create this circle. Please try again.');
+      logError('create-members', err);
+      showToast(friendlyError(err, 'Could not create this circle. Please try again.'));
       setIsSubmitting(false);
     }
   };

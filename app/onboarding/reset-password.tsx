@@ -5,6 +5,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { supabase } from '../../lib/supabase';
 import { useAlert } from '../../components/AppAlert';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
+import { friendlyError, logError } from '../../lib/friendlyError';
 
 export default function ResetPasswordScreen() {
   const router = useRouter();
@@ -27,14 +28,16 @@ export default function ResetPasswordScreen() {
       const { error } = await supabase.auth.updateUser({ password });
       
       if (error) {
-        showAlert('Error', error.message);
+        logError('reset-password', error);
+        showAlert("Couldn't update your password", friendlyError(error, 'Please try again.'));
       } else {
         showAlert('Success', 'Your password has been updated successfully.', [
           { text: 'Log In', onPress: () => router.replace('/onboarding/login') }
         ]);
       }
     } catch (e: any) {
-      showAlert('Error', e.message || 'Failed to update password.');
+      logError('reset-password', e);
+      showAlert("Couldn't update your password", friendlyError(e, 'Please try again.'));
     } finally {
       setIsSubmitting(false);
     }

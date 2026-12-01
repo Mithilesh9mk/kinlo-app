@@ -19,6 +19,7 @@ import {
   ConnectionRequest,
   ClaimPreview,
 } from '../../lib/connections';
+import { friendlyError, logError } from '../../lib/friendlyError';
 
 /**
  * Reviewing one connection request, from whichever side is looking.
@@ -81,7 +82,8 @@ export default function ConnectRequestScreen() {
     } catch (e: any) {
       console.warn('Connection request load failed:', e);
       setLoadFailed(true);
-      setError(e?.message || 'Could not load this request.');
+      logError('connect', e);
+      setError(friendlyError(e, 'Could not load this request.'));
     } finally {
       setLoading(false);
     }
@@ -161,7 +163,7 @@ export default function ConnectRequestScreen() {
           [{ text: 'OK', onPress: () => load() }]
         );
       } else {
-        showAlert('Something went wrong', e?.message || 'Please try again.', [{ text: 'OK' }]);
+        showAlert('Something went wrong', friendlyError(e, 'Please try again.'), [{ text: 'OK' }]);
       }
     } finally {
       setSubmitting(null);

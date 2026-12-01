@@ -11,6 +11,7 @@ import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { AnimatedListItem } from '../../components/AnimatedListItem';
 import { Skeleton, SkeletonListRow } from '../../components/Skeleton';
 import AddFriendModal from '../../components/AddFriendModal';
+import { friendlyError, logError } from '../../lib/friendlyError';
 
 interface Friend {
   id: string;
@@ -130,7 +131,8 @@ export default function FriendGroupPickerScreen() {
         console.error(err);
         // Surface it. An empty friend list is indistinguishable from a failed
         // one, and the failed case used to look like "you have no friends".
-        setLoadError(err?.message || 'Could not load your friends and circles.');
+        logError('picker', err);
+        setLoadError(friendlyError(err, 'Could not load your friends and circles.'));
       } finally {
         setLoading(false);
       }

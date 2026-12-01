@@ -10,6 +10,7 @@ import {
   newTransactionId,
 } from './reminders';
 import { occurrencesAhead } from './recurrence';
+import { friendlyError, logError } from './friendlyError';
 
 /**
  * UI-facing facade over lib/reminders.ts (data access, throws) and
@@ -36,8 +37,8 @@ const CHANNEL_ID = 'reminders';
 const idFor = (reminderId: string, n: number) => `reminder:${reminderId}:${n}`;
 
 function msg(e: unknown): string {
-  if (e instanceof Error && e.message) return e.message;
-  return 'Something went wrong. Please try again.';
+  logError('personalReminders', e);
+  return friendlyError(e, 'Something went wrong. Please try again.');
 }
 
 // ---------------------------------------------------------------------------

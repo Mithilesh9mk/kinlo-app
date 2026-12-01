@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { logError } from './friendlyError';
 
 /**
  * Thin, never-throwing wrappers over supabase.auth.mfa (TOTP only).
@@ -33,7 +34,7 @@ function classify(err: unknown): { kind: MfaErrorKind; message: string } {
     return {
       kind: 'not_enabled',
       message:
-        "Two-factor isn't switched on for this project yet. Enable TOTP under Authentication → Multi-Factor in the Supabase dashboard.",
+        "Two-factor sign-in isn't available right now. Try again later.",
     };
   }
   if (
@@ -50,6 +51,7 @@ function classify(err: unknown): { kind: MfaErrorKind; message: string } {
 }
 
 function fail(err: unknown): { ok: false; message: string; kind: MfaErrorKind } {
+  logError('mfa', err);
   const c = classify(err);
   return { ok: false, message: c.message, kind: c.kind };
 }

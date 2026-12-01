@@ -16,6 +16,7 @@ import { useGlobalBalances } from '../../context/GlobalBalancesContext';
 import { voidTransaction } from '../../lib/recalculateSettlements';
 import { dispatchPushNotification } from '../../lib/pushDispatcher';
 import { formatINR } from '../../lib/format';
+import { friendlyError, logError } from '../../lib/friendlyError';
 
 /**
  * One expense, in full.
@@ -272,7 +273,8 @@ export default function TransactionDetailScreen() {
       setError(null);
     } catch (e: any) {
       console.warn('Transaction detail load failed:', e);
-      setError(e?.message || 'Could not load this expense.');
+      logError('transaction', e);
+      setError(friendlyError(e, 'Could not load this expense.'));
     } finally {
       setLoading(false);
     }
