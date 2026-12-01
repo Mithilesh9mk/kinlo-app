@@ -735,123 +735,6 @@ export default function HomeScreen() {
           {greeting}{userFirstName ? `, ${userFirstName}` : ''}
         </Text>
 
-        {/* Balance Card */}
-        <View className="px-6 mb-6">
-          <View className="liquid-glass rounded-3xl p-6 items-center">
-            <Text className="text-sm font-medium text-on-surface-variant uppercase tracking-wider mb-2">{getBalanceCardLabel()}</Text>
-            {balancesLoading ? (
-              <Skeleton width={186} height={44} radius={12} style={{ marginBottom: 24 }} />
-            ) : balanceFailed ? (
-              // "—", not "All settled ₹0.00": a failed load is not the same as
-              // owing nothing.
-              <View className="items-center mb-6">
-                <Text className="text-5xl font-bold text-on-surface-variant">—</Text>
-                <Text className="text-xs text-on-surface-variant mt-2">Couldn't refresh your balance</Text>
-                <AnimatedPressable
-                  onPress={refreshBalances}
-                  className="flex-row items-center px-4 py-2 rounded-full bg-error/10 mt-3"
-                  accessibilityRole="button"
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <MaterialIcons name="refresh" size={14} color="#ba1a1a" />
-                  <Text className="font-bold text-[10px] uppercase tracking-wide text-error ml-1">Retry</Text>
-                </AnimatedPressable>
-              </View>
-            ) : (
-              <AnimatedPressable
-                onPress={() => balanceRows.length > 0 && setIsBalanceSheetOpen(true)}
-                disabled={balanceRows.length === 0}
-                className="items-center"
-                accessibilityRole="button"
-                accessibilityLabel={balanceRows.length > 0 ? `${getBalanceCardLabel()} ${getBalanceCardAmount()}. See who owes whom` : `${getBalanceCardLabel()} ${getBalanceCardAmount()}`}
-              >
-                <Text
-                  className={`text-5xl font-bold ${showBalanceSplit ? 'mb-2' : balanceRows.length > 0 ? 'mb-1' : 'mb-6'} ${getBalanceCardColor()}`}
-                  style={tabularNums}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.6}
-                >{getBalanceCardAmount()}</Text>
-                {showBalanceSplit && (
-                  <Text className="text-xs text-on-surface-variant mb-1" style={tabularNums}>
-                    {`Owed ${formatINR(splitOwed)} · You owe ${formatINR(splitOwe)}`}
-                  </Text>
-                )}
-                {balanceRows.length > 0 && (
-                  <View className="flex-row items-center mb-5">
-                    <Text className="text-xs font-semibold text-primary">See who</Text>
-                    <MaterialIcons name="chevron-right" size={16} color="#004c22" />
-                  </View>
-                )}
-              </AnimatedPressable>
-            )}
-            <View className="flex-row gap-3 w-full">
-              {!hideSettleUp && (
-                <AnimatedPressable
-                  onPress={() => router.push('/settle-up')}
-                  className="flex-1 bg-primary py-3.5 px-3 rounded-2xl items-center shadow-sm"
-                  accessibilityRole="button"
-                  accessibilityLabel={settleUpA11yLabel}
-                >
-                  <Text
-                    className="text-white font-semibold text-base"
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.6}
-                  >{settleUpLabel}</Text>
-                </AnimatedPressable>
-              )}
-              <AnimatedPressable 
-                onPress={() => router.push('/statement')}
-                className="flex-1 liquid-glass py-3.5 rounded-2xl items-center"
-              >
-                <Text className="text-primary font-semibold text-base">Statement</Text>
-              </AnimatedPressable>
-            </View>
-          </View>
-        </View>
-
-        {/* Sprout hero: sits below the balance, so the habit card never
-            outranks "who do I owe". Renders nothing when Show Sprout is off. */}
-        <View className="px-6">
-          <SproutHomeCard className="mt-1 mb-3" />
-        </View>
-
-        {/* A pending connection request is a decision waiting on the user, so
-            it gets its own row here rather than only a count in the history
-            badge. Opens Activity, where the requests are listed and answered.
-            Renders nothing when there are none. */}
-        {pendingConnectionCount > 0 && (
-          <View className="px-6 mt-1 mb-1">
-            <AnimatedPressable
-              onPress={() => router.push('/activity')}
-              className="liquid-glass rounded-2xl p-4 flex-row items-center gap-3"
-              accessibilityRole="button"
-              accessibilityLabel={`Connection request waiting. ${pendingConnectionCount} ${pendingConnectionCount === 1 ? 'person wants' : 'people want'} to connect. Review`}
-            >
-              <View className="w-10 h-10 rounded-full items-center justify-center bg-surface-container">
-                <MaterialIcons name="person-add" size={20} color="#004c22" />
-              </View>
-              <View className="flex-1">
-                <Text className="font-semibold text-sm text-on-surface" numberOfLines={1}>
-                  Connection request waiting
-                </Text>
-                <Text className="text-xs text-on-surface-variant mt-0.5" numberOfLines={1}>
-                  {pendingConnectionCount === 1
-                    ? '1 person wants to connect — review'
-                    : `${pendingConnectionCount} people want to connect — review`}
-                </Text>
-              </View>
-              <MaterialIcons name="chevron-right" size={20} color="#707a6f" />
-            </AnimatedPressable>
-          </View>
-        )}
-
-        {/* Own-number nudge: renders nothing unless the number is missing. */}
-        <View className="px-6">
-          <AddNumberCard className="mt-1 mb-3" />
-        </View>
-
         {/* Friends row: a horizontally-scrolling strip plus a fixed "View
             All" button outside it. View All used to be the last item INSIDE
             the ScrollView — on Android, a tap there competes with that
@@ -940,6 +823,123 @@ export default function HomeScreen() {
               <Text className="text-xs font-semibold text-on-surface-variant">View All</Text>
             </AnimatedPressable>
           )}
+        </View>
+
+        {/* Balance Card */}
+        <View className="px-6 mb-6">
+          <View className="liquid-glass rounded-3xl p-6 items-center">
+            <Text className="text-sm font-medium text-on-surface-variant uppercase tracking-wider mb-2">{getBalanceCardLabel()}</Text>
+            {balancesLoading ? (
+              <Skeleton width={186} height={44} radius={12} style={{ marginBottom: 24 }} />
+            ) : balanceFailed ? (
+              // "—", not "All settled ₹0.00": a failed load is not the same as
+              // owing nothing.
+              <View className="items-center mb-6">
+                <Text className="text-5xl font-bold text-on-surface-variant">—</Text>
+                <Text className="text-xs text-on-surface-variant mt-2">Couldn't refresh your balance</Text>
+                <AnimatedPressable
+                  onPress={refreshBalances}
+                  className="flex-row items-center px-4 py-2 rounded-full bg-error/10 mt-3"
+                  accessibilityRole="button"
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <MaterialIcons name="refresh" size={14} color="#ba1a1a" />
+                  <Text className="font-bold text-[10px] uppercase tracking-wide text-error ml-1">Retry</Text>
+                </AnimatedPressable>
+              </View>
+            ) : (
+              <AnimatedPressable
+                onPress={() => balanceRows.length > 0 && setIsBalanceSheetOpen(true)}
+                disabled={balanceRows.length === 0}
+                className="items-center"
+                accessibilityRole="button"
+                accessibilityLabel={balanceRows.length > 0 ? `${getBalanceCardLabel()} ${getBalanceCardAmount()}. See who owes whom` : `${getBalanceCardLabel()} ${getBalanceCardAmount()}`}
+              >
+                <Text
+                  className={`text-5xl font-bold ${showBalanceSplit ? 'mb-2' : balanceRows.length > 0 ? 'mb-1' : 'mb-6'} ${getBalanceCardColor()}`}
+                  style={tabularNums}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.6}
+                >{getBalanceCardAmount()}</Text>
+                {showBalanceSplit && (
+                  <Text className="text-xs text-on-surface-variant mb-1" style={tabularNums}>
+                    {`Owed ${formatINR(splitOwed)} · You owe ${formatINR(splitOwe)}`}
+                  </Text>
+                )}
+                {balanceRows.length > 0 && (
+                  <View className="flex-row items-center mb-5">
+                    <Text className="text-xs font-semibold text-primary">See who</Text>
+                    <MaterialIcons name="chevron-right" size={16} color="#004c22" />
+                  </View>
+                )}
+              </AnimatedPressable>
+            )}
+            <View className="flex-row gap-3 w-full">
+              {!hideSettleUp && (
+                <AnimatedPressable
+                  onPress={() => router.push('/settle-up')}
+                  className="flex-1 bg-primary py-3.5 px-3 rounded-2xl items-center shadow-sm"
+                  accessibilityRole="button"
+                  accessibilityLabel={settleUpA11yLabel}
+                >
+                  <Text
+                    className="text-white font-semibold text-base"
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.6}
+                  >{settleUpLabel}</Text>
+                </AnimatedPressable>
+              )}
+              <AnimatedPressable 
+                onPress={() => router.push('/statement')}
+                className="flex-1 liquid-glass py-3.5 rounded-2xl items-center"
+              >
+                <Text className="text-primary font-semibold text-base">Statement</Text>
+              </AnimatedPressable>
+            </View>
+          </View>
+        </View>
+
+        {/* Sprout hero: third card (friends strip, balance, Sprout), so the habit card never
+            outranks "who do I owe". Renders nothing when Show Sprout is off. */}
+        <View className="px-6">
+          <SproutHomeCard className="mt-1 mb-3" />
+        </View>
+
+        {/* A pending connection request is a decision waiting on the user, so
+            it gets its own row here rather than only a count in the history
+            badge. Opens Activity, where the requests are listed and answered.
+            Renders nothing when there are none. */}
+        {pendingConnectionCount > 0 && (
+          <View className="px-6 mt-1 mb-1">
+            <AnimatedPressable
+              onPress={() => router.push('/activity')}
+              className="liquid-glass rounded-2xl p-4 flex-row items-center gap-3"
+              accessibilityRole="button"
+              accessibilityLabel={`Connection request waiting. ${pendingConnectionCount} ${pendingConnectionCount === 1 ? 'person wants' : 'people want'} to connect. Review`}
+            >
+              <View className="w-10 h-10 rounded-full items-center justify-center bg-surface-container">
+                <MaterialIcons name="person-add" size={20} color="#004c22" />
+              </View>
+              <View className="flex-1">
+                <Text className="font-semibold text-sm text-on-surface" numberOfLines={1}>
+                  Connection request waiting
+                </Text>
+                <Text className="text-xs text-on-surface-variant mt-0.5" numberOfLines={1}>
+                  {pendingConnectionCount === 1
+                    ? '1 person wants to connect — review'
+                    : `${pendingConnectionCount} people want to connect — review`}
+                </Text>
+              </View>
+              <MaterialIcons name="chevron-right" size={20} color="#707a6f" />
+            </AnimatedPressable>
+          </View>
+        )}
+
+        {/* Own-number nudge: renders nothing unless the number is missing. */}
+        <View className="px-6">
+          <AddNumberCard className="mt-1 mb-3" />
         </View>
 
         {/* Personal Spending card — amber. While the first-run "Track your own
