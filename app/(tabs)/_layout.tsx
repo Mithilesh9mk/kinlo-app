@@ -38,17 +38,33 @@ const INACTIVE = '#707a6f';
  * `start: 0 / end: 0`, and in React Native those are separate properties that
  * left/right do not override.
  */
-function TabBarButton({ children, onPress, onLongPress, style, accessibilityState, ...rest }: any) {
+const PRESS_SPRING = { damping: 15, stiffness: 300, mass: 0.5 };
+
+function TabBarButton({ children, onPress, onLongPress, onPressIn, onPressOut, style, accessibilityState, ...rest }: any) {
+  // Whole-button squish like RT's ScalePressable (activeScale 0.92). Applied to an
+  // inner view so the outer pressable's flex layout is unchanged.
+  const reduceMotion = useReducedMotion();
+  const pressScale = useSharedValue(1);
+  const pressStyle = useAnimatedStyle(() => ({ transform: [{ scale: pressScale.value }] }));
   return (
     <Pressable
       {...rest}
       onPress={onPress}
       onLongPress={onLongPress}
+      onPressIn={(e) => {
+        if (!reduceMotion) pressScale.value = withSpring(0.92, PRESS_SPRING);
+        onPressIn?.(e);
+      }}
+      onPressOut={(e) => {
+        if (!reduceMotion) pressScale.value = withSpring(1, PRESS_SPRING);
+        onPressOut?.(e);
+      }}
       accessibilityState={accessibilityState}
-      android_ripple={{ borderless: true }}
       style={[style, styles.tabPressable]}
     >
-      {children}
+      <Animated.View style={[{ alignItems: 'center', justifyContent: 'center' }, pressStyle]}>
+        {children}
+      </Animated.View>
     </Pressable>
   );
 }
@@ -132,10 +148,10 @@ function SlidingTabPill({ activeIndex }: { activeIndex: number }) {
     if (width <= 0) return;
     const target = BAR_PAD + activeIndex * tabW + 6;
     if (!ready.current) {
-      // First known position: place without animating, then show.
+      // First known position: place instantly, then fade in (like RT).
       ready.current = true;
       x.value = target;
-      opacity.value = 1;
+      opacity.value = reduceMotion ? 1 : withTiming(1, { duration: 150 });
       return;
     }
     x.value = reduceMotion ? target : withSpring(target, PILL_SPRING);
