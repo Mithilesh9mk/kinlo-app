@@ -8,7 +8,7 @@ const INACTIVE = '#707a6f';
 /**
  * Floating pill tab bar.
  *
- * Opaque (the page background colour) + shadow, so cards never show through and no extra native
+ * Translucency is rgba + shadow rather than expo-blur, so no extra native
  * module is needed — matching the `liquidGlass` treatment on the cards.
  *
  * Two things about this navigator that cost several attempts to work out:
@@ -105,7 +105,7 @@ const styles = StyleSheet.create({
     bottom: Platform.OS === 'ios' ? 26 : 16,
     height: 64,
     borderRadius: 999,
-    backgroundColor: '#fcf9f4',
+    backgroundColor: 'rgba(252, 249, 244, 0.94)',
     borderTopWidth: 0,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.6)',
