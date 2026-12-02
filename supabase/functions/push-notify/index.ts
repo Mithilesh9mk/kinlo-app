@@ -9,6 +9,19 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
+// Abuse caps (audit K-S4). Generous versus what the app sends: its longest body is
+// "<name> added "<description, max 255>" for <amount>" (about 350 chars), titles
+// are fixed strings under 40 chars, and a circle fan-out is well under 100.
+// Over-long text is truncated, not rejected, so a legitimate push never fails.
+const MAX_RECIPIENTS = 100
+const MAX_TITLE_CHARS = 100
+const MAX_BODY_CHARS = 500
+const MAX_DATA_JSON_CHARS = 1000
+
+function clip(value: unknown, max: number): string {
+  return String(value).slice(0, max)
+}
+
 function json(payload: unknown, status = 200) {
   return new Response(JSON.stringify(payload), {
     status,
@@ -65,6 +78,15 @@ serve(async (req) => {
     if (!title || !body) {
       return json({ error: 'title and body are required' }, 400)
     }
+    const safeTitle = clip(title, MAX_TITLE_CHARS)
+    const safeBody = clip(body, MAX_BODY_CHARS)
+    const requestedIds = userIds.slice(0, MAX_RECIPIENTS).filter((id: unknown) => typeof id === 'string')
+    let safeData: Record<string, unknown> = {}
+    try {
+      if (data && typeof data === 'object' && !Array.isArray(data) && JSON.stringify(data).length <= MAX_DATA_JSON_CHARS) {
+        safeData = data
+      }
+    } catch (_) { /* unserialisable data: send none */ }
 
     // Ask the DB which of the requested recipients the caller may actually
     // see — this is the same boundary users_select_related enforces
@@ -75,7 +97,7 @@ serve(async (req) => {
     const { data: allowedUsers, error: relatedError } = await callerClient
       .from('users')
       .select('id')
-      .in('id', userIds)
+      .in('id', requestedIds)
 
     if (relatedError) throw relatedError
 
@@ -116,9 +138,9 @@ serve(async (req) => {
     const messages = tokenRows.map(u => ({
       to: u.push_token,
       sound: 'default',
-      title,
-      body,
-      data: data || {},
+      title: safeTitle,
+      body: safeBody,
+      data: safeData,
     }))
 
     if (messages.length === 0) {
@@ -170,6 +192,8 @@ serve(async (req) => {
 
     return json({ success: true, messagesSent: messages.length, expResponse, clearedTokens: deadUserIds.length })
   } catch (error) {
-    return json({ error: (error as Error).message }, 400)
+    // Detail stays in the server log (error text only, no request body / user data).
+    console.error('push-notify failed:', (error as Error)?.message)
+    return json({ error: 'Could not send notification' }, 400)
   }
 })
