@@ -40,6 +40,12 @@ export interface SproutProps {
   era?: number;
   /** A 'growing' moment that is an era unlock: more confetti, a longer moment. Still skippable. */
   bigMoment?: boolean;
+  /**
+   * Cancel the endless idle loops (breathing, sway, blink) and restart them
+   * when this turns false. For a screen that stays mounted while unfocused,
+   * like a tab. One-shot moments (celebrate, growing) are never interrupted.
+   */
+  paused?: boolean;
 }
 
 const MOOD_WORD: Record<SproutMood, string> = {
@@ -148,6 +154,7 @@ export function Sprout({
   wilt,
   era,
   bigMoment,
+  paused,
 }: SproutProps) {
   const reduced = useReducedMotion();
   const bigRef = useRef(bigMoment === true);
@@ -168,6 +175,7 @@ export function Sprout({
   const tapSY = useSharedValue(1);
   const tapIndex = useRef(0);
   const tapTotal = useRef(0);
+  const idlePaused = paused === true && mood !== 'celebrate' && mood !== 'growing';
   const isInteractive = interactive === true || onTap !== undefined;
   const tapRef = useRef(onTap);
   tapRef.current = onTap;
@@ -240,6 +248,13 @@ export function Sprout({
 
     const oneShot = mood === 'celebrate' || mood === 'growing';
     if (oneShot) activeRef.current = true;
+
+    // Paused: everything was just reset to rest, so leave the idle loops off.
+    if (idlePaused) {
+      return () => {
+        clearTimer();
+      };
+    }
 
     if (reduced) {
       if (oneShot) timer.current = setTimeout(finish, 0);
@@ -445,7 +460,7 @@ export function Sprout({
       clearTimer();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage, mood, reduced, size]);
+  }, [stage, mood, reduced, size, idlePaused]);
 
   useEffect(
     () => () => {
@@ -469,7 +484,7 @@ export function Sprout({
 
   // Idle life: a quick eyes-only blink every 3 to 6 seconds. Off under reduced motion.
   useEffect(() => {
-    if (reduced) {
+    if (reduced || idlePaused) {
       setBlink(false);
       return;
     }
@@ -492,7 +507,7 @@ export function Sprout({
       if (t) clearTimeout(t);
       setBlink(false);
     };
-  }, [reduced]);
+  }, [reduced, idlePaused]);
 
   useEffect(() => {
     const target = growthToScale(growth);
