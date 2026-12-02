@@ -3,6 +3,18 @@
 Preview updates published with EAS Update. Newest first. Production has never received one of these.
 
 
+## 2026-12-02: Faster screen loads, history and balance refreshes (PR #31)
+
+- Update group: `b59cb5b3-b998-4706-8522-c25bf84f9cf1`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/b59cb5b3-b998-4706-8522-c25bf84f9cf1))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0` (fingerprint checked).
+- Built from master commit `53073c9` (includes PR #30) in a temporary LF clone (deleted after), with the usual publish-only `app.json` omission. 166 tests passed and `tsc` was clean.
+- Rollback target: `c810716f-d1ec-4ba9-91e1-c01f92e2aba1` (PR #30 Add expense save edge cases, the preview update live just before this one).
+
+```powershell
+npx eas-cli update:republish --group c810716f-d1ec-4ba9-91e1-c01f92e2aba1 --destination-branch preview --non-interactive
+```
+
 ## 2026-12-01: Tab bar back to translucent look, includes Sprout page (PR #20 + #21)
 
 - Update group: `7b6c7481-596e-414b-bf6e-f3b2d3fe674a`
