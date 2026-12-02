@@ -23,6 +23,7 @@ import { useSprout } from '../../lib/sprout/useSprout';
 import { fetchFriendSprout, type FriendSprout } from '../../lib/sprout/friends';
 import { friendlyError, logError } from '../../lib/friendlyError';
 import { getSessionUser } from '../../lib/currentUser';
+import { HISTORY_PAGE_SIZE, ID_CHUNK_SIZE, chunk, newestFirstIds } from '../../lib/historyPaging';
 
 // Transaction with exact Date tags for mindful timeline filtering
 interface Transaction {
@@ -42,6 +43,189 @@ interface Transaction {
   /** null = a direct 1-on-1 expense; otherwise the group this was created in. */
   group_id?: string | null;
   groupName?: string | null;
+}
+
+// Ids of every expense this friend is part of, newest first. Two cheap id-only
+// queries (splits they are in, expenses they paid) replace downloading every
+// expense the caller can see. RLS still decides what is visible, and the screen
+// re-checks below that both people are involved.
+async function fetchFriendTxIds(supabase: any, friendId: string): Promise<string[]> {
+  const PAGE = 1000; // PostgREST's default row cap
+  const paid: { id: string; created_at: string }[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from('transactions')
+      .select('id, created_at')
+      .eq('paid_by', friendId)
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(from, from + PAGE - 1);
+    if (error) throw new Error(error.message);
+    paid.push(...(data || []));
+    if (!data || data.length < PAGE) break;
+  }
+  const splitIds = new Set<string>();
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from('transaction_splits')
+      .select('transaction_id')
+      .eq('user_id', friendId)
+      .order('transaction_id')
+      .range(from, from + PAGE - 1);
+    if (error) throw new Error(error.message);
+    for (const r of data || []) splitIds.add(r.transaction_id);
+    if (!data || data.length < PAGE) break;
+  }
+  const known = new Set(paid.map(p => p.id));
+  const extra = chunk(Array.from(splitIds).filter(id => !known.has(id)), ID_CHUNK_SIZE);
+  const extraRows = await Promise.all(extra.map(async ids => {
+    const { data, error } = await supabase.from('transactions').select('id, created_at').in('id', ids);
+    if (error) throw new Error(error.message);
+    return (data || []) as { id: string; created_at: string }[];
+  }));
+  return newestFirstIds([...paid, ...extraRows.flat()]);
+}
+
+// Loads full rows for the next ids (newest first) until a page of rows that
+// involve both people is filled or the ids run out. Returns what was consumed
+// so the caller can keep the rest for "Show more".
+function formatFriendTx(
+  t: any,
+  userId: string,
+  finalFriendId: string,
+  friendName: string | undefined,
+  groupTitleMap: Record<string, string>,
+): Transaction {
+  const isPayerMe = t.paid_by === userId;
+  const splits = t.transaction_splits || [];
+  
+  // Share calculation: Use total amount minus my share if I paid to bypass RLS hiding friend's split.
+  //
+  // Settlements need no special case. A settlement is just a
+  // transaction whose payer is whoever handed over the money, and
+  // "paid_by = X, split.user_id = Y" already means "Y owes X" —
+  // the same encoding as any expense, so the branch below gets the
+  // sign right for both.
+  //
+  // This used to infer direction from `description.includes('with
+  // You.')` instead, because settle-up.tsx wrote every settlement
+  // with paid_by = the caller regardless of who actually paid. That
+  // string check quietly corrected the display while the stored row
+  // stayed wrong, which is why the balances looked fine and the
+  // ledger did not. 0005 fixes the write; keeping the compensation
+  // on top of it would flip the sign back. See
+  // migrations/0005_record_settlement.sql.
+  // Scoped to THIS pair only.
+  //
+  // The old version used `t.amount - myShare` when I paid, which is
+  // what *everyone* owes me — on a three-person expense that
+  // included a third party's share. So this screen showed an
+  // inflated figure, and settling from here tried to settle the
+  // whole expense rather than just what this friend owes.
+  //
+  // Only the two of us matter here:
+  //   I paid      -> this friend owes me their own share
+  //   they paid   -> I owe them my own share
+  //   someone else paid -> no debt between us from this expense
+  const mySplit = splits.find((s: any) => s.user_id === userId);
+  const friendSplit = splits.find((s: any) => s.user_id === finalFriendId);
+
+  let shareAmt = 0;
+  if (isPayerMe) {
+    shareAmt = friendSplit ? Number(friendSplit.share_amount) : 0;
+  } else if (t.paid_by === finalFriendId) {
+    shareAmt = mySplit ? -Number(mySplit.share_amount) : 0;
+  } else {
+    shareAmt = 0;
+  }
+
+  const categoryIcons: Record<string, string> = {
+    'food': 'restaurant',
+    'travel': 'flight',
+    'home': 'home',
+    'other': 'receipt-long'
+  };
+  const hasSettlementIcon = (t as any).type === 'settlement';
+
+  return {
+    id: t.id,
+    description: t.description,
+    totalAmount: Number(t.amount),
+    share: shareAmt,
+    paidBy: isPayerMe ? 'You' : (friendName || 'Friend'),
+    paidByUserId: t.paid_by,
+    addedBy: isPayerMe ? 'You' : (friendName || 'Friend'),
+    time: new Date(t.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+    icon: hasSettlementIcon ? 'payments' : (categoryIcons[t.category] || 'receipt-long'),
+    timestamp: new Date(t.created_at).getTime(),
+    status: t.status || 'active',
+    type: (t as any).type || 'expense',
+    group_id: (t as any).group_id ?? null,
+    groupName: (t as any).group_id ? (groupTitleMap[(t as any).group_id] || 'Circle') : null,
+  };
+}
+
+async function loadFriendTxPage(
+  supabase: any,
+  ids: string[],
+  userId: string,
+  friendId: string,
+  friendName: string | undefined,
+  groupTitleMap: Record<string, string>,
+): Promise<{ formatted: Transaction[]; remaining: string[] }> {
+  const formatted: Transaction[] = [];
+  let offset = 0;
+  while (offset < ids.length && formatted.length < HISTORY_PAGE_SIZE) {
+    const slice = ids.slice(offset, offset + HISTORY_PAGE_SIZE);
+    offset += slice.length;
+    const { data: txs, error } = await supabase
+      .from('transactions')
+      .select(`
+        id,
+        amount,
+        description,
+        category,
+        paid_by,
+        created_at,
+        status,
+        type,
+        group_id,
+        transaction_splits (user_id, share_amount)
+      `)
+      .in('id', slice)
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    // Filter 1-on-1 transactions between me and this friend
+    const matched = (txs || []).filter((t: any) => {
+      const isPayerMe = t.paid_by === userId;
+      const isPayerFriend = t.paid_by === friendId;
+      const splits = t.transaction_splits || [];
+
+      // Check if both users are involved somehow
+      const involvesMe = isPayerMe || splits.some((s: any) => s.user_id === userId);
+      const involvesFriend = isPayerFriend || splits.some((s: any) => s.user_id === friendId);
+
+      return involvesMe && involvesFriend;
+    });
+
+    // Resolve group titles for any group-originated rows so they can be
+    // labeled below, mirroring the groupMap pattern in statement.tsx.
+    const groupIds = Array.from(
+      new Set(matched.map((t: any) => t.group_id).filter((g: any) => g && !groupTitleMap[g]) as string[])
+    );
+    if (groupIds.length > 0) {
+      const { data: groups } = await supabase
+        .from('groups')
+        .select('id, title')
+        .in('id', groupIds);
+      if (groups) {
+        for (const g of groups) groupTitleMap[g.id] = g.title || 'Circle';
+      }
+    }
+
+    for (const t of matched) formatted.push(formatFriendTx(t, userId, friendId, friendName, groupTitleMap));
+  }
+  return { formatted, remaining: ids.slice(offset) };
 }
 
 interface FriendData {
@@ -84,6 +268,10 @@ export default function FriendDetailScreen() {
   // Bumped by Retry. It is a dependency of the focus callback below, so
   // changing it re-runs the exact same fetch rather than a second code path.
   const [loadNonce, setLoadNonce] = useState(0);
+  // Ids of older expenses not loaded yet (newest first), for "Show more".
+  const pendingTxIds = React.useRef<string[]>([]);
+  const [hasMoreTxs, setHasMoreTxs] = useState(false);
+  const [loadingMoreTxs, setLoadingMoreTxs] = useState(false);
   const [timeline, setTimeline] = useState<TimelineFilter>('1year');
   const [isFilterSheetOpen, setIsFilterSheetOpen] = useState(false);
 
@@ -171,209 +359,95 @@ export default function FriendDetailScreen() {
 
         const finalFriendId = friendId;
 
-        // Query transactions from Supabase
-        const { data: txs, error } = await supabase
-          .from('transactions')
-          .select(`
-            id,
-            amount,
-            description,
-            category,
-            paid_by,
-            created_at,
-            status,
-            type,
-            group_id,
-            transaction_splits (user_id, share_amount)
-          `);
-          // No .or() on transaction_splits here. Filtering an embedded table
-          // inside a top-level .or() only works in PostgREST when the embed is
-          // an inner join; without that it can fail outright, and a failed
-          // fetch used to surface as "All settled up". It is also redundant:
-          // RLS (transactions_select, migrations/0002) already restricts rows
-          // to ones the caller paid for, is a member of, or has a split in,
-          // and the code below re-filters to this specific friend anyway.
-          //
-          // No .is('group_id', null) here anymore either — that used to
-          // exclude every group-originated expense between this pair, even
-          // when both people are participants in the same group expense.
-          // That's why a group expense could be invisible on this screen
-          // while still showing up in the combined balance below.
+        // Only expenses this friend is part of, newest first, 50 at a time.
+        // The old query downloaded every expense the caller can see (with
+        // splits) on every visit and filtered it here. The id list is cheap;
+        // the rest is fetched on "Show more". The balance below comes from the
+        // ledger, never from this list, so paging cannot change it.
+        //
+        // No .is('group_id', null) here: that used to exclude every
+        // group-originated expense between this pair, even when both people
+        // are participants in the same group expense. That's why a group
+        // expense could be invisible on this screen while still showing up in
+        // the combined balance below.
+        const allIds = await fetchFriendTxIds(supabase, finalFriendId);
+        const groupTitleMap: Record<string, string> = {};
+        const { formatted, remaining } = await loadFriendTxPage(
+          supabase, allIds, userId, finalFriendId, friendName, groupTitleMap,
+        );
+        pendingTxIds.current = remaining;
+        setHasMoreTxs(remaining.length > 0);
 
-        if (error) {
-          throw new Error(error.message);
-        }
+        // The balance comes from the ledger, not from summing the rows
+        // above. Those two used to be computed separately and drifted
+        // apart, which is how this screen could show a figure that Home
+        // and Settle Up disagreed with. The transaction list below is
+        // still built locally — it is a history view, not the balance.
+        //
+        // Read as scoped ledger rows (one request, same table and filter as
+        // fetchBalanceMap) so the header can also show which scopes the
+        // figure is made of. The total is the sum of every scope, which is
+        // exactly what fetchBalanceMap computes.
+        const ledgerRows = await fetchBalanceRows(userId);
+        const directBal = balanceMapForScope(ledgerRows, userId, null)[finalFriendId] || 0;
+        const ledgerGroupIds = Array.from(
+          new Set(ledgerRows.filter(r => r.group_id).map(r => r.group_id as string))
+        );
+        const ledgerGroupBals = ledgerGroupIds.map(gid => ({
+          gid,
+          bal: balanceMapForScope(ledgerRows, userId, gid)[finalFriendId] || 0,
+        }));
+        const totalBalance = ledgerGroupBals.reduce((sum, g) => sum + g.bal, directBal);
 
-        if (txs) {
-          // Filter 1-on-1 transactions between me and this friend
-          const matched = txs.filter(t => {
-            const isPayerMe = t.paid_by === userId;
-            const isPayerFriend = t.paid_by === finalFriendId;
-            const splits = t.transaction_splits || [];
-            
-            // Check if both users are involved somehow
-            const involvesMe = isPayerMe || splits.some((s: any) => s.user_id === userId);
-            const involvesFriend = isPayerFriend || splits.some((s: any) => s.user_id === finalFriendId);
-
-            return involvesMe && involvesFriend;
-          });
-
-          // Resolve group titles for any group-originated rows so they can
-          // be labeled below, mirroring the groupMap pattern in statement.tsx.
-          const groupIds = Array.from(
-            new Set(matched.map(t => (t as any).group_id).filter(Boolean) as string[])
-          );
-          const groupTitleMap: Record<string, string> = {};
-          if (groupIds.length > 0) {
-            const { data: groups } = await supabase
-              .from('groups')
-              .select('id, title')
-              .in('id', groupIds);
-            if (groups) {
-              for (const g of groups) groupTitleMap[g.id] = g.title || 'Circle';
+        // Same scopes, order and zero filter as handleSettleUp's chooser.
+        const openGroupBals = ledgerGroupBals.filter(g => Math.abs(g.bal) > 0.005);
+        const breakdown: { label: string; balance: number; groupId?: string }[] = [];
+        if (Math.abs(directBal) > 0.005) breakdown.push({ label: 'Direct', balance: directBal });
+        if (openGroupBals.length > 0) {
+          // Titles already resolved above cover most circles; only look up
+          // ones with no shared history. Display-only, so a failure here
+          // just falls back to the chooser's own default label.
+          const missing = openGroupBals.map(g => g.gid).filter(gid => !groupTitleMap[gid]);
+          if (missing.length > 0) {
+            try {
+              const { data: extra } = await supabase
+                .from('groups')
+                .select('id, title')
+                .in('id', missing);
+              if (extra) for (const g of extra) groupTitleMap[g.id] = g.title || 'Circle';
+            } catch {
+              // keep default labels
             }
           }
-
-          // Format transactions to fit UI structure
-          const formatted: Transaction[] = matched.map(t => {
-            const isPayerMe = t.paid_by === userId;
-            const splits = t.transaction_splits || [];
-            
-            // Share calculation: Use total amount minus my share if I paid to bypass RLS hiding friend's split.
-            //
-            // Settlements need no special case. A settlement is just a
-            // transaction whose payer is whoever handed over the money, and
-            // "paid_by = X, split.user_id = Y" already means "Y owes X" —
-            // the same encoding as any expense, so the branch below gets the
-            // sign right for both.
-            //
-            // This used to infer direction from `description.includes('with
-            // You.')` instead, because settle-up.tsx wrote every settlement
-            // with paid_by = the caller regardless of who actually paid. That
-            // string check quietly corrected the display while the stored row
-            // stayed wrong, which is why the balances looked fine and the
-            // ledger did not. 0005 fixes the write; keeping the compensation
-            // on top of it would flip the sign back. See
-            // migrations/0005_record_settlement.sql.
-            // Scoped to THIS pair only.
-            //
-            // The old version used `t.amount - myShare` when I paid, which is
-            // what *everyone* owes me — on a three-person expense that
-            // included a third party's share. So this screen showed an
-            // inflated figure, and settling from here tried to settle the
-            // whole expense rather than just what this friend owes.
-            //
-            // Only the two of us matter here:
-            //   I paid      -> this friend owes me their own share
-            //   they paid   -> I owe them my own share
-            //   someone else paid -> no debt between us from this expense
-            const mySplit = splits.find((s: any) => s.user_id === userId);
-            const friendSplit = splits.find((s: any) => s.user_id === finalFriendId);
-
-            let shareAmt = 0;
-            if (isPayerMe) {
-              shareAmt = friendSplit ? Number(friendSplit.share_amount) : 0;
-            } else if (t.paid_by === finalFriendId) {
-              shareAmt = mySplit ? -Number(mySplit.share_amount) : 0;
-            } else {
-              shareAmt = 0;
-            }
-
-            const categoryIcons: Record<string, string> = {
-              'food': 'restaurant',
-              'travel': 'flight',
-              'home': 'home',
-              'other': 'receipt-long'
-            };
-            const hasSettlementIcon = (t as any).type === 'settlement';
-
-            return {
-              id: t.id,
-              description: t.description,
-              totalAmount: Number(t.amount),
-              share: shareAmt,
-              paidBy: isPayerMe ? 'You' : (friendName || 'Friend'),
-              paidByUserId: t.paid_by,
-              addedBy: isPayerMe ? 'You' : (friendName || 'Friend'),
-              time: new Date(t.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
-              icon: hasSettlementIcon ? 'payments' : (categoryIcons[t.category] || 'receipt-long'),
-              timestamp: new Date(t.created_at).getTime(),
-              status: t.status || 'active',
-              type: (t as any).type || 'expense',
-              group_id: (t as any).group_id ?? null,
-              groupName: (t as any).group_id ? (groupTitleMap[(t as any).group_id] || 'Circle') : null,
-            };
-          });
-
-          // The balance comes from the ledger, not from summing the rows
-          // above. Those two used to be computed separately and drifted
-          // apart, which is how this screen could show a figure that Home
-          // and Settle Up disagreed with. The transaction list below is
-          // still built locally — it is a history view, not the balance.
-          //
-          // Read as scoped ledger rows (one request, same table and filter as
-          // fetchBalanceMap) so the header can also show which scopes the
-          // figure is made of. The total is the sum of every scope, which is
-          // exactly what fetchBalanceMap computes.
-          const ledgerRows = await fetchBalanceRows(userId);
-          const directBal = balanceMapForScope(ledgerRows, userId, null)[finalFriendId] || 0;
-          const ledgerGroupIds = Array.from(
-            new Set(ledgerRows.filter(r => r.group_id).map(r => r.group_id as string))
-          );
-          const ledgerGroupBals = ledgerGroupIds.map(gid => ({
-            gid,
-            bal: balanceMapForScope(ledgerRows, userId, gid)[finalFriendId] || 0,
-          }));
-          const totalBalance = ledgerGroupBals.reduce((sum, g) => sum + g.bal, directBal);
-
-          // Same scopes, order and zero filter as handleSettleUp's chooser.
-          const openGroupBals = ledgerGroupBals.filter(g => Math.abs(g.bal) > 0.005);
-          const breakdown: { label: string; balance: number; groupId?: string }[] = [];
-          if (Math.abs(directBal) > 0.005) breakdown.push({ label: 'Direct', balance: directBal });
-          if (openGroupBals.length > 0) {
-            // Titles already resolved above cover most circles; only look up
-            // ones with no shared history. Display-only, so a failure here
-            // just falls back to the chooser's own default label.
-            const missing = openGroupBals.map(g => g.gid).filter(gid => !groupTitleMap[gid]);
-            if (missing.length > 0) {
-              try {
-                const { data: extra } = await supabase
-                  .from('groups')
-                  .select('id, title')
-                  .in('id', missing);
-                if (extra) for (const g of extra) groupTitleMap[g.id] = g.title || 'Circle';
-              } catch {
-                // keep default labels
-              }
-            }
-            for (const g of openGroupBals) {
-              breakdown.push({ label: groupTitleMap[g.gid] || 'Circle', balance: g.bal, groupId: g.gid });
-            }
+          for (const g of openGroupBals) {
+            breakdown.push({ label: groupTitleMap[g.gid] || 'Circle', balance: g.bal, groupId: g.gid });
           }
-          setScopeBreakdown(breakdown);
-
-          const cacheKey = `friendDetail.${friendId}`;
-          let nextFriend: FriendData | null = null;
-          setFriendsData(prev => {
-            const baseFriend = prev[friendId] || { name: friendName || 'Unknown', phone: friendPhone || '' };
-            nextFriend = {
-              ...baseFriend,
-              // Newest first. Nothing sorted these before, so rows arrived in
-              // whatever order Postgres returned and a just-added expense
-              // could appear part-way down the list.
-              transactions: [...formatted].sort((a, b) => b.timestamp - a.timestamp),
-              balance: Math.abs(totalBalance),
-              status: totalBalance > 0 ? 'owed' : totalBalance < 0 ? 'owes' : 'settled',
-              cachedAt: null,
-            };
-            return { ...prev, [friendId]: nextFriend };
-          });
-          if (nextFriend) await writeCache(cacheKey, nextFriend);
-          setLoadState('ready');
-          setLoadError(null);
         }
+        setScopeBreakdown(breakdown);
+
+        const cacheKey = `friendDetail.${friendId}`;
+        let nextFriend: FriendData | null = null;
+        setFriendsData(prev => {
+          const baseFriend = prev[friendId] || { name: friendName || 'Unknown', phone: friendPhone || '' };
+          nextFriend = {
+            ...baseFriend,
+            // Newest first. Nothing sorted these before, so rows arrived in
+            // whatever order Postgres returned and a just-added expense
+            // could appear part-way down the list.
+            transactions: [...formatted].sort((a, b) => b.timestamp - a.timestamp),
+            balance: Math.abs(totalBalance),
+            status: totalBalance > 0 ? 'owed' : totalBalance < 0 ? 'owes' : 'settled',
+            cachedAt: null,
+          };
+          return { ...prev, [friendId]: nextFriend };
+        });
+        if (nextFriend) await writeCache(cacheKey, nextFriend);
+        setLoadState('ready');
+        setLoadError(null);
       } catch (err: any) {
         console.error('Error loading dynamic transactions:', err);
+        pendingTxIds.current = [];
+        setHasMoreTxs(false);
         const cached = isLikelyNetworkError(err)
           ? await readCache<FriendData>(`friendDetail.${friendId}`)
           : null;
@@ -409,6 +483,31 @@ export default function FriendDetailScreen() {
     // 'error' again so the banner returns.
     setLoadState(hasData ? 'ready' : 'loading');
     setLoadNonce(n => n + 1);
+  };
+
+  const loadMoreTxs = async () => {
+    if (loadingMoreTxs || !myUserId || pendingTxIds.current.length === 0) return;
+    setLoadingMoreTxs(true);
+    try {
+      const { supabase } = await import('../../lib/supabase');
+      const { formatted, remaining } = await loadFriendTxPage(
+        supabase, pendingTxIds.current, myUserId, friendId, friendName, {},
+      );
+      pendingTxIds.current = remaining;
+      setHasMoreTxs(remaining.length > 0);
+      setFriendsData(prev => {
+        const base = prev[friendId];
+        if (!base) return prev;
+        const have = new Set(base.transactions.map(t => t.id));
+        const merged = [...base.transactions, ...formatted.filter(t => !have.has(t.id))];
+        return { ...prev, [friendId]: { ...base, transactions: merged.sort((a, b) => b.timestamp - a.timestamp) } };
+      });
+    } catch (err) {
+      console.warn('Could not load older transactions:', err);
+      triggerToast('Could not load older transactions.');
+    } finally {
+      setLoadingMoreTxs(false);
+    }
   };
 
   // Resolve current active friend data
@@ -1117,6 +1216,17 @@ export default function FriendDetailScreen() {
                     </AnimatedListItem>
                   );
                 })
+              )}
+              {hasData && hasMoreTxs && loadState !== 'loading' && (
+                <AnimatedPressable
+                  onPress={loadMoreTxs}
+                  disabled={loadingMoreTxs}
+                  className="py-3 rounded-xl items-center border border-outline-variant/60 bg-white/40"
+                >
+                  <Text className="text-primary font-semibold text-sm">
+                    {loadingMoreTxs ? 'Loading...' : 'Show more'}
+                  </Text>
+                </AnimatedPressable>
               )}
             </View>
           </View>
