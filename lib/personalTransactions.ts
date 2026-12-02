@@ -336,17 +336,27 @@ export async function fetchPersonalLogStreak(): Promise<{ days: number; lastDate
 }
 
 export async function listPersonalTransactions(opts?: { since?: Date }): Promise<PersonalTransaction[]> {
-  let query = supabase
-    .from('personal_transactions')
-    .select('*')
-    .neq('status', 'voided')
-    .order('occurred_at', { ascending: false });
+  // Read in blocks of 1000 so PostgREST's default row cap can never silently
+  // cut the list (and the CSV export built from it) short.
+  const PAGE = 1000;
+  const rows: Row[] = [];
+  for (let from = 0; ; from += PAGE) {
+    let query = supabase
+      .from('personal_transactions')
+      .select('*')
+      .neq('status', 'voided')
+      .order('occurred_at', { ascending: false })
+      .order('id')
+      .range(from, from + PAGE - 1);
 
-  if (opts?.since) query = query.gte('occurred_at', opts.since.toISOString());
+    if (opts?.since) query = query.gte('occurred_at', opts.since.toISOString());
 
-  const { data, error } = await query;
-  if (error) throw error;
-  return (data as Row[]).map(fromRow);
+    const { data, error } = await query;
+    if (error) throw error;
+    rows.push(...((data ?? []) as Row[]));
+    if (!data || data.length < PAGE) break;
+  }
+  return rows.map(fromRow);
 }
 
 /**

@@ -235,7 +235,7 @@ async function processStatementRows(
   // "split rows only" rather than propagating.
   let personalTxs: StatementTx[] = [];
   try {
-    const personal = await listPersonalTransactions();
+    const personal = await listPersonalTransactions(range ? { since: range.start } : undefined);
     personalTxs = personal
       .filter((p) => p.status === 'confirmed')
       .map((p) => {
