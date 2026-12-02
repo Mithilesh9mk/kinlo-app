@@ -62,6 +62,58 @@ interface RecentActivity {
   type?: string;
 }
 
+const getBorderColor = (friend: Friend) => {
+  if (friend.status === 'owed') return 'border-primary';
+  if (friend.status === 'owes') return 'border-error';
+  return 'border-[#bfc9bd]';
+};
+
+const getBalanceTextColor = (friend: Friend) => {
+  if (friend.status === 'owed') return 'text-primary';
+  if (friend.status === 'owes') return 'text-error';
+  return 'text-on-surface-variant';
+};
+
+const getBalanceLabel = (friend: Friend) => {
+  // Whole rupees, except under ₹1 where rounding would show a coloured ₹0.
+  const decimals = Math.abs(friend.balance) < 1 ? 2 : 0;
+  if (friend.status === 'owed') return formatINR(friend.balance, { decimals, signed: true });
+  if (friend.status === 'owes') return formatINR(-friend.balance, { decimals });
+  return 'Settled';
+};
+
+// One avatar in the friends strip. Memoized so a balance refresh only
+// re-renders the chips whose friend actually changed.
+const FriendChip = React.memo(function FriendChip({
+  friend,
+  label,
+  index,
+  onOpen,
+}: {
+  friend: Friend;
+  label: string;
+  index: number;
+  onOpen: (friend: Friend) => void;
+}) {
+  return (
+    <AnimatedListItem index={index}>
+      <AnimatedPressable onPress={() => onOpen(friend)} className="items-center gap-1.5">
+        <View
+          className={`w-16 h-16 rounded-full border-[3px] p-[2px] bg-surface ${getBorderColor(friend)}`}
+        >
+          <Avatar uri={friend.image} initials={friend.initials} />
+        </View>
+        <View className="items-center">
+          <Text className="text-xs font-semibold text-on-surface max-w-[80px]" numberOfLines={1}>{label}</Text>
+          <Text className={`text-[10px] font-bold mt-0.5 ${getBalanceTextColor(friend)}`} style={tabularNums}>
+            {getBalanceLabel(friend)}
+          </Text>
+        </View>
+      </AnimatedPressable>
+    </AnimatedListItem>
+  );
+});
+
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -173,6 +225,16 @@ export default function HomeScreen() {
   // loaded yet, so the card renders nothing rather than flashing "₹0.00"
   // for a moment on every open.
   const [personalSummary, setPersonalSummary] = useState<{ total: number; count: number } | null>(null);
+
+  const openFriend = useCallback((friend: Friend) => {
+    router.push({
+      pathname: `/friend/${friend.id}`,
+      params: {
+        friendName: friend.fullName,
+        friendPhone: friend.phoneNumber
+      }
+    });
+  }, [router]);
 
   // Friends strip: people with a balance first (largest first), then settled
   // friends in their existing order. Works on a copy — state is not mutated.
@@ -609,26 +671,6 @@ export default function HomeScreen() {
   const [isBalanceSheetOpen, setIsBalanceSheetOpen] = useState(false);
   const [isFabMenuOpen, setIsFabMenuOpen] = useState(false);
 
-  const getBorderColor = (friend: Friend) => {
-    if (friend.status === 'owed') return 'border-primary';
-    if (friend.status === 'owes') return 'border-error';
-    return 'border-[#bfc9bd]';
-  };
-
-  const getBalanceTextColor = (friend: Friend) => {
-    if (friend.status === 'owed') return 'text-primary';
-    if (friend.status === 'owes') return 'text-error';
-    return 'text-on-surface-variant';
-  };
-
-  const getBalanceLabel = (friend: Friend) => {
-    // Whole rupees, except under ₹1 where rounding would show a coloured ₹0.
-    const decimals = Math.abs(friend.balance) < 1 ? 2 : 0;
-    if (friend.status === 'owed') return formatINR(friend.balance, { decimals, signed: true });
-    if (friend.status === 'owes') return formatINR(-friend.balance, { decimals });
-    return 'Settled';
-  };
-
   const categoryIcons: Record<string, string> = {
     food: 'restaurant',
     travel: 'flight',
@@ -800,30 +842,7 @@ export default function HomeScreen() {
 
             {/* Dynamic Friends List */}
             {stripFriends.map(({ friend, label: friendLabel }, friendIndex) => (
-              <AnimatedListItem key={friend.id} index={friendIndex}>
-                <AnimatedPressable
-                  onPress={() => router.push({
-                    pathname: `/friend/${friend.id}`,
-                    params: {
-                      friendName: friend.fullName,
-                      friendPhone: friend.phoneNumber
-                    }
-                  })}
-                  className="items-center gap-1.5"
-                >
-                  <View
-                    className={`w-16 h-16 rounded-full border-[3px] p-[2px] bg-surface ${getBorderColor(friend)}`}
-                  >
-                    <Avatar uri={friend.image} initials={friend.initials} />
-                  </View>
-                  <View className="items-center">
-                    <Text className="text-xs font-semibold text-on-surface max-w-[80px]" numberOfLines={1}>{friendLabel}</Text>
-                    <Text className={`text-[10px] font-bold mt-0.5 ${getBalanceTextColor(friend)}`} style={tabularNums}>
-                      {getBalanceLabel(friend)}
-                    </Text>
-                  </View>
-                </AnimatedPressable>
-              </AnimatedListItem>
+              <FriendChip key={friend.id} friend={friend} label={friendLabel} index={friendIndex} onOpen={openFriend} />
             ))}
           </ScrollView>
 

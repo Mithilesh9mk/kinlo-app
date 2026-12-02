@@ -279,6 +279,162 @@ async function processStatementRows(
   return { rows: merged, userName };
 }
 
+// Split-ledger settlement rows (a payment, not a shared expense).
+const isPaymentRow = (t: StatementTx) => t.entryType === 'split' && t.type === 'settlement';
+
+const getCategoryIcon = (category: string) => {
+  const map: Record<string, any> = {
+    food: 'restaurant',
+    travel: 'flight',
+    home: 'home',
+    utilities: 'bolt',
+    other: 'receipt-long'
+  };
+  return map[category] || 'receipt-long';
+};
+
+// One history row. Memoized so paging in more rows or changing an unrelated
+// piece of state does not re-render every row already on screen.
+const StatementRow = React.memo(function StatementRow({
+  tx,
+  index,
+  onOpen,
+}: {
+  tx: StatementTx;
+  index: number;
+  onOpen: (tx: StatementTx) => void;
+}) {
+  return (
+    <AnimatedListItem index={index}>
+      {/* Rows used to be inert. Split rows open the expense detail
+          (same route Home's activity list uses); personal rows open
+          the personal-spending entry. Layout is unchanged — the
+          pressable only wraps the existing card. */}
+      <AnimatedPressable
+        onPress={() => onOpen(tx)}
+        accessibilityRole="button"
+      >
+      <View
+        className="p-5 rounded-2xl flex-col"
+        style={{
+          // Opaque colors, not the rgba(...) they replace: a
+          // translucent background paired with Android's
+          // `elevation` is a known rendering bug there — elevation's
+          // shadow/outline math assumes an opaque background, and a
+          // transparent one leaves a mismatched rectangle behind
+          // the real rounded card. These are the same colors,
+          // precomputed opaque over this app's #fcf9f4 page
+          // background.
+          backgroundColor: (tx.status === 'rejected' || tx.status === 'disputed')
+              ? '#fdeeeb'
+              : '#fefdfc',
+          borderWidth: 1,
+          borderColor: 'rgba(255, 255, 255, 0.35)',
+          shadowColor: '#1c1917',
+          shadowOffset: { width: 0, height: 2 },
+          shadowOpacity: 0.04,
+          shadowRadius: 8,
+          elevation: 1,
+          marginBottom: 12,
+          opacity: (tx.status === 'rejected' || tx.status === 'disputed' || tx.status === 'voided') ? 0.6 : 1
+        }}
+      >
+        <View className="flex-row items-center justify-between">
+          <View className="flex-row items-center gap-4 flex-1">
+            {/* Personal rows deliberately avoid the red "you owe"
+                treatment — that colour means debt, and a personal
+                expense is not one. Amber matches how Personal
+                Spending is identified elsewhere in the app. */}
+            <View
+              className="w-12 h-12 rounded-xl items-center justify-center"
+              style={{
+                backgroundColor: tx.entryType === 'personal'
+                  ? 'rgba(217,119,6,0.14)'
+                  : isPaymentRow(tx) ? 'rgba(0,0,0,0.05)'
+                  : tx.userShare > 0 ? '#DCFCE7' : 'rgba(255,218,214,0.5)',
+              }}
+            >
+              <MaterialIcons
+                name={getCategoryIcon(tx.category)}
+                size={24}
+                color={tx.entryType === 'personal' ? '#d97706' : isPaymentRow(tx) ? '#1c1c19' : tx.userShare > 0 ? '#004c22' : '#ba1a1a'}
+              />
+            </View>
+            <View className="flex-1 mr-2">
+              <Text className="font-body-md font-semibold text-on-background text-base" numberOfLines={1}>{tx.description}</Text>
+              <View className="flex-row items-center gap-1.5 mt-1">
+                {/* A settlement is a payment between two people, not a
+                    shared expense, so it gets a neutral PAYMENT badge
+                    rather than the green SPLIT one. Gated on split rows
+                    so a personal row can never become PAYMENT. */}
+                <View
+                  className={`px-1.5 py-0.5 rounded ${isPaymentRow(tx) ? 'bg-surface-container' : ''}`}
+                  style={isPaymentRow(tx) ? undefined : { backgroundColor: tx.entryType === 'personal' ? 'rgba(217,119,6,0.14)' : '#DCFCE7' }}
+                >
+                  <Text
+                    className={`font-bold ${isPaymentRow(tx) ? 'text-on-surface-variant' : ''}`}
+                    style={isPaymentRow(tx) ? { fontSize: 9 } : { fontSize: 9, color: tx.entryType === 'personal' ? '#d97706' : '#004c22' }}
+                  >
+                    {tx.entryType === 'personal' ? 'PERSONAL' : isPaymentRow(tx) ? 'PAYMENT' : 'SPLIT'}
+                  </Text>
+                </View>
+                <Text className="font-label-sm text-xs text-on-surface-variant flex-1" numberOfLines={1}>
+                  {tx.dateString}
+                  {tx.entryType === 'split' ? ` • ${tx.groupOrFriendName}` : ''}
+                </Text>
+              </View>
+            </View>
+          </View>
+          <View className="items-end justify-center">
+            {/* Green/red here encode "owed to you" / "you owe".
+                Personal spending is neither, so it renders neutral
+                rather than borrowing the debt palette. */}
+            <Text
+              className="font-body-md font-bold text-base"
+              style={[tabularNums, {
+                color: tx.entryType === 'personal'
+                  ? '#1c1c19'
+                  : isPaymentRow(tx) ? '#1c1c19'
+                  : tx.userShare > 0 ? '#004c22' : '#ba1a1a',
+              }]}
+            >
+              {tx.entryType === 'personal' ? '' : tx.userShare > 0 ? '+' : '-'}{formatINR(Math.abs(tx.userShare))}
+            </Text>
+            {/* For a personal row the total and the user's share are
+                the same number — printing it twice reads as a bug. */}
+            {tx.entryType === 'split' && (
+              <Text style={tabularNums} className="font-label-sm text-[10px] text-on-surface-variant mt-1">
+                Total: {formatINR(tx.totalAmount)}
+              </Text>
+            )}
+          </View>
+        </View>
+        {/* Status Badge & Actions */}
+        {tx.status && tx.status !== 'active' && tx.status !== 'settled' && (
+          <View className="mt-2 pt-2 border-t border-outline-variant/20 flex-row items-center justify-between">
+            <View className={`px-3 py-1 rounded-full ${
+              tx.status === 'rejected' ? 'bg-[#FEE2E2]' 
+              : tx.status === 'disputed' ? 'bg-[#FEE2E2]' 
+              : 'bg-surface-container'
+            }`}>
+              <Text className={`text-xs font-semibold ${
+                tx.status === 'rejected' || tx.status === 'disputed' ? 'text-error' 
+                : 'text-on-surface-variant'
+              }`}>
+                {tx.status === 'rejected' ? '❌ Rejected' 
+                : tx.status === 'disputed' ? '⚠️ Disputed' 
+                : tx.status === 'voided' ? '🚫 Voided' 
+                : tx.status}
+              </Text>
+            </View>
+          </View>
+        )}
+      </View>
+      </AnimatedPressable>
+      </AnimatedListItem>
+  );
+});
+
 export default function StatementScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -494,6 +650,13 @@ export default function StatementScreen() {
   const netKnown = runningNetBalance !== null;
   const net = runningNetBalance ?? 0;
 
+  const openTx = useCallback((tx: StatementTx) => {
+    // Split rows open the expense detail (same route Home's activity list
+    // uses); personal rows open the personal-spending entry.
+    if (tx.entryType === 'personal') router.push(`/finance/${tx.id}` as any);
+    else router.push({ pathname: `/transaction/${tx.id}` });
+  }, [router]);
+
   const onRefresh = async () => {
     setRefreshing(true);
     try {
@@ -501,20 +664,6 @@ export default function StatementScreen() {
     } finally {
       setRefreshing(false);
     }
-  };
-
-  // Split-ledger settlement rows (a payment, not a shared expense).
-  const isPaymentRow = (t: StatementTx) => t.entryType === 'split' && t.type === 'settlement';
-
-  const getCategoryIcon = (category: string) => {
-    const map: Record<string, any> = {
-      food: 'restaurant',
-      travel: 'flight',
-      home: 'home',
-      utilities: 'bolt',
-      other: 'receipt-long'
-    };
-    return map[category] || 'receipt-long';
   };
 
   // Gold feature. Checks the plan only when tapped (no extra call on load) and
@@ -768,137 +917,7 @@ export default function StatementScreen() {
           ) : (
             <View>
               {shown.map((tx, index) => (
-                <AnimatedListItem key={tx.id} index={index}>
-                {/* Rows used to be inert. Split rows open the expense detail
-                    (same route Home's activity list uses); personal rows open
-                    the personal-spending entry. Layout is unchanged — the
-                    pressable only wraps the existing card. */}
-                <AnimatedPressable
-                  onPress={() =>
-                    tx.entryType === 'personal'
-                      ? router.push(`/finance/${tx.id}` as any)
-                      : router.push({ pathname: `/transaction/${tx.id}` })
-                  }
-                  accessibilityRole="button"
-                >
-                <View
-                  className="p-5 rounded-2xl flex-col"
-                  style={{
-                    // Opaque colors, not the rgba(...) they replace: a
-                    // translucent background paired with Android's
-                    // `elevation` is a known rendering bug there — elevation's
-                    // shadow/outline math assumes an opaque background, and a
-                    // transparent one leaves a mismatched rectangle behind
-                    // the real rounded card. These are the same colors,
-                    // precomputed opaque over this app's #fcf9f4 page
-                    // background.
-                    backgroundColor: (tx.status === 'rejected' || tx.status === 'disputed')
-                        ? '#fdeeeb'
-                        : '#fefdfc',
-                    borderWidth: 1,
-                    borderColor: 'rgba(255, 255, 255, 0.35)',
-                    shadowColor: '#1c1917',
-                    shadowOffset: { width: 0, height: 2 },
-                    shadowOpacity: 0.04,
-                    shadowRadius: 8,
-                    elevation: 1,
-                    marginBottom: 12,
-                    opacity: (tx.status === 'rejected' || tx.status === 'disputed' || tx.status === 'voided') ? 0.6 : 1
-                  }}
-                >
-                  <View className="flex-row items-center justify-between">
-                    <View className="flex-row items-center gap-4 flex-1">
-                      {/* Personal rows deliberately avoid the red "you owe"
-                          treatment — that colour means debt, and a personal
-                          expense is not one. Amber matches how Personal
-                          Spending is identified elsewhere in the app. */}
-                      <View
-                        className="w-12 h-12 rounded-xl items-center justify-center"
-                        style={{
-                          backgroundColor: tx.entryType === 'personal'
-                            ? 'rgba(217,119,6,0.14)'
-                            : isPaymentRow(tx) ? 'rgba(0,0,0,0.05)'
-                            : tx.userShare > 0 ? '#DCFCE7' : 'rgba(255,218,214,0.5)',
-                        }}
-                      >
-                        <MaterialIcons
-                          name={getCategoryIcon(tx.category)}
-                          size={24}
-                          color={tx.entryType === 'personal' ? '#d97706' : isPaymentRow(tx) ? '#1c1c19' : tx.userShare > 0 ? '#004c22' : '#ba1a1a'}
-                        />
-                      </View>
-                      <View className="flex-1 mr-2">
-                        <Text className="font-body-md font-semibold text-on-background text-base" numberOfLines={1}>{tx.description}</Text>
-                        <View className="flex-row items-center gap-1.5 mt-1">
-                          {/* A settlement is a payment between two people, not a
-                              shared expense, so it gets a neutral PAYMENT badge
-                              rather than the green SPLIT one. Gated on split rows
-                              so a personal row can never become PAYMENT. */}
-                          <View
-                            className={`px-1.5 py-0.5 rounded ${isPaymentRow(tx) ? 'bg-surface-container' : ''}`}
-                            style={isPaymentRow(tx) ? undefined : { backgroundColor: tx.entryType === 'personal' ? 'rgba(217,119,6,0.14)' : '#DCFCE7' }}
-                          >
-                            <Text
-                              className={`font-bold ${isPaymentRow(tx) ? 'text-on-surface-variant' : ''}`}
-                              style={isPaymentRow(tx) ? { fontSize: 9 } : { fontSize: 9, color: tx.entryType === 'personal' ? '#d97706' : '#004c22' }}
-                            >
-                              {tx.entryType === 'personal' ? 'PERSONAL' : isPaymentRow(tx) ? 'PAYMENT' : 'SPLIT'}
-                            </Text>
-                          </View>
-                          <Text className="font-label-sm text-xs text-on-surface-variant flex-1" numberOfLines={1}>
-                            {tx.dateString}
-                            {tx.entryType === 'split' ? ` • ${tx.groupOrFriendName}` : ''}
-                          </Text>
-                        </View>
-                      </View>
-                    </View>
-                    <View className="items-end justify-center">
-                      {/* Green/red here encode "owed to you" / "you owe".
-                          Personal spending is neither, so it renders neutral
-                          rather than borrowing the debt palette. */}
-                      <Text
-                        className="font-body-md font-bold text-base"
-                        style={[tabularNums, {
-                          color: tx.entryType === 'personal'
-                            ? '#1c1c19'
-                            : isPaymentRow(tx) ? '#1c1c19'
-                            : tx.userShare > 0 ? '#004c22' : '#ba1a1a',
-                        }]}
-                      >
-                        {tx.entryType === 'personal' ? '' : tx.userShare > 0 ? '+' : '-'}{formatINR(Math.abs(tx.userShare))}
-                      </Text>
-                      {/* For a personal row the total and the user's share are
-                          the same number — printing it twice reads as a bug. */}
-                      {tx.entryType === 'split' && (
-                        <Text style={tabularNums} className="font-label-sm text-[10px] text-on-surface-variant mt-1">
-                          Total: {formatINR(tx.totalAmount)}
-                        </Text>
-                      )}
-                    </View>
-                  </View>
-                  {/* Status Badge & Actions */}
-                  {tx.status && tx.status !== 'active' && tx.status !== 'settled' && (
-                    <View className="mt-2 pt-2 border-t border-outline-variant/20 flex-row items-center justify-between">
-                      <View className={`px-3 py-1 rounded-full ${
-                        tx.status === 'rejected' ? 'bg-[#FEE2E2]' 
-                        : tx.status === 'disputed' ? 'bg-[#FEE2E2]' 
-                        : 'bg-surface-container'
-                      }`}>
-                        <Text className={`text-xs font-semibold ${
-                          tx.status === 'rejected' || tx.status === 'disputed' ? 'text-error' 
-                          : 'text-on-surface-variant'
-                        }`}>
-                          {tx.status === 'rejected' ? '❌ Rejected' 
-                          : tx.status === 'disputed' ? '⚠️ Disputed' 
-                          : tx.status === 'voided' ? '🚫 Voided' 
-                          : tx.status}
-                        </Text>
-                      </View>
-                    </View>
-                  )}
-                </View>
-                </AnimatedPressable>
-                </AnimatedListItem>
+                <StatementRow key={tx.id} tx={tx} index={index} onOpen={openTx} />
               ))}
               {filtered.length > shown.length && (
                 <AnimatedPressable

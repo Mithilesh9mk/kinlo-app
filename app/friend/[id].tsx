@@ -246,6 +246,119 @@ const ONE_DAY = 24 * 60 * 60 * 1000;
 
 type TimelineFilter = '30days' | '6months' | '1year' | 'all';
 
+// One history row. Memoized so paging in more rows or an unrelated state
+// change does not re-render every row already on screen.
+const FriendTxRow = React.memo(function FriendTxRow({
+  tx,
+  index,
+  friendName,
+  onDelete,
+  onPress,
+}: {
+  tx: Transaction;
+  index: number;
+  friendName: string;
+  onDelete: (tx: Transaction) => void;
+  onPress: (tx: Transaction) => void;
+}) {
+  const isPositive = tx.share > 0;
+  const isVoided = tx.status === 'voided' || tx.status === 'rejected' || tx.status === 'disputed';
+  const isSettlement = tx.type === 'settlement';
+
+  return (
+    <AnimatedListItem index={index}>
+    <View
+      className={`p-4 rounded-2xl flex-col ${isVoided ? 'opacity-50' : ''}`}
+      style={{
+        // Opaque, not translucent — a semi-transparent
+        // background paired with Android's `elevation` is a
+        // known rendering bug there. Same color, precomputed
+        // opaque over this app's #fcf9f4 page background.
+        backgroundColor: '#fefdfc',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.35)',
+        shadowColor: '#1c1917',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.04,
+        shadowRadius: 8,
+        elevation: 1,
+        marginBottom: 12
+      }}
+    >
+      <SwipeableRow
+        onDelete={() => onDelete(tx)}
+        disabled={isVoided}
+        confirmTitle="Void this expense?"
+        // Same dual-outcome caveat as the group screen: a
+        // non-creator's delete sends a request rather than
+        // voting anything, so the copy must hold for both.
+        confirmMessage="If you added this, it will be voided and your balance updated. If your friend did, they'll be asked to approve."
+        confirmLabel="Continue"
+      >
+      <AnimatedPressable
+        onPress={() => !isVoided && onPress(tx)}
+        className="flex-row items-center justify-between"
+      >
+        <View className="flex-row items-center gap-4 flex-1">
+          <View className={`w-12 h-12 bg-surface rounded-full items-center justify-center overflow-hidden ${isVoided ? 'bg-outline-variant/30' : ''}`}>
+            <MaterialIcons 
+              name={tx.icon as any} 
+              size={24} 
+              color={isVoided ? "#9ca3af" : (isPositive ? "#004c22" : "#707a6f")} 
+            />
+          </View>
+           <View className="flex-1 mr-2">
+             <Text className={`font-semibold text-base ${isVoided ? 'text-outline line-through' : 'text-on-surface'}`} numberOfLines={1}>
+               {isSettlement
+                 ? (tx.paidBy === 'You' ? `You paid ${friendName.split(' ')[0]}` : `${tx.paidBy.split(' ')[0]} paid you`)
+                 : tx.description}
+             </Text>
+             <Text className="text-xs text-on-surface-variant mt-0.5" numberOfLines={1} style={tabularNums}>
+               {isSettlement
+                 ? `Payment · ${tx.time}`
+                 : `${tx.paidBy} paid ${formatINR(tx.totalAmount)} • ${tx.time}${tx.groupName ? ' • ' + tx.groupName : ''}`}
+               {!isSettlement && tx.status === 'settled' && ' • '}
+               {!isSettlement && tx.status === 'settled' && (
+                 <Text className="text-primary font-bold">Settled</Text>
+               )}
+               {isVoided && ' • '}
+               {isVoided && (
+                 <Text className="text-error font-bold tracking-tight">Voided by {tx.addedBy}</Text>
+               )}
+             </Text>
+           </View>
+        </View>
+        <View className="items-end justify-center">
+          {/* A settlement is money changing hands, not a new
+              charge. Showing it with the same +/- owe colouring
+              as an expense made settling look like it had added
+              another debt. */}
+          {isSettlement ? (
+            <View className="items-end">
+              <Text className="font-headline-md font-bold text-base" style={[{ color: isVoided ? '#9ca3af' : '#4d5a51' }, tabularNums]}>
+                {formatINR(Math.abs(tx.share))}
+              </Text>
+              <View
+                className="flex-row items-center px-2 py-0.5 rounded-full mt-1"
+                style={{ backgroundColor: '#caead6' }}
+              >
+                <MaterialIcons name="check" size={11} color="#004c22" />
+                <Text className="text-[10px] font-bold text-primary" style={{ marginLeft: 3 }}>SETTLED</Text>
+              </View>
+            </View>
+          ) : (
+            <Text className={`font-headline-md font-bold text-base ${isVoided ? 'text-outline' : (isPositive ? 'text-primary' : 'text-error')}`} style={tabularNums}>
+              {isPositive ? '+' : '-'}{formatINR(Math.abs(tx.share))}
+            </Text>
+          )}
+        </View>
+      </AnimatedPressable>
+      </SwipeableRow>
+    </View>
+    </AnimatedListItem>
+  );
+});
+
 export default function FriendDetailScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -484,6 +597,12 @@ export default function FriendDetailScreen() {
     setLoadState(hasData ? 'ready' : 'loading');
     setLoadNonce(n => n + 1);
   };
+
+  // Row handlers close over screen state, so rows get stable wrappers that
+  // call the latest versions; this is what lets FriendTxRow stay memoized.
+  const rowHandlers = React.useRef({ onDelete: (_tx: Transaction) => {}, onPress: (_tx: Transaction) => {} });
+  const onRowDelete = React.useCallback((tx: Transaction) => rowHandlers.current.onDelete(tx), []);
+  const onRowPress = React.useCallback((tx: Transaction) => rowHandlers.current.onPress(tx), []);
 
   const loadMoreTxs = async () => {
     if (loadingMoreTxs || !myUserId || pendingTxIds.current.length === 0) return;
@@ -803,6 +922,7 @@ export default function FriendDetailScreen() {
   };
 
   const filteredTxs = getFilteredTransactions();
+  rowHandlers.current = { onDelete: (tx) => handleDeleteTx(tx), onPress: (tx) => handleTxPress(tx) };
 
   // "How this adds up" block under the big header amount: the header is the
   // total across every scope, so list each scope. Hidden if the parts no longer
@@ -1118,104 +1238,16 @@ export default function FriendDetailScreen() {
                   )}
                 </View>
               ) : (
-                filteredTxs.map((tx, txIndex) => {
-                  const isPositive = tx.share > 0;
-                  const isVoided = tx.status === 'voided' || tx.status === 'rejected' || tx.status === 'disputed';
-                  const isSettlement = tx.type === 'settlement';
-
-                  return (
-                    <AnimatedListItem index={txIndex} key={tx.id}>
-                    <View
-                      className={`p-4 rounded-2xl flex-col ${isVoided ? 'opacity-50' : ''}`}
-                      style={{
-                        // Opaque, not translucent — a semi-transparent
-                        // background paired with Android's `elevation` is a
-                        // known rendering bug there. Same color, precomputed
-                        // opaque over this app's #fcf9f4 page background.
-                        backgroundColor: '#fefdfc',
-                        borderWidth: 1,
-                        borderColor: 'rgba(255, 255, 255, 0.35)',
-                        shadowColor: '#1c1917',
-                        shadowOffset: { width: 0, height: 2 },
-                        shadowOpacity: 0.04,
-                        shadowRadius: 8,
-                        elevation: 1,
-                        marginBottom: 12
-                      }}
-                    >
-                      <SwipeableRow
-                        onDelete={() => handleDeleteTx(tx)}
-                        disabled={isVoided}
-                        confirmTitle="Void this expense?"
-                        // Same dual-outcome caveat as the group screen: a
-                        // non-creator's delete sends a request rather than
-                        // voting anything, so the copy must hold for both.
-                        confirmMessage="If you added this, it will be voided and your balance updated. If your friend did, they'll be asked to approve."
-                        confirmLabel="Continue"
-                      >
-                      <AnimatedPressable
-                        onPress={() => !isVoided && handleTxPress(tx)}
-                        className="flex-row items-center justify-between"
-                      >
-                        <View className="flex-row items-center gap-4 flex-1">
-                          <View className={`w-12 h-12 bg-surface rounded-full items-center justify-center overflow-hidden ${isVoided ? 'bg-outline-variant/30' : ''}`}>
-                            <MaterialIcons 
-                              name={tx.icon as any} 
-                              size={24} 
-                              color={isVoided ? "#9ca3af" : (isPositive ? "#004c22" : "#707a6f")} 
-                            />
-                          </View>
-                           <View className="flex-1 mr-2">
-                             <Text className={`font-semibold text-base ${isVoided ? 'text-outline line-through' : 'text-on-surface'}`} numberOfLines={1}>
-                               {isSettlement
-                                 ? (tx.paidBy === 'You' ? `You paid ${friend.name.split(' ')[0]}` : `${tx.paidBy.split(' ')[0]} paid you`)
-                                 : tx.description}
-                             </Text>
-                             <Text className="text-xs text-on-surface-variant mt-0.5" numberOfLines={1} style={tabularNums}>
-                               {isSettlement
-                                 ? `Payment · ${tx.time}`
-                                 : `${tx.paidBy} paid ${formatINR(tx.totalAmount)} • ${tx.time}${tx.groupName ? ' • ' + tx.groupName : ''}`}
-                               {!isSettlement && tx.status === 'settled' && ' • '}
-                               {!isSettlement && tx.status === 'settled' && (
-                                 <Text className="text-primary font-bold">Settled</Text>
-                               )}
-                               {isVoided && ' • '}
-                               {isVoided && (
-                                 <Text className="text-error font-bold tracking-tight">Voided by {tx.addedBy}</Text>
-                               )}
-                             </Text>
-                           </View>
-                        </View>
-                        <View className="items-end justify-center">
-                          {/* A settlement is money changing hands, not a new
-                              charge. Showing it with the same +/- owe colouring
-                              as an expense made settling look like it had added
-                              another debt. */}
-                          {isSettlement ? (
-                            <View className="items-end">
-                              <Text className="font-headline-md font-bold text-base" style={[{ color: isVoided ? '#9ca3af' : '#4d5a51' }, tabularNums]}>
-                                {formatINR(Math.abs(tx.share))}
-                              </Text>
-                              <View
-                                className="flex-row items-center px-2 py-0.5 rounded-full mt-1"
-                                style={{ backgroundColor: '#caead6' }}
-                              >
-                                <MaterialIcons name="check" size={11} color="#004c22" />
-                                <Text className="text-[10px] font-bold text-primary" style={{ marginLeft: 3 }}>SETTLED</Text>
-                              </View>
-                            </View>
-                          ) : (
-                            <Text className={`font-headline-md font-bold text-base ${isVoided ? 'text-outline' : (isPositive ? 'text-primary' : 'text-error')}`} style={tabularNums}>
-                              {isPositive ? '+' : '-'}{formatINR(Math.abs(tx.share))}
-                            </Text>
-                          )}
-                        </View>
-                      </AnimatedPressable>
-                      </SwipeableRow>
-                    </View>
-                    </AnimatedListItem>
-                  );
-                })
+                filteredTxs.map((tx, txIndex) => (
+                  <FriendTxRow
+                    key={tx.id}
+                    tx={tx}
+                    index={txIndex}
+                    friendName={friend.name}
+                    onDelete={onRowDelete}
+                    onPress={onRowPress}
+                  />
+                ))
               )}
               {hasData && hasMoreTxs && loadState !== 'loading' && (
                 <AnimatedPressable

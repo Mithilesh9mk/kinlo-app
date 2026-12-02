@@ -166,6 +166,99 @@ const ONE_DAY = 24 * 60 * 60 * 1000;
 
 type TimelineFilter = '30days' | '6months' | '1year' | 'all';
 
+// One history row. Memoized so paging in more rows or an unrelated state
+// change does not re-render every row already on screen.
+const GroupTxRow = React.memo(function GroupTxRow({
+  tx,
+  index,
+  onDelete,
+  onPress,
+}: {
+  tx: Transaction;
+  index: number;
+  onDelete: (tx: Transaction) => void;
+  onPress: (tx: Transaction) => void;
+}) {
+  const isVoided = tx.status === 'voided';
+  const isSettlementRow = tx.type === 'settlement';
+  // A settlement is money changing hands, not a new charge.
+  // Describing it as "you are owed" / "you owe" made settling
+  // look like it had created another debt.
+  const shareText = isVoided
+    ? 'Voided'
+    : isSettlementRow
+      ? 'Settled up'
+      : (tx.share > 0 ? `You are owed ${formatINR(tx.share)}` : tx.share < 0 ? `You owe ${formatINR(Math.abs(tx.share))}` : 'Settled');
+  const isYouPaid = tx.paidBy === 'You';
+  
+
+  return (
+    <AnimatedListItem index={index}>
+    <SwipeableRow
+      onDelete={() => onDelete(tx)}
+      disabled={isVoided}
+      confirmTitle="Void this expense?"
+      // Deliberately covers both outcomes: handleDeleteTx only
+      // voids when you added the expense, and otherwise sends a
+      // request to whoever did. Promising "balances update, this
+      // cannot be undone" would be false on that second path.
+      confirmMessage="If you added this, it will be voided and balances updated for everyone. If someone else did, they'll be asked to approve."
+      confirmLabel="Continue"
+    >
+    <AnimatedPressable
+      onPress={() => !isVoided && onPress(tx)}
+      className={`p-5 rounded-2xl flex-row items-center justify-between ${isVoided ? 'opacity-50' : ''}`}
+      style={{
+        backgroundColor: '#fefdfc',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.35)',
+        shadowColor: '#1c1917',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.04,
+        shadowRadius: 8,
+        elevation: 1,
+        marginBottom: 16
+      }}
+    >
+      <View className="flex-row items-center gap-4 flex-1">
+        <View className={`w-12 h-12 bg-surface-container rounded-xl items-center justify-center ${isVoided ? 'bg-outline-variant/30' : ''}`}>
+          <MaterialIcons name={tx.icon as any} size={24} color={isVoided ? "#9ca3af" : "#004c22"} />
+        </View>
+        <View className="flex-1 mr-2">
+          <Text className={`font-body-md font-semibold text-base ${isVoided ? 'text-outline line-through' : 'text-on-background'}`} numberOfLines={1}>
+            {isSettlementRow
+              ? (isYouPaid ? 'You made a payment' : `${tx.paidBy.split(' ')[0]} made a payment`)
+              : tx.description}
+          </Text>
+          <Text className="font-label-sm text-xs text-on-surface-variant mt-1" numberOfLines={1}>
+            {isSettlementRow ? `Payment • ${tx.time}` : `${tx.time} • Paid by ${tx.paidBy}`}
+            {!isSettlementRow && tx.status === 'settled' && ' • '}
+            {!isSettlementRow && tx.status === 'settled' && (
+              <Text className="text-primary font-bold">Settled</Text>
+            )}
+            {isVoided && ' • '}
+            {isVoided && (
+              <Text className="text-error font-bold tracking-tight">Voided by {tx.addedBy}</Text>
+            )}
+          </Text>
+        </View>
+      </View>
+      <View className="items-end justify-center">
+        <Text style={tabularNums} className={`font-body-md font-bold text-base ${
+          isVoided ? 'text-outline' : (isSettlementRow ? 'text-on-background' : tx.share > 0 ? 'text-primary' : tx.share < 0 ? 'text-error' : 'text-on-background')
+        }`}>{formatINR(tx.totalAmount)}</Text>
+        <Text style={tabularNums} className={`font-label-sm text-xs mt-1 font-semibold ${
+          isVoided ? 'text-outline' : (isSettlementRow ? 'text-primary' : tx.share > 0 ? 'text-primary' : tx.share < 0 ? 'text-error' : 'text-on-surface-variant')
+        }`}>
+          {shareText}
+        </Text>
+      </View>
+    </AnimatedPressable>
+    </SwipeableRow>
+    </AnimatedListItem>
+  );
+});
+
 export default function GroupDetailScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -552,6 +645,12 @@ export default function GroupDetailScreen() {
 
   const { showToast: triggerToast } = useToast();
   const { showAlert } = useAlert();
+
+  // Row handlers close over screen state, so rows get stable wrappers that
+  // call the latest versions; this is what lets GroupTxRow stay memoized.
+  const rowHandlers = React.useRef({ onDelete: (_tx: Transaction) => {}, onPress: (_tx: Transaction) => {} });
+  const onRowDelete = React.useCallback((tx: Transaction) => rowHandlers.current.onDelete(tx), []);
+  const onRowPress = React.useCallback((tx: Transaction) => rowHandlers.current.onPress(tx), []);
 
   const loadMoreTxs = async () => {
     if (loadingMoreTxs || !userId) return;
@@ -1010,6 +1109,7 @@ export default function GroupDetailScreen() {
   };
 
   const filteredTxs = getFilteredTransactions();
+  rowHandlers.current = { onDelete: (tx) => handleDeleteTx(tx), onPress: (tx) => handleTxPress(tx) };
 
   return (
     <View className="flex-1 bg-background">
@@ -1412,85 +1512,15 @@ export default function GroupDetailScreen() {
               </View>
             ) : (
               <View className="gap-4">
-                {filteredTxs.map((tx, txIndex) => {
-                  const isVoided = tx.status === 'voided';
-                  const isSettlementRow = tx.type === 'settlement';
-                  // A settlement is money changing hands, not a new charge.
-                  // Describing it as "you are owed" / "you owe" made settling
-                  // look like it had created another debt.
-                  const shareText = isVoided
-                    ? 'Voided'
-                    : isSettlementRow
-                      ? 'Settled up'
-                      : (tx.share > 0 ? `You are owed ${formatINR(tx.share)}` : tx.share < 0 ? `You owe ${formatINR(Math.abs(tx.share))}` : 'Settled');
-                  const isYouPaid = tx.paidBy === 'You';
-                  
-                  return (
-                    <AnimatedListItem index={txIndex} key={tx.id}>
-                    <SwipeableRow
-                      onDelete={() => handleDeleteTx(tx)}
-                      disabled={isVoided}
-                      confirmTitle="Void this expense?"
-                      // Deliberately covers both outcomes: handleDeleteTx only
-                      // voids when you added the expense, and otherwise sends a
-                      // request to whoever did. Promising "balances update, this
-                      // cannot be undone" would be false on that second path.
-                      confirmMessage="If you added this, it will be voided and balances updated for everyone. If someone else did, they'll be asked to approve."
-                      confirmLabel="Continue"
-                    >
-                    <AnimatedPressable
-                      onPress={() => !isVoided && handleTxPress(tx)}
-                      className={`p-5 rounded-2xl flex-row items-center justify-between ${isVoided ? 'opacity-50' : ''}`}
-                      style={{
-                        backgroundColor: '#fefdfc',
-                        borderWidth: 1,
-                        borderColor: 'rgba(255, 255, 255, 0.35)',
-                        shadowColor: '#1c1917',
-                        shadowOffset: { width: 0, height: 2 },
-                        shadowOpacity: 0.04,
-                        shadowRadius: 8,
-                        elevation: 1,
-                        marginBottom: 16
-                      }}
-                    >
-                      <View className="flex-row items-center gap-4 flex-1">
-                        <View className={`w-12 h-12 bg-surface-container rounded-xl items-center justify-center ${isVoided ? 'bg-outline-variant/30' : ''}`}>
-                          <MaterialIcons name={tx.icon as any} size={24} color={isVoided ? "#9ca3af" : "#004c22"} />
-                        </View>
-                        <View className="flex-1 mr-2">
-                          <Text className={`font-body-md font-semibold text-base ${isVoided ? 'text-outline line-through' : 'text-on-background'}`} numberOfLines={1}>
-                            {isSettlementRow
-                              ? (isYouPaid ? 'You made a payment' : `${tx.paidBy.split(' ')[0]} made a payment`)
-                              : tx.description}
-                          </Text>
-                          <Text className="font-label-sm text-xs text-on-surface-variant mt-1" numberOfLines={1}>
-                            {isSettlementRow ? `Payment • ${tx.time}` : `${tx.time} • Paid by ${tx.paidBy}`}
-                            {!isSettlementRow && tx.status === 'settled' && ' • '}
-                            {!isSettlementRow && tx.status === 'settled' && (
-                              <Text className="text-primary font-bold">Settled</Text>
-                            )}
-                            {isVoided && ' • '}
-                            {isVoided && (
-                              <Text className="text-error font-bold tracking-tight">Voided by {tx.addedBy}</Text>
-                            )}
-                          </Text>
-                        </View>
-                      </View>
-                      <View className="items-end justify-center">
-                        <Text style={tabularNums} className={`font-body-md font-bold text-base ${
-                          isVoided ? 'text-outline' : (isSettlementRow ? 'text-on-background' : tx.share > 0 ? 'text-primary' : tx.share < 0 ? 'text-error' : 'text-on-background')
-                        }`}>{formatINR(tx.totalAmount)}</Text>
-                        <Text style={tabularNums} className={`font-label-sm text-xs mt-1 font-semibold ${
-                          isVoided ? 'text-outline' : (isSettlementRow ? 'text-primary' : tx.share > 0 ? 'text-primary' : tx.share < 0 ? 'text-error' : 'text-on-surface-variant')
-                        }`}>
-                          {shareText}
-                        </Text>
-                      </View>
-                    </AnimatedPressable>
-                    </SwipeableRow>
-                    </AnimatedListItem>
-                  );
-                })}
+                {filteredTxs.map((tx, txIndex) => (
+                  <GroupTxRow
+                    key={tx.id}
+                    tx={tx}
+                    index={txIndex}
+                    onDelete={onRowDelete}
+                    onPress={onRowPress}
+                  />
+                ))}
                 {hasMoreTxs && (
                   <AnimatedPressable
                     onPress={loadMoreTxs}
