@@ -78,6 +78,8 @@ function safeToken(v: unknown): string {
 // (or the scan is refunded) instead of silently burning a reserved scan.
 const PROVIDER_TIMEOUT_MS = 25_000
 
+const MAX_IMAGE_BASE64_CHARS = 14_000_000
+
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST',
@@ -529,6 +531,15 @@ serve(async (req) => {
       // trip entirely. No extra ownership check needed here: the caller is
       // handing over bytes it already possesses, not referencing an object
       // it needs Storage RLS to authorize access to.
+      // Size cap before decoding (audit K-S11). The app sends a 1280px JPEG at
+      // quality 0.7 (lib/imagePrep.ts, roughly 0.2-1 MB); only if that step
+      // fails does it fall back to the raw original. 14M base64 chars is about
+      // 10 MB of image, the same limit as the receipts bucket, so real scans
+      // always pass and only absurd payloads are refused.
+      if (imageBase64.length > MAX_IMAGE_BASE64_CHARS) {
+        await releaseScan(quotaClient, scanId)
+        return json({ ok: false, code: 'bad_request', error: 'Image is too large' }, 413)
+      }
       let bytes: Uint8Array
       try {
         bytes = decodeBase64(imageBase64)
