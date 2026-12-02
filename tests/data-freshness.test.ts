@@ -55,3 +55,17 @@ test('keys are independent', () => {
   assert.equal(shouldRefetch('other', 30000, 1001), true);
   assert.equal(shouldRefetch('home', 30000, 1001), false);
 });
+
+test('a load that started before a reset is never fresh afterwards', () => {
+  const started = getDataVersion();
+  resetDataFreshness();
+  markFetched('home', started, 2000);
+  assert.equal(shouldRefetch('home', 30000, 2001), true);
+});
+
+test('reset never moves the version backwards', () => {
+  markDataChanged(1000);
+  const before = getDataVersion();
+  resetDataFreshness();
+  assert.ok(getDataVersion() > before);
+});

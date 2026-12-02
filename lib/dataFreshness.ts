@@ -42,9 +42,13 @@ export function shouldRefetch(key: string, maxAgeMs: number = DEFAULT_MAX_AGE_MS
   return now - last.at >= maxAgeMs;
 }
 
-/** Forget everything (sign-out, tests). */
+/**
+ * Forget everything (sign-out, user change, tests). The version only ever
+ * goes up, so a load that began before the reset and finishes after it
+ * records an older version and can never count as fresh for the next user.
+ */
 export function resetDataFreshness(): void {
-  version = 0;
+  version += 1;
   changedAt = 0;
   fetched.clear();
 }

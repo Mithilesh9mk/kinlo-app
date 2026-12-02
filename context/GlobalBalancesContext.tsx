@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef, ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { supabase } from '../lib/supabase';
 import { fetchBalances, FriendBalance } from '../lib/balances';
@@ -40,35 +40,46 @@ export const GlobalBalancesProvider = ({ children }: { children: ReactNode }) =>
   const [error, setError] = useState<string | null>(null);
   const [cachedAt, setCachedAt] = useState<string | null>(null);
 
+  // Who the current snapshot belongs to. A request that finishes after the
+  // user changed or signed out is dropped instead of showing their data.
+  const userIdRef = useRef<string | null>(null);
+
   const refreshBalances = useCallback(async () => {
+    const requestedFor = userIdRef.current;
     try {
       const snapshot = await fetchBalances();
+      if (userIdRef.current !== requestedFor) return;
       setTotalBalance(snapshot.totalBalance);
       setFriends(snapshot.friends);
       setOutstanding(snapshot.outstanding);
       setCachedAt(snapshot.cachedAt ?? null);
       setError(null);
     } catch (err: any) {
+      if (userIdRef.current !== requestedFor) return;
       console.warn('Balance refresh error:', err);
       // Keep the previous snapshot rather than zeroing it. Showing ₹0 on a
       // failed refresh reads as "you are settled up", which is a lie.
       logError('GlobalBalancesContext', err);
       setError(friendlyError(err, 'Could not refresh balances.'));
     } finally {
-      setLoading(false);
+      if (userIdRef.current === requestedFor) setLoading(false);
     }
   }, []);
 
   // Only fetch and subscribe while signed in. The session is read locally;
   // the listener only sets state (no supabase calls inside it).
-  const [signedIn, setSignedIn] = useState(false);
+  const [userId, setUserId] = useState<string | null>(null);
+  const applyUser = (id: string | null) => {
+    userIdRef.current = id;
+    setUserId(id);
+  };
   useEffect(() => {
     let active = true;
     supabase.auth.getSession().then(({ data }) => {
-      if (active) setSignedIn(!!data?.session);
+      if (active) applyUser(data?.session?.user?.id ?? null);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSignedIn(!!session);
+      applyUser(session?.user?.id ?? null);
     });
     return () => {
       active = false;
@@ -77,17 +88,16 @@ export const GlobalBalancesProvider = ({ children }: { children: ReactNode }) =>
   }, []);
 
   useEffect(() => {
-    if (!signedIn) {
-      // Signed out: drop the previous user's snapshot so it can't flash for the next one.
-      setTotalBalance(0);
-      setFriends([]);
-      setOutstanding([]);
-      setCachedAt(null);
-      setError(null);
-      setLoading(true);
-      resetDataFreshness();
-      return;
-    }
+    // Signed out or a different user: drop the previous user's snapshot so it
+    // can't flash for the next one.
+    setTotalBalance(0);
+    setFriends([]);
+    setOutstanding([]);
+    setCachedAt(null);
+    setError(null);
+    setLoading(true);
+    resetDataFreshness();
+    if (!userId) return;
 
     refreshBalances();
 
@@ -147,7 +157,7 @@ export const GlobalBalancesProvider = ({ children }: { children: ReactNode }) =>
       appStateSub.remove();
       unsubscribe();
     };
-  }, [signedIn, refreshBalances]);
+  }, [userId, refreshBalances]);
 
   const value = useMemo(
     () => ({ totalBalance, friends, outstanding, loading, error, cachedAt, refreshBalances }),

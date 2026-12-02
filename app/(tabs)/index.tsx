@@ -123,7 +123,10 @@ export default function HomeScreen() {
   // error branch if a balance has never loaded successfully this session and
   // no offline cache is standing in for it.
   const balanceEverLoaded = useRef(false);
-  if (!balancesLoading && !balancesError) balanceEverLoaded.current = true;
+  // The context goes back to loading when the signed-in user changes, so a
+  // new user starts without the previous one's "loaded" flag.
+  if (balancesLoading) balanceEverLoaded.current = false;
+  else if (!balancesError) balanceEverLoaded.current = true;
   const balanceFailed = !!balancesError && !balancesLoading && !balanceEverLoaded.current && !balancesCachedAt;
 
   // Oldest cachedAt across every source feeding this screen — the one
