@@ -20,6 +20,7 @@ import {
   ClaimPreview,
 } from '../../lib/connections';
 import { friendlyError, logError } from '../../lib/friendlyError';
+import { getSessionUser } from '../../lib/currentUser';
 
 /**
  * Reviewing one connection request, from whichever side is looking.
@@ -104,7 +105,7 @@ export default function ConnectRequestScreen() {
       // (dispatchPushNotification after a successful write), best-effort:
       // a failed push must never block or roll back a response that already
       // succeeded, so it is not awaited into the try's failure path.
-      const { data: authData } = await supabase.auth.getUser();
+      const { data: authData } = await getSessionUser();
       const myName = authData?.user?.user_metadata?.full_name || 'Someone';
 
       if (response === 'denied') {

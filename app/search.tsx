@@ -12,6 +12,7 @@ import { AnimatedPressable } from '../components/AnimatedPressable';
 import { AnimatedListItem } from '../components/AnimatedListItem';
 import { SkeletonListRow } from '../components/Skeleton';
 import { Avatar } from '../components/Avatar';
+import { getSessionUser } from '../lib/currentUser';
 
 /**
  * Universal search — friends, groups, split expenses, and personal expenses
@@ -95,7 +96,7 @@ export default function SearchScreen() {
     setLoading(true);
     setFetchError(false);
     try {
-      const { data: authData } = await supabase.auth.getUser();
+      const { data: authData } = await getSessionUser();
       const userId = authData?.user?.id;
       if (!userId) return;
 

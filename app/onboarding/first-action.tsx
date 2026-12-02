@@ -7,6 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { useToast } from '../../components/Toast';
 import { getPendingInvite, clearPendingInvite, previewInvite } from '../../lib/friendInvites';
+import { getSessionUser } from '../../lib/currentUser';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -18,7 +19,7 @@ const { width: SCREEN_WIDTH } = Dimensions.get('window');
 async function completeOnboarding(): Promise<boolean | 'duplicate_phone'> {
   try {
     const { supabase } = await import('../../lib/supabase');
-    const { data: authData } = await supabase.auth.getUser();
+    const { data: authData } = await getSessionUser();
     const user = authData?.user;
     if (!user) return false;
 

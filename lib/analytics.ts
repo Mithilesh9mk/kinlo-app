@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { categoryMeta } from './categories';
+import { getSessionUser } from './currentUser';
 
 /**
  * Real spending analytics, derived from the transaction ledger AND
@@ -436,7 +437,7 @@ export async function fetchAnalytics(preset: WindowPreset): Promise<AnalyticsDat
     hasAnyData: false,
   };
 
-  const { data: authData } = await supabase.auth.getUser();
+  const { data: authData } = await getSessionUser();
   const userId = authData?.user?.id;
   if (!userId) return empty;
 

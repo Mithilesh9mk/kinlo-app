@@ -22,6 +22,7 @@ import { SproutCompare } from '../../components/sprout/SproutCompare';
 import { useSprout } from '../../lib/sprout/useSprout';
 import { fetchFriendSprout, type FriendSprout } from '../../lib/sprout/friends';
 import { friendlyError, logError } from '../../lib/friendlyError';
+import { getSessionUser } from '../../lib/currentUser';
 
 // Transaction with exact Date tags for mindful timeline filtering
 interface Transaction {
@@ -161,7 +162,7 @@ export default function FriendDetailScreen() {
       async function fetchLiveTransactions() {
       try {
         const { supabase } = await import('../../lib/supabase');
-        const { data: authData } = await supabase.auth.getUser();
+        const { data: authData } = await getSessionUser();
         const userId = authData?.user?.id;
         if (!userId) {
           throw new Error('You appear to be signed out. Sign in again to see this balance.');
@@ -547,8 +548,7 @@ export default function FriendDetailScreen() {
     if (nudgeSending || !friendId) return;
     setNudgeSending(true);
     try {
-      const { supabase } = await import('../../lib/supabase');
-      const { data: authData } = await supabase.auth.getUser();
+      const { data: authData } = await getSessionUser();
       const senderName = authData?.user?.user_metadata?.full_name || 'Someone';
 
       const result = await sendDebtNudge(friendId, senderName);
@@ -611,8 +611,7 @@ export default function FriendDetailScreen() {
 
     if (tx.addedBy === 'You') {
       try {
-        const { supabase } = await import('../../lib/supabase');
-        const { data: authData } = await supabase.auth.getUser();
+        const { data: authData } = await getSessionUser();
         const currentUserId = authData?.user?.id;
 
         // One call: the status change and the rebuild of every affected pair

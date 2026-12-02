@@ -11,6 +11,7 @@ import { useToast } from '../../components/Toast';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { AnimatedListItem } from '../../components/AnimatedListItem';
 import { friendlyError, logError } from '../../lib/friendlyError';
+import { getSessionUser } from '../../lib/currentUser';
 
 interface Contact {
   id: string;
@@ -46,8 +47,7 @@ export default function CreateCircleMembersScreen() {
   useEffect(() => {
     const fetchContacts = async () => {
       try {
-        const { supabase } = await import('../../lib/supabase');
-        const { data: { user } } = await supabase.auth.getUser();
+        const { data: { user } } = await getSessionUser();
         if (!user) return;
         const users = await getRelatedUsers(user.id, 'id, full_name, avatar_url');
         if (users) {

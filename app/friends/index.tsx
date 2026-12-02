@@ -14,6 +14,7 @@ import { AnimatedListItem } from '../../components/AnimatedListItem';
 import { Avatar } from '../../components/Avatar';
 import { SkeletonListRow } from '../../components/Skeleton';
 import { formatINR, tabularNums } from '../../lib/format';
+import { getSessionUser } from '../../lib/currentUser';
 
 interface Friend {
   id: string;
@@ -59,7 +60,7 @@ export default function FriendsScreen() {
   const addMatchAsFriend = async (match: ContactMatch) => {
     setAddingMatchId(match.id);
     try {
-      const { data: authData } = await supabase.auth.getUser();
+      const { data: authData } = await getSessionUser();
       if (!authData?.user) {
         showToast('Please sign in again to add friends');
         return;

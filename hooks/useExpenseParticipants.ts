@@ -4,6 +4,7 @@ import { useExpense, Participant } from '../context/ExpenseContext';
 import { supabase } from '../lib/supabase';
 import { loadLastUsedRecipients, RecentFriend } from '../lib/expenseLastUsed';
 import { getRelatedUsers } from '../lib/friendFetcher';
+import { getSessionUser } from '../lib/currentUser';
 
 export interface RecentCircle {
   id: string;
@@ -71,7 +72,7 @@ export function useExpenseParticipants({
 
     // Fetch real members from DB
     try {
-      const { data: authData } = await supabase.auth.getUser();
+      const { data: authData } = await getSessionUser();
       const youId = authData?.user?.id;
 
       const { data, error } = await supabase
@@ -133,7 +134,7 @@ export function useExpenseParticipants({
         let youId = 'you';
         let youAvatarUri: string | undefined;
         try {
-          const { data: authData } = await supabase.auth.getUser();
+          const { data: authData } = await getSessionUser();
           if (authData?.user?.id) {
             youId = authData.user.id;
           }
@@ -165,7 +166,7 @@ export function useExpenseParticipants({
     let cancelled = false;
     (async () => {
       try {
-        const uid = (await supabase.auth.getUser()).data.user?.id;
+        const uid = (await getSessionUser()).data.user?.id;
         if (!uid) return;
         const last = await loadLastUsedRecipients(uid);
         const related = await getRelatedUsers(uid, 'id, full_name, avatar_url', true);

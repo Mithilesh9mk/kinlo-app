@@ -6,6 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AnimatedPressable } from './AnimatedPressable';
 import { supabase } from '../lib/supabase';
 import { normalizePhoneSuffix } from '../lib/contactsSync';
+import { getSessionUser } from '../lib/currentUser';
 
 type Props = {
   onSaved?: (phone: string) => void;
@@ -46,7 +47,7 @@ export function AddNumberCard({ onSaved, className = "" }: Props) {
 
   const check = useCallback(async () => {
     try {
-      const { data: authData } = await supabase.auth.getUser();
+      const { data: authData } = await getSessionUser();
       const uid = authData?.user?.id;
       if (!uid) throw new Error('no user');
       const { data, error: qErr } = await supabase.from('users').select('phone_number').eq('id', uid).single();
@@ -73,7 +74,7 @@ export function AddNumberCard({ onSaved, className = "" }: Props) {
     setError('');
     setSaving(true);
     try {
-      const { data: authData } = await supabase.auth.getUser();
+      const { data: authData } = await getSessionUser();
       const uid = authData?.user?.id;
       if (!uid) throw new Error('no user');
       const { error: uErr } = await supabase.from('users').update({ phone_number: trimmed }).eq('id', uid);

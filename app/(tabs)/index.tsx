@@ -24,6 +24,7 @@ import { OfflineBanner } from '../../components/OfflineBanner';
 import { FirstRunHintCard } from '../../components/FirstRunHintCard';
 import { useFirstRunHints } from '../../lib/useFirstRunHints';
 import { formatINR, tabularNums } from '../../lib/format';
+import { getSessionUser } from '../../lib/currentUser';
 
 interface Friend {
   id: string;
@@ -135,7 +136,7 @@ export default function HomeScreen() {
   useEffect(() => {
     async function loadUserName() {
       try {
-        const { data: authData } = await supabase.auth.getUser();
+        const { data: authData } = await getSessionUser();
         const userId = authData?.user?.id;
         if (!userId) return;
         const { data } = await supabase
@@ -281,7 +282,7 @@ export default function HomeScreen() {
       // once there is activity. Failure leaves it null (step shown as not done).
       if (recent.length === 0) {
         try {
-          const { data: authData } = await supabase.auth.getUser();
+          const { data: authData } = await getSessionUser();
           const uid = authData?.user?.id;
           if (uid) {
             const { count, error } = await supabase
@@ -305,7 +306,7 @@ export default function HomeScreen() {
   }, [markLoad]);
 
   const fetchRecentActivityLive = useCallback(async (): Promise<RecentActivity[]> => {
-      const { data: authData } = await supabase.auth.getUser();
+      const { data: authData } = await getSessionUser();
       const userId = authData?.user?.id;
       if (!userId) return [];
 
@@ -489,7 +490,7 @@ export default function HomeScreen() {
   // already applied to fetchRecentActivity above; this tile still had the
   // broken version.
   const fetchSpendSince = useCallback(async (sinceISO: string): Promise<number> => {
-    const { data: authData } = await supabase.auth.getUser();
+    const { data: authData } = await getSessionUser();
     const userId = authData?.user?.id;
     if (!userId) return 0;
 

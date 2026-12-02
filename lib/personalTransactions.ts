@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import { newTransactionId } from './idempotency';
 import { getDeviceId } from './deviceId';
+import { getSessionUser } from './currentUser';
 
 /**
  * Data access for personal (non-split) expenses — see
@@ -279,7 +280,7 @@ export interface SaveInput {
 
 /** Upsert on a client-minted id (see lib/idempotency.ts) — a retry overwrites, never duplicates. */
 export async function savePersonalTransaction(input: SaveInput): Promise<void> {
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getSessionUser();
   if (!user) throw new Error('Not signed in');
 
   // sourceImagePath/rawOcrText/confidence/source are left as `undefined` (not
@@ -316,7 +317,7 @@ export async function savePersonalTransaction(input: SaveInput): Promise<void> {
  * one rule, same class of bug lib/balances.ts's header warns about.
  */
 export async function fetchPersonalLogStreak(): Promise<{ days: number; lastDate: string | null }> {
-  const { data: authData } = await supabase.auth.getUser();
+  const { data: authData } = await getSessionUser();
   if (!authData?.user) return { days: 0, lastDate: null };
 
   const { data, error } = await supabase

@@ -17,6 +17,7 @@ import { useAlert } from './AppAlert';
 import { QrCodeView } from './QrCodeView';
 import { getMyInvite, parseInviteToken, inviteShareMessage } from '../lib/friendInvites';
 import { shareInviteQrImage, scanInviteFromPhoto } from '../lib/qrImage';
+import { getSessionUser } from '../lib/currentUser';
 
 interface AddFriendModalProps {
   isOpen: boolean;
@@ -69,7 +70,7 @@ export default function AddFriendModal({ isOpen, onClose, onSuccess }: AddFriend
     setOwnPhoneState('checking');
     (async () => {
       try {
-        const { data: authData } = await supabase.auth.getUser();
+        const { data: authData } = await getSessionUser();
         const uid = authData?.user?.id;
         if (!uid) throw new Error('no user');
         const { data, error } = await supabase.from('users').select('phone_number').eq('id', uid).single();
@@ -113,7 +114,7 @@ export default function AddFriendModal({ isOpen, onClose, onSuccess }: AddFriend
     setOwnPhoneError('');
     setIsSavingOwnPhone(true);
     try {
-      const { data: authData } = await supabase.auth.getUser();
+      const { data: authData } = await getSessionUser();
       const uid = authData?.user?.id;
       if (!uid) throw new Error('no user');
       const { error } = await supabase.from('users').update({ phone_number: trimmed }).eq('id', uid);
@@ -282,7 +283,7 @@ export default function AddFriendModal({ isOpen, onClose, onSuccess }: AddFriend
         // This friend has no account yet, so the row is a placeholder. RLS
         // requires both flags: is_placeholder proves it isn't claiming someone
         // else's identity, and created_by is what scopes it to your directory.
-        const { data: creatorAuth } = await supabase.auth.getUser();
+        const { data: creatorAuth } = await getSessionUser();
         const creatorId = creatorAuth?.user?.id;
 
         if (!creatorId) {
@@ -317,7 +318,7 @@ export default function AddFriendModal({ isOpen, onClose, onSuccess }: AddFriend
       }
 
       // Link as friends in friendships table to ensure they show up in friends list immediately
-      const { data: authData } = await supabase.auth.getUser();
+      const { data: authData } = await getSessionUser();
       if (authData?.user) {
         const { error: friendshipErr } = await supabase
           .from('friendships')

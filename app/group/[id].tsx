@@ -26,6 +26,7 @@ import { OfflineBanner } from '../../components/OfflineBanner';
 import { formatINR, tabularNums } from '../../lib/format';
 import GroupInviteModal from '../../components/GroupInviteModal';
 import { friendlyError, logError } from '../../lib/friendlyError';
+import { getSessionUser } from '../../lib/currentUser';
 
 // DB-native category ids, matching the `category` column values this screen
 // already maps to labels below — not create.tsx's own UI ids (which get
@@ -194,7 +195,7 @@ export default function GroupDetailScreen() {
       async function fetchLiveGroupData() {
         try {
           const { supabase } = await import('../../lib/supabase');
-          const { data: authData } = await supabase.auth.getUser();
+          const { data: authData } = await getSessionUser();
           const currentUserId = authData?.user?.id;
           if (!currentUserId) {
             throw new Error('You appear to be signed out. Sign in again to see this circle.');
@@ -832,7 +833,7 @@ export default function GroupDetailScreen() {
 
     try {
       const { supabase } = await import('../../lib/supabase');
-      const { data: authData } = await supabase.auth.getUser();
+      const { data: authData } = await getSessionUser();
       const userId = authData?.user?.id;
 
       // Real auth check - creator path vs non-creator path

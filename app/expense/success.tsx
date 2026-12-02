@@ -16,6 +16,7 @@ import { useToast } from '../../components/Toast';
 import { sendDebtNudge, describeNudgeResult } from '../../lib/debtNudges';
 import { getMyInvite } from '../../lib/friendInvites';
 import { inviteForOwedMessage } from '../../lib/inviteMessage';
+import { getSessionUser } from '../../lib/currentUser';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -320,7 +321,7 @@ export default function SuccessScreen() {
     if (reminding || !remindId) return;
     setReminding(true);
     try {
-      const { data: authData } = await supabase.auth.getUser();
+      const { data: authData } = await getSessionUser();
       const senderName = authData?.user?.user_metadata?.full_name || 'Someone';
       const result = await sendDebtNudge(remindId, senderName);
       if (result.reason === 'unreachable' && mountedRef.current) setIsPlaceholder(true);
