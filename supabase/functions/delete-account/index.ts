@@ -161,7 +161,7 @@ serve(async (req) => {
 
     return json({ ok: true, storage_removed: storageRemoved, storage_failed: storageFailed })
   } catch (error) {
-    console.error('delete-account error:', error)
-    return json({ ok: false, code: 'error', error: (error as Error).message }, 500)
+    console.error('delete-account error:', (error as Error)?.message)
+    return json({ ok: false, code: 'error', error: 'Could not delete the account right now' }, 500)
   }
 })
