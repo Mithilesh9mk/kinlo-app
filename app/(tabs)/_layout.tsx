@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Tabs } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
-import { Pressable, Platform, StyleSheet, View, type ColorValue, type LayoutChangeEvent } from 'react-native';
+import { Pressable, StyleSheet, View, type ColorValue, type LayoutChangeEvent } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -10,6 +10,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { TAB_BAR_HEIGHT, useTabBarBottom } from '../../hooks/useTabBarBottom';
 
 const ACTIVE = '#004c22';
 const INACTIVE = '#707a6f';
@@ -177,6 +178,7 @@ const TAB_ROUTES = ['index', 'groups', 'analytics', 'profile'];
 
 export default function TabLayout() {
   const [activeIndex, setActiveIndex] = useState(0);
+  const { bottom } = useTabBarBottom();
   return (
     <Tabs
       screenListeners={{
@@ -193,7 +195,7 @@ export default function TabLayout() {
         tabBarShowLabel: true,
         tabBarActiveTintColor: ACTIVE,
         tabBarInactiveTintColor: INACTIVE,
-        tabBarStyle: styles.tabBar,
+        tabBarStyle: [styles.tabBar, { bottom }],
         tabBarLabelStyle: styles.tabLabel,
         tabBarBackground: () => <SlidingTabPill activeIndex={activeIndex} />,
         tabBarButton: (props) => <TabBarButton {...props} />,
@@ -263,8 +265,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     start: 26,
     end: 26,
-    bottom: Platform.OS === 'ios' ? 26 : 16,
-    height: 64,
+    // `bottom` is applied in TabLayout from the device's safe-area inset.
+    height: TAB_BAR_HEIGHT,
     borderRadius: 999,
     backgroundColor: 'rgba(252, 249, 244, 0.94)',
     borderTopWidth: 0,
