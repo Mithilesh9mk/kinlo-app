@@ -3,6 +3,18 @@
 Preview updates published with EAS Update. Newest first. Production has never received one of these.
 
 
+## 2026-12-02: Tab bar lifted above the phone's navigation bar (PR #33)
+
+- Update group: `a8a7ff86-2c13-4865-9058-22d23298cb2f`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/a8a7ff86-2c13-4865-9058-22d23298cb2f))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0` (fingerprint checked).
+- Built from master commit `69e5708` in a temporary LF clone (deleted after), with the usual publish-only `app.json` omission. 166 tests passed and `tsc` was clean.
+- Rollback target: `b59cb5b3-b998-4706-8522-c25bf84f9cf1` (PR #31 faster screen loads).
+
+```powershell
+npx eas-cli update:republish --group b59cb5b3-b998-4706-8522-c25bf84f9cf1 --destination-branch preview --non-interactive
+```
+
 ## 2026-12-02: Faster screen loads, history and balance refreshes (PR #31)
 
 - Update group: `b59cb5b3-b998-4706-8522-c25bf84f9cf1`
