@@ -1,7 +1,13 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, ReactNode } from 'react';
+import { AppState } from 'react-native';
 import { supabase } from '../lib/supabase';
 import { fetchBalances, FriendBalance } from '../lib/balances';
 import { friendlyError, logError } from '../lib/friendlyError';
+import { markDataChanged, resetDataFreshness } from '../lib/dataFreshness';
+
+// One ledger rewrite changes many rows, so realtime events arrive in bursts.
+// Wait for the burst to settle and refetch once.
+const REALTIME_DEBOUNCE_MS = 500;
 
 /**
  * Holds the balance snapshot for the whole app.
@@ -53,31 +59,103 @@ export const GlobalBalancesProvider = ({ children }: { children: ReactNode }) =>
     }
   }, []);
 
+  // Only fetch and subscribe while signed in. The session is read locally;
+  // the listener only sets state (no supabase calls inside it).
+  const [signedIn, setSignedIn] = useState(false);
   useEffect(() => {
+    let active = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (active) setSignedIn(!!data?.session);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      setSignedIn(!!session);
+    });
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!signedIn) {
+      // Signed out: drop the previous user's snapshot so it can't flash for the next one.
+      setTotalBalance(0);
+      setFriends([]);
+      setOutstanding([]);
+      setCachedAt(null);
+      setError(null);
+      setLoading(true);
+      resetDataFreshness();
+      return;
+    }
+
     refreshBalances();
 
     // The ledger is rewritten server-side by the recalculate RPCs, so react to
     // it directly rather than trying to predict when it changed.
-    const channel = supabase
-      .channel('public-changes')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'simplified_settlements' },
-        () => {
-          refreshBalances();
-        }
-      )
-      .subscribe();
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let inBackground = false;
+
+    const onLedgerChange = () => {
+      markDataChanged();
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        refreshBalances();
+      }, REALTIME_DEBOUNCE_MS);
+    };
+    const subscribe = () => {
+      if (channel) return;
+      channel = supabase
+        .channel('public-changes')
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'simplified_settlements' },
+          onLedgerChange
+        )
+        .subscribe();
+    };
+    const unsubscribe = () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (channel) {
+        supabase.removeChannel(channel);
+        channel = null;
+      }
+    };
+
+    subscribe();
+
+    // No socket while backgrounded; on return, resubscribe and catch up with
+    // one refresh for anything missed meanwhile.
+    const appStateSub = AppState.addEventListener('change', state => {
+      if (state === 'background') {
+        inBackground = true;
+        unsubscribe();
+      } else if (state === 'active' && inBackground) {
+        inBackground = false;
+        subscribe();
+        markDataChanged();
+        refreshBalances();
+      }
+    });
 
     return () => {
-      supabase.removeChannel(channel);
+      appStateSub.remove();
+      unsubscribe();
     };
-  }, [refreshBalances]);
+  }, [signedIn, refreshBalances]);
+
+  const value = useMemo(
+    () => ({ totalBalance, friends, outstanding, loading, error, cachedAt, refreshBalances }),
+    [totalBalance, friends, outstanding, loading, error, cachedAt, refreshBalances]
+  );
 
   return (
-    <GlobalBalancesContext.Provider
-      value={{ totalBalance, friends, outstanding, loading, error, cachedAt, refreshBalances }}
-    >
+    <GlobalBalancesContext.Provider value={value}>
       {children}
     </GlobalBalancesContext.Provider>
   );
