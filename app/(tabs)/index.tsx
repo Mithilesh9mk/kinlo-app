@@ -4,6 +4,7 @@ import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { AnimatedListItem } from '../../components/AnimatedListItem';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTabBarBottom } from '../../hooks/useTabBarBottom';
 import { useRouter, useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Contacts from 'expo-contacts/legacy';
@@ -116,6 +117,7 @@ const FriendChip = React.memo(function FriendChip({
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
+  const { reserved: tabBarReserved } = useTabBarBottom();
   const router = useRouter();
   const { totalBalance, outstanding: balanceRows, loading: balancesLoading, error: balancesError, cachedAt: balancesCachedAt, refreshBalances } = useGlobalBalances();
   // The context keeps the previous snapshot when a refresh fails, so `error`
@@ -804,7 +806,7 @@ export default function HomeScreen() {
 
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingBottom: 120 }}
+        contentContainerStyle={{ paddingBottom: tabBarReserved + 40 }}
         keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#004c22" />
@@ -1277,7 +1279,8 @@ export default function HomeScreen() {
       {/* Floating Action Button with a small pop-out: Add expense / Settle up */}
       <AnimatedPressable
         onPress={() => setIsFabMenuOpen(true)}
-        className="absolute bottom-[100px] right-6 w-16 h-16 rounded-2xl bg-primary items-center justify-center shadow-lg z-30"
+        className="absolute right-6 w-16 h-16 rounded-2xl bg-primary items-center justify-center shadow-lg z-30"
+        style={{ bottom: tabBarReserved + 20 }}
         accessibilityRole="button"
         accessibilityLabel="Add expense or settle up"
         accessibilityState={{ expanded: isFabMenuOpen }}
@@ -1292,7 +1295,7 @@ export default function HomeScreen() {
           accessibilityRole="button"
           accessibilityLabel="Close menu"
         />
-        <View className="absolute right-6 bottom-[176px] bg-background rounded-2xl shadow-lg overflow-hidden" style={{ minWidth: 190 }}>
+        <View className="absolute right-6 bg-background rounded-2xl shadow-lg overflow-hidden" style={{ minWidth: 190, bottom: tabBarReserved + 96 }}>
           <AnimatedPressable
             onPress={() => { setIsFabMenuOpen(false); router.push('/expense/amount'); }}
             className="flex-row items-center px-4 border-b border-outline-variant/30"

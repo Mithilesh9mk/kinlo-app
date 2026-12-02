@@ -8,6 +8,7 @@ import { AVATAR_PRESETS, presetValue, parsePreset } from '../../lib/avatarPreset
 import { MaterialIcons } from '@expo/vector-icons';
 import { Skeleton } from '../../components/Skeleton';
 import { useSafeAreaInsets, SafeAreaView } from 'react-native-safe-area-context';
+import { useTabBarBottom } from '../../hooks/useTabBarBottom';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import Constants from 'expo-constants';
@@ -98,6 +99,7 @@ function NotBuiltYet({ label }: { label: string }) {
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
+  const { reserved: tabBarReserved } = useTabBarBottom();
   const router = useRouter();
   const { showAlert } = useAlert();
 
@@ -768,7 +770,7 @@ export default function ProfileScreen() {
         ref={profileScrollRef}
         className="flex-1"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingBottom: 120 }}
+        contentContainerStyle={{ paddingBottom: tabBarReserved + 40 }}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#004c22" />
         }

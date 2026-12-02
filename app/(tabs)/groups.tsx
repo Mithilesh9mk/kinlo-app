@@ -1,10 +1,11 @@
 ﻿import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { View, Text, ScrollView, Image, TextInput, Platform, RefreshControl } from 'react-native';
+import { View, Text, ScrollView, Image, TextInput, RefreshControl } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Skeleton, SkeletonCircle } from '../../components/Skeleton';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { AnimatedListItem } from '../../components/AnimatedListItem';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTabBarBottom } from '../../hooks/useTabBarBottom';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { fetchBalanceRows, groupBalanceMap, groupOverallAdjustedMap } from '../../lib/balances';
 import { formatINR, tabularNums } from '../../lib/format';
@@ -45,6 +46,7 @@ const formatAbs = (n: number) => formatINR(Math.abs(n), { decimals: Math.abs(n) 
 
 export default function GroupsScreen() {
   const insets = useSafeAreaInsets();
+  const { reserved: tabBarReserved } = useTabBarBottom();
   const router = useRouter();
   const params = useLocalSearchParams();
 
@@ -277,7 +279,7 @@ export default function GroupsScreen() {
 
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingBottom: 184 }}
+        contentContainerStyle={{ paddingBottom: tabBarReserved + 104 }}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#004c22" />
         }
@@ -505,7 +507,7 @@ export default function GroupsScreen() {
       <AnimatedPressable
         onPress={handleCreateGroupPress}
         className="absolute right-6 w-16 h-16 rounded-2xl bg-primary items-center justify-center shadow-lg z-30"
-        style={{ bottom: (Platform.OS === 'ios' ? 26 : 16) + 64 + 16 }}
+        style={{ bottom: tabBarReserved + 16 }}
       >
         <MaterialIcons name="group-add" size={32} color="white" />
       </AnimatedPressable>

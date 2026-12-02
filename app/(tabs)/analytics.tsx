@@ -5,6 +5,7 @@ import { Skeleton, SkeletonCard } from '../../components/Skeleton';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { AnimatedListItem } from '../../components/AnimatedListItem';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTabBarBottom } from '../../hooks/useTabBarBottom';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { fetchAnalytics, AnalyticsData, SpendScope, WindowPreset } from '../../lib/analytics';
 import { categoryMeta } from '../../lib/categories';
@@ -43,6 +44,7 @@ const BAR_GRAIN: Record<WindowPreset, string> = { '1w': 'day', '1m': 'week', '6m
 
 export default function AnalyticsScreen() {
   const insets = useSafeAreaInsets();
+  const { reserved: tabBarReserved } = useTabBarBottom();
   const router = useRouter();
 
   const [data, setData] = useState<AnalyticsData | null>(null);
@@ -285,7 +287,7 @@ export default function AnalyticsScreen() {
       return (
         <View className="flex-1 bg-background">
           {Header}
-          <ScrollView className="flex-1" contentContainerStyle={{ paddingBottom: 120 }} scrollEnabled={false}>
+          <ScrollView className="flex-1" contentContainerStyle={{ paddingBottom: tabBarReserved + 40 }} scrollEnabled={false}>
             <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }], gap: 18 }} className="px-5 pt-6 max-w-xl mx-auto w-full">
               {Toggles}
               <View>{LoadingSkeleton}</View>
@@ -401,7 +403,7 @@ export default function AnalyticsScreen() {
 
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingBottom: 120 }}
+        contentContainerStyle={{ paddingBottom: tabBarReserved + 40 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={COLORS.primary} />}
       >
         {/* Explicit gap rather than a `space-y-*` class — that utility did not
