@@ -7,6 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../../lib/supabase';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { useAlert } from '../../components/AppAlert';
+import { getSessionUser } from '../../lib/currentUser';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -102,7 +103,7 @@ export default function NameSetupScreen() {
       // Update phone number and name in Supabase
       const saveStartedAt = new Date().toISOString();
       try {
-        const { data: authData } = await supabase.auth.getUser();
+        const { data: authData } = await getSessionUser();
         if (authData?.user) {
            // supabase-js RETURNS errors rather than throwing them, so the
            // catch below never sees a rejected write. This used to discard

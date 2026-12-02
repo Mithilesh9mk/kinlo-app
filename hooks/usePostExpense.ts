@@ -14,6 +14,7 @@ import { saveLastUsedRecipients } from '../lib/expenseLastUsed';
 import { friendlyError, logError } from '../lib/friendlyError';
 import { useSplitComputation } from './useSplitComputation';
 import { withTimeout, runPostSave, TimeoutError, SAVE_TIMEOUT_MS, AUTH_TIMEOUT_MS, FOLLOW_UP_TIMEOUT_MS } from '../lib/postSaveFlow';
+import { getSessionUser } from '../lib/currentUser';
 
 /**
  * Saves the expense being built. This is split.tsx's old handleFinish, moved
@@ -52,7 +53,7 @@ export function usePostExpense({ repeat, closeSheets }: { repeat: RepeatFrequenc
 
     try {
       // 1. Get authenticated user
-      const { data: authData } = await withTimeout(supabase.auth.getUser(), AUTH_TIMEOUT_MS, 'getUser');
+      const { data: authData } = await withTimeout(getSessionUser(), AUTH_TIMEOUT_MS, 'getUser');
       const currentUser = authData?.user;
 
       if (!currentUser) {

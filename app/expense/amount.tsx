@@ -18,6 +18,7 @@ import type { RepeatFrequency } from '../../lib/recurringExpenses';
 import { useExpenseParticipants } from '../../hooks/useExpenseParticipants';
 import { usePostExpense } from '../../hooks/usePostExpense';
 import { useSplitComputation, isSamePerson } from '../../hooks/useSplitComputation';
+import { getSessionUser } from '../../lib/currentUser';
 
 /**
  * Module scope, NOT inside AmountScreen: a component declared in the body is a
@@ -213,7 +214,7 @@ export default function AmountScreen() {
         setLoadError(false);
         setIsLoading(true);
         try {
-          const { data: { user } } = await supabase.auth.getUser();
+          const { data: { user } } = await getSessionUser();
           if (!user) throw new Error('Not signed in');
 
           const { data: tx, error: txError } = await supabase

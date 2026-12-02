@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { markDataChanged } from './dataFreshness';
 
 /**
  * Rebuilds the simplified_settlements ledger.
@@ -20,6 +21,7 @@ export async function recalculateGroupSettlements(groupId: string) {
   const { error } = await supabase.rpc('recalculate_group_settlements', {
     p_group_id: groupId,
   });
+  markDataChanged();
   if (error) {
     console.error('Failed to recalculate group settlements:', error.message);
   }
@@ -30,6 +32,7 @@ export async function recalculatePairSettlements(otherUserId: string) {
   const { error } = await supabase.rpc('recalculate_pair_settlements', {
     p_other_user: otherUserId,
   });
+  markDataChanged();
   if (error) {
     console.error('Failed to recalculate 1-on-1 settlements:', error.message);
   }
@@ -55,6 +58,7 @@ export async function setGroupSimplification(groupId: string, simplify: boolean)
     p_group_id: groupId,
     p_simplify: simplify,
   });
+  markDataChanged();
   if (error) {
     console.error('Failed to change group simplification:', error.message);
   }
@@ -87,6 +91,7 @@ export async function voidTransaction(transactionId: string) {
   const { error } = await supabase.rpc('void_transaction', {
     p_transaction_id: transactionId,
   });
+  markDataChanged();
   if (error) {
     console.error('Failed to void transaction:', error.message);
   }
@@ -153,6 +158,7 @@ export async function recordExpense(params: {
     p_payers: params.payers ?? null,
     p_expected_updated_at: params.expectedUpdatedAt ?? null,
   });
+  markDataChanged();
   if (error) {
     console.error('Failed to record expense:', error.message);
   }
@@ -200,6 +206,7 @@ export async function recordSettlement(params: {
     p_group_id: params.groupId ?? null,
     p_settles: params.settlesTransactionId ?? null,
   });
+  markDataChanged();
   if (error) {
     console.error('Failed to record settlement:', error.message);
   }

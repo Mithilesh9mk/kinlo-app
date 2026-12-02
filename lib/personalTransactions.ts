@@ -1,6 +1,8 @@
 import { supabase } from './supabase';
 import { newTransactionId } from './idempotency';
 import { getDeviceId } from './deviceId';
+import { getSessionUser } from './currentUser';
+import { markDataChanged } from './dataFreshness';
 
 /**
  * Data access for personal (non-split) expenses — see
@@ -279,7 +281,7 @@ export interface SaveInput {
 
 /** Upsert on a client-minted id (see lib/idempotency.ts) — a retry overwrites, never duplicates. */
 export async function savePersonalTransaction(input: SaveInput): Promise<void> {
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getSessionUser();
   if (!user) throw new Error('Not signed in');
 
   // sourceImagePath/rawOcrText/confidence/source are left as `undefined` (not
@@ -305,6 +307,7 @@ export async function savePersonalTransaction(input: SaveInput): Promise<void> {
     edited_fields: input.editedFields ?? [],
     updated_at: new Date().toISOString(),
   });
+  markDataChanged();
 
   if (error) throw error;
 }
@@ -316,7 +319,7 @@ export async function savePersonalTransaction(input: SaveInput): Promise<void> {
  * one rule, same class of bug lib/balances.ts's header warns about.
  */
 export async function fetchPersonalLogStreak(): Promise<{ days: number; lastDate: string | null }> {
-  const { data: authData } = await supabase.auth.getUser();
+  const { data: authData } = await getSessionUser();
   if (!authData?.user) return { days: 0, lastDate: null };
 
   const { data, error } = await supabase
@@ -333,17 +336,27 @@ export async function fetchPersonalLogStreak(): Promise<{ days: number; lastDate
 }
 
 export async function listPersonalTransactions(opts?: { since?: Date }): Promise<PersonalTransaction[]> {
-  let query = supabase
-    .from('personal_transactions')
-    .select('*')
-    .neq('status', 'voided')
-    .order('occurred_at', { ascending: false });
+  // Read in blocks of 1000 so PostgREST's default row cap can never silently
+  // cut the list (and the CSV export built from it) short.
+  const PAGE = 1000;
+  const rows: Row[] = [];
+  for (let from = 0; ; from += PAGE) {
+    let query = supabase
+      .from('personal_transactions')
+      .select('*')
+      .neq('status', 'voided')
+      .order('occurred_at', { ascending: false })
+      .order('id')
+      .range(from, from + PAGE - 1);
 
-  if (opts?.since) query = query.gte('occurred_at', opts.since.toISOString());
+    if (opts?.since) query = query.gte('occurred_at', opts.since.toISOString());
 
-  const { data, error } = await query;
-  if (error) throw error;
-  return (data as Row[]).map(fromRow);
+    const { data, error } = await query;
+    if (error) throw error;
+    rows.push(...((data ?? []) as Row[]));
+    if (!data || data.length < PAGE) break;
+  }
+  return rows.map(fromRow);
 }
 
 /**
@@ -408,6 +421,7 @@ export async function voidPersonalTransaction(id: string): Promise<void> {
     .from('personal_transactions')
     .update({ status: 'voided', updated_at: new Date().toISOString() })
     .eq('id', id);
+  markDataChanged();
 
   if (error) throw error;
 }

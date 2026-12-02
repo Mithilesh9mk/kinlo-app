@@ -10,6 +10,7 @@ import { useSprout } from '../lib/sprout/useSprout';
 import { supabase } from '../lib/supabase';
 import { useToast } from '../components/Toast';
 import { sendDebtNudge, describeNudgeResult } from '../lib/debtNudges';
+import { getSessionUser } from '../lib/currentUser';
 
 /**
  * Confirmation after recording a payment.
@@ -94,7 +95,7 @@ export default function SettleSuccessScreen() {
     if (reminding) return;
     setReminding(true);
     try {
-      const { data: authData } = await supabase.auth.getUser();
+      const { data: authData } = await getSessionUser();
       const senderName = authData?.user?.user_metadata?.full_name || 'Someone';
       const result = await sendDebtNudge(friendId, senderName);
       showToast(describeNudgeResult(result, firstName));

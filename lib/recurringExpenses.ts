@@ -14,6 +14,7 @@ import { friendlyError, logError } from './friendlyError';
 import { recordExpense } from './recalculateSettlements';
 import { dispatchPushNotification } from './pushDispatcher';
 import { nextOccurrence, type ReminderRecurrence } from './recurrence';
+import { getSessionUser } from './currentUser';
 
 export type RepeatFrequency = 'weekly' | 'monthly' | 'yearly';
 
@@ -112,7 +113,7 @@ export type CreateRuleInput = {
  */
 export async function createRecurringRule(input: CreateRuleInput): Promise<string | null> {
   try {
-    const { data: auth } = await supabase.auth.getUser();
+    const { data: auth } = await getSessionUser();
     const uid = auth?.user?.id;
     if (!uid) return 'Your session has ended. Please sign in again.';
     const today = new Date();
@@ -187,7 +188,7 @@ export async function runDueRecurring(): Promise<number> {
   running = true;
   let created = 0;
   try {
-    const { data: auth } = await supabase.auth.getUser();
+    const { data: auth } = await getSessionUser();
     const me = auth?.user;
     if (!me) return 0;
 

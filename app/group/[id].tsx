@@ -26,6 +26,8 @@ import { OfflineBanner } from '../../components/OfflineBanner';
 import { formatINR, tabularNums } from '../../lib/format';
 import GroupInviteModal from '../../components/GroupInviteModal';
 import { friendlyError, logError } from '../../lib/friendlyError';
+import { getSessionUser } from '../../lib/currentUser';
+import { HISTORY_PAGE_SIZE, selectByIds } from '../../lib/historyPaging';
 
 // DB-native category ids, matching the `category` column values this screen
 // already maps to labels below — not create.tsx's own UI ids (which get
@@ -66,6 +68,83 @@ interface Transaction {
   myShare?: number;
 }
 
+const GROUP_TX_SELECT = `
+  id,
+  amount,
+  description,
+  category,
+  paid_by,
+  created_at,
+  status,
+  type,
+  transaction_splits (user_id, share_amount)
+`;
+
+// Every expense in the circle, just the columns the spend totals need. Read in
+// blocks of 1000 so PostgREST's default row cap can never silently cut the
+// totals short.
+async function fetchGroupSpendRows(
+  supabase: any,
+  groupId: string,
+): Promise<{ rows: any[]; error: { message: string } | null }> {
+  const PAGE = 1000;
+  const rows: any[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from('transactions')
+      .select('amount, paid_by, status, type, transaction_splits (user_id, share_amount)')
+      .eq('group_id', groupId)
+      .order('id')
+      .range(from, from + PAGE - 1);
+    if (error) return { rows, error };
+    rows.push(...(data || []));
+    if (!data || data.length < PAGE) break;
+  }
+  return { rows, error: null };
+}
+
+function formatGroupTx(t: any, currentUserId: string, payerNames: Record<string, string>): Transaction {
+    const isPayerMe = t.paid_by === currentUserId;
+    const splits = t.transaction_splits || [];
+    
+    // Share calculation
+    let shareAmt = 0;
+    const mySplit = splits.find((s: any) => s.user_id === currentUserId);
+    const myShareAmount = mySplit ? Number(mySplit.share_amount) : 0;
+    
+    if (isPayerMe) {
+      const othersSplits = splits.filter((s: any) => s.user_id !== currentUserId);
+      shareAmt = othersSplits.reduce((sum: number, s: any) => sum + Number(s.share_amount), 0);
+    } else {
+      shareAmt = -myShareAmount;
+    }
+
+    const categoryIcons: Record<string, string> = {
+      'food': 'restaurant',
+      'travel': 'flight',
+      'home': 'home',
+      'other': 'receipt-long'
+    };
+    const isSettlement = (t as any).type === 'settlement';
+    const payerDisplayName = isPayerMe ? 'You' : (payerNames[t.paid_by] || 'Friend');
+
+    return {
+      id: t.id,
+      description: t.description,
+      totalAmount: Number(t.amount),
+      share: shareAmt,
+      myShare: myShareAmount,
+      paidBy: payerDisplayName,
+      paidByUserId: t.paid_by,
+      addedBy: payerDisplayName,
+      time: new Date(t.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+      icon: isSettlement ? 'payments' : (categoryIcons[t.category] || 'receipt-long'),
+      timestamp: new Date(t.created_at).getTime(),
+      status: t.status,
+      type: (t as any).type || 'expense'
+    };
+}
+
 interface GroupData {
   title: string;
   categoryLabel: string;
@@ -86,6 +165,99 @@ const ONE_DAY = 24 * 60 * 60 * 1000;
 
 
 type TimelineFilter = '30days' | '6months' | '1year' | 'all';
+
+// One history row. Memoized so paging in more rows or an unrelated state
+// change does not re-render every row already on screen.
+const GroupTxRow = React.memo(function GroupTxRow({
+  tx,
+  index,
+  onDelete,
+  onPress,
+}: {
+  tx: Transaction;
+  index: number;
+  onDelete: (tx: Transaction) => void;
+  onPress: (tx: Transaction) => void;
+}) {
+  const isVoided = tx.status === 'voided';
+  const isSettlementRow = tx.type === 'settlement';
+  // A settlement is money changing hands, not a new charge.
+  // Describing it as "you are owed" / "you owe" made settling
+  // look like it had created another debt.
+  const shareText = isVoided
+    ? 'Voided'
+    : isSettlementRow
+      ? 'Settled up'
+      : (tx.share > 0 ? `You are owed ${formatINR(tx.share)}` : tx.share < 0 ? `You owe ${formatINR(Math.abs(tx.share))}` : 'Settled');
+  const isYouPaid = tx.paidBy === 'You';
+  
+
+  return (
+    <AnimatedListItem index={index}>
+    <SwipeableRow
+      onDelete={() => onDelete(tx)}
+      disabled={isVoided}
+      confirmTitle="Void this expense?"
+      // Deliberately covers both outcomes: handleDeleteTx only
+      // voids when you added the expense, and otherwise sends a
+      // request to whoever did. Promising "balances update, this
+      // cannot be undone" would be false on that second path.
+      confirmMessage="If you added this, it will be voided and balances updated for everyone. If someone else did, they'll be asked to approve."
+      confirmLabel="Continue"
+    >
+    <AnimatedPressable
+      onPress={() => !isVoided && onPress(tx)}
+      className={`p-5 rounded-2xl flex-row items-center justify-between ${isVoided ? 'opacity-50' : ''}`}
+      style={{
+        backgroundColor: '#fefdfc',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.35)',
+        shadowColor: '#1c1917',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.04,
+        shadowRadius: 8,
+        elevation: 1,
+        marginBottom: 16
+      }}
+    >
+      <View className="flex-row items-center gap-4 flex-1">
+        <View className={`w-12 h-12 bg-surface-container rounded-xl items-center justify-center ${isVoided ? 'bg-outline-variant/30' : ''}`}>
+          <MaterialIcons name={tx.icon as any} size={24} color={isVoided ? "#9ca3af" : "#004c22"} />
+        </View>
+        <View className="flex-1 mr-2">
+          <Text className={`font-body-md font-semibold text-base ${isVoided ? 'text-outline line-through' : 'text-on-background'}`} numberOfLines={1}>
+            {isSettlementRow
+              ? (isYouPaid ? 'You made a payment' : `${tx.paidBy.split(' ')[0]} made a payment`)
+              : tx.description}
+          </Text>
+          <Text className="font-label-sm text-xs text-on-surface-variant mt-1" numberOfLines={1}>
+            {isSettlementRow ? `Payment • ${tx.time}` : `${tx.time} • Paid by ${tx.paidBy}`}
+            {!isSettlementRow && tx.status === 'settled' && ' • '}
+            {!isSettlementRow && tx.status === 'settled' && (
+              <Text className="text-primary font-bold">Settled</Text>
+            )}
+            {isVoided && ' • '}
+            {isVoided && (
+              <Text className="text-error font-bold tracking-tight">Voided by {tx.addedBy}</Text>
+            )}
+          </Text>
+        </View>
+      </View>
+      <View className="items-end justify-center">
+        <Text style={tabularNums} className={`font-body-md font-bold text-base ${
+          isVoided ? 'text-outline' : (isSettlementRow ? 'text-on-background' : tx.share > 0 ? 'text-primary' : tx.share < 0 ? 'text-error' : 'text-on-background')
+        }`}>{formatINR(tx.totalAmount)}</Text>
+        <Text style={tabularNums} className={`font-label-sm text-xs mt-1 font-semibold ${
+          isVoided ? 'text-outline' : (isSettlementRow ? 'text-primary' : tx.share > 0 ? 'text-primary' : tx.share < 0 ? 'text-error' : 'text-on-surface-variant')
+        }`}>
+          {shareText}
+        </Text>
+      </View>
+    </AnimatedPressable>
+    </SwipeableRow>
+    </AnimatedListItem>
+  );
+});
 
 export default function GroupDetailScreen() {
   const insets = useSafeAreaInsets();
@@ -156,6 +328,15 @@ export default function GroupDetailScreen() {
   const [selectedNewMemberIds, setSelectedNewMemberIds] = useState<string[]>([]);
   const [isAddingMembers, setIsAddingMembers] = useState(false);
   const [isInviteOpen, setIsInviteOpen] = useState(false);
+  // "Show more" for the history list: how many rows are loaded, and the names
+  // already resolved for them.
+  const [hasMoreTxs, setHasMoreTxs] = useState(false);
+  const [loadingMoreTxs, setLoadingMoreTxs] = useState(false);
+  const loadedTxCount = React.useRef(0);
+  // Bumped by every focus load; a Show more that started before it is discarded.
+  const loadGeneration = React.useRef(0);
+  const loadingMoreRef = React.useRef(false);
+  const payerNamesRef = React.useRef<Record<string, string>>({});
 
   // Own effect rather than folded into fetchLiveGroupData below — this also
   // needs to be callable on its own after an add/remove, without re-running
@@ -192,9 +373,10 @@ export default function GroupDetailScreen() {
   useFocusEffect(
     useCallback(() => {
       async function fetchLiveGroupData() {
+        loadGeneration.current += 1;
         try {
           const { supabase } = await import('../../lib/supabase');
-          const { data: authData } = await supabase.auth.getUser();
+          const { data: authData } = await getSessionUser();
           const currentUserId = authData?.user?.id;
           if (!currentUserId) {
             throw new Error('You appear to be signed out. Sign in again to see this circle.');
@@ -211,11 +393,38 @@ export default function GroupDetailScreen() {
             home: 'Home',
             food: 'Food',
           };
-          const { data: groupRow } = await supabase
-            .from('groups')
-            .select('title, category, simplify_debts')
-            .eq('id', groupId)
-            .maybeSingle();
+
+          // Independent reads run together. Only the newest page of expenses
+          // is fetched for the list; the spend totals come from a separate
+          // lightweight read of every live row, so paging never changes them.
+          // The balance comes from the ledger (below), not from either list.
+          // Read the settlements the database actually stores, rather than
+          // recomputing them here with a second (float-based) algorithm. The
+          // ledger is written atomically by recalculate_group_settlements();
+          // recomputing locally is what let the screen and the database show
+          // different numbers for the same group.
+          const [groupRes, txRes, ledgerRes, totalsRes] = await Promise.all([
+            supabase
+              .from('groups')
+              .select('title, category, simplify_debts')
+              .eq('id', groupId)
+              .maybeSingle(),
+            // One extra row tells us whether "Show more" has anything to load.
+            supabase
+              .from('transactions')
+              .select(GROUP_TX_SELECT)
+              .eq('group_id', groupId)
+              .order('created_at', { ascending: false })
+              .order('id')
+              .range(0, HISTORY_PAGE_SIZE),
+            supabase
+              .from('simplified_settlements')
+              .select('debtor_id, creditor_id, amount')
+              .eq('group_id', groupId),
+            fetchGroupSpendRows(supabase, groupId),
+          ]);
+
+          const groupRow = groupRes.data;
           if (groupRow) {
             setSimplifyDebts(groupRow.simplify_debts !== false);
             setGroupsData(prev => ({
@@ -229,239 +438,133 @@ export default function GroupDetailScreen() {
             }));
           }
 
-          // Query transactions for this specific group
-          const { data: txs, error } = await supabase
-            .from('transactions')
-            .select(`
-              id,
-              amount,
-              description,
-              category,
-              paid_by,
-              created_at,
-              status,
-              type,
-              transaction_splits (user_id, share_amount)
-            `)
-            .eq('group_id', groupId);
-
-          if (error) {
-            throw new Error(error.message);
+          if (txRes.error) {
+            throw new Error(txRes.error.message);
           }
+          if (ledgerRes.error) throw ledgerRes.error;
+          if (totalsRes.error) throw new Error(totalsRes.error.message);
 
-          if (txs) {
-            // Collect all payer user IDs so we can resolve names
-            const payerIds = new Set<string>();
-            for (const t of txs) {
-              if (t.paid_by !== currentUserId) payerIds.add(t.paid_by);
-            }
+          const allRows = txRes.data ?? [];
+          const txs = allRows.slice(0, HISTORY_PAGE_SIZE);
+          setHasMoreTxs(allRows.length > HISTORY_PAGE_SIZE);
+          loadedTxCount.current = txs.length;
+          loadGeneration.current += 1;
+          const ledger = ledgerRes.data;
 
-            // Fetch payer names in one batch
-            let payerNames: Record<string, string> = {};
-            if (payerIds.size > 0) {
-              const { data: payerProfiles } = await supabase
-                .from('users')
-                .select('id, full_name')
-                .in('id', [...payerIds]);
-              if (payerProfiles) {
-                for (const p of payerProfiles) {
-                  payerNames[p.id] = p.full_name || 'Friend';
-                }
-              }
-            }
-
-            // Format transactions to fit UI structure
-            const formatted: Transaction[] = txs.map(t => {
-              const isPayerMe = t.paid_by === currentUserId;
-              const splits = t.transaction_splits || [];
-              
-              // Share calculation
-              let shareAmt = 0;
-              const mySplit = splits.find((s: any) => s.user_id === currentUserId);
-              const myShareAmount = mySplit ? Number(mySplit.share_amount) : 0;
-              
-              if (isPayerMe) {
-                const othersSplits = splits.filter((s: any) => s.user_id !== currentUserId);
-                shareAmt = othersSplits.reduce((sum: number, s: any) => sum + Number(s.share_amount), 0);
-              } else {
-                shareAmt = -myShareAmount;
-              }
-
-              const categoryIcons: Record<string, string> = {
-                'food': 'restaurant',
-                'travel': 'flight',
-                'home': 'home',
-                'other': 'receipt-long'
-              };
-              const isSettlement = (t as any).type === 'settlement';
-              const payerDisplayName = isPayerMe ? 'You' : (payerNames[t.paid_by] || 'Friend');
-
-              return {
-                id: t.id,
-                description: t.description,
-                totalAmount: Number(t.amount),
-                share: shareAmt,
-                myShare: myShareAmount,
-                paidBy: payerDisplayName,
-                paidByUserId: t.paid_by,
-                addedBy: payerDisplayName,
-                time: new Date(t.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
-                icon: isSettlement ? 'payments' : (categoryIcons[t.category] || 'receipt-long'),
-                timestamp: new Date(t.created_at).getTime(),
-                status: t.status,
-                type: (t as any).type || 'expense'
-              };
-            });
-
-            // Update state
-            setGroupsData(prev => {
-              const baseGroup = prev[groupId] || group;
-
-              // Spend totals count live expenses only. Voided rows are fetched
-              // on purpose — the list renders them struck through — but they
-              // must not reach any figure. Settlements are money moving between
-              // members rather than new spending, so they are excluded too.
-              //
-              // The query above has no status filter, and this loop used to
-              // have none either: every voided expense stayed in the totals.
-              let totalGroupSpend = 0, spentByYou = 0, yourShare = 0;
-              // Newest first — same omission as the friend screen had.
-              const allTxs = [...formatted].sort((a, b) => b.timestamp - a.timestamp);
-
-              for (const t of allTxs) {
-                if (t.status === 'voided' || t.type === 'settlement') continue;
-                totalGroupSpend += t.totalAmount;
-                if (t.paidBy === 'You') spentByYou += t.totalAmount;
-                // Your own portion of each live expense, from transaction_splits.
-                yourShare += t.myShare ?? 0;
-              }
-
-              return {
-                ...prev,
-                [groupId]: {
-                  ...baseGroup,
-                  transactions: allTxs,
-                  totalSpend: totalGroupSpend,
-                  spentByYou: spentByYou,
-                  yourShare: yourShare,
-                  cachedAt: null,
-                  // userBalance is set from the ledger below. It is
-                  // deliberately not computed here — see the comment at the
-                  // ledger read.
-                }
-              };
-            });
+          // One name lookup for the payers on screen and everyone in the
+          // ledger (used to be three separate queries, one after another).
+          const nameIds = new Set<string>();
+          for (const t of txs) {
+            if (t.paid_by !== currentUserId) nameIds.add(t.paid_by);
           }
-
-          // Calculate net balances dynamically
-          const netBalancesMap: Record<string, number> = {};
-          if (txs) {
-            for (const tx of txs) {
-              const payer = tx.paid_by;
-              netBalancesMap[payer] = (netBalancesMap[payer] || 0) + Number(tx.amount);
-              for (const split of tx.transaction_splits || []) {
-                netBalancesMap[split.user_id] = (netBalancesMap[split.user_id] || 0) - Number(split.share_amount);
-              }
+          for (const row of ledger ?? []) {
+            nameIds.add(row.debtor_id);
+            nameIds.add(row.creditor_id);
+          }
+          const names: Record<string, string> = {};
+          if (nameIds.size > 0) {
+            const usersData = await selectByIds<any>(supabase, 'users', 'id, full_name', [...nameIds]);
+            for (const u of usersData) {
+              names[u.id] = u.full_name || 'Friend';
             }
+          }
+          payerNamesRef.current = names;
 
-            // Also collect user IDs to get names for the simplified settlements
-            const userIds = new Set<string>(Object.keys(netBalancesMap));
-            let names: Record<string, string> = {};
-            if (userIds.size > 0) {
-              const { data: usersData } = await supabase
-                .from('users')
-                .select('id, full_name, avatar_url')
-                .in('id', [...userIds]);
-              if (usersData) {
-                for (const u of usersData) {
-                  names[u.id] = u.full_name || 'Friend';
-                }
-              }
-            }
+          const formatted: Transaction[] = txs.map(t => formatGroupTx(t, currentUserId, names));
 
-            // Read the settlements the database actually stores, rather than
-            // recomputing them here with a second (float-based) algorithm. The
-            // ledger is written atomically by recalculate_group_settlements();
-            // recomputing locally is what let the screen and the database show
-            // different numbers for the same group.
-            const { data: ledger, error: ledgerError } = await supabase
-              .from('simplified_settlements')
-              .select('debtor_id, creditor_id, amount')
-              .eq('group_id', groupId);
+          // Update state
+          setGroupsData(prev => {
+            const baseGroup = prev[groupId] || group;
 
-            if (ledgerError) throw ledgerError;
-
-            // Names for anyone in the ledger but not in the balance map
-            const ledgerIds = new Set<string>();
-            for (const row of ledger ?? []) {
-              ledgerIds.add(row.debtor_id);
-              ledgerIds.add(row.creditor_id);
-            }
-            const missingIds = [...ledgerIds].filter(uid => !(uid in names));
-            if (missingIds.length > 0) {
-              const { data: extraUsers } = await supabase
-                .from('users')
-                .select('id, full_name')
-                .in('id', missingIds);
-              for (const u of extraUsers ?? []) {
-                names[u.id] = u.full_name || 'Friend';
-              }
-            }
-
-            const nameFor = (uid: string) =>
-              uid === currentUserId ? 'You' : (names[uid] || 'Friend');
-
-            const dynamicSettlements: SimplifiedTransfer[] = (ledger ?? []).map(row => ({
-              fromId: row.debtor_id,
-              fromName: nameFor(row.debtor_id),
-              toId: row.creditor_id,
-              toName: nameFor(row.creditor_id),
-              amount: Number(row.amount) || 0,
-            }));
-
-            setSettlements(dynamicSettlements);
-
-            // Display-only: the total with each person across every scope, so a
-            // circle row can say when it differs from the friend page. Fails soft.
-            try {
-              setOverallMap(await fetchBalanceMap(currentUserId));
-            } catch {
-              setOverallMap(null);
-            }
-
-            // Your position in this group comes from the ledger, and only from
-            // the ledger.
+            // Spend totals count live expenses only. Voided rows are fetched
+            // on purpose — the list renders them struck through — but they
+            // must not reach any figure. Settlements are money moving between
+            // members rather than new spending, so they are excluded too.
             //
-            // It used to be re-derived here by summing every transaction row
-            // this screen had fetched — with no status filter, so a voided
-            // expense stayed in "You are owed" indefinitely while Home and
-            // Friends, which read simplified_settlements, showed the corrected
-            // figure. The same group, two screens, two numbers. It was also the
-            // only balance in the app not coming from the shared engine, which
-            // lib/balances.ts explicitly exists to prevent.
-            //
-            // simplified_settlements is written atomically by the recalculate /
-            // admin_rebuild functions and already excludes voided rows, so
-            // reading it is both correct and consistent by construction.
-            let myGroupBalance = 0;
-            for (const row of ledger ?? []) {
-              const amt = Number(row.amount) || 0;
-              if (row.creditor_id === currentUserId) myGroupBalance += amt;
-              else if (row.debtor_id === currentUserId) myGroupBalance -= amt;
+            // The query above has no status filter, and this loop used to
+            // have none either: every voided expense stayed in the totals.
+            // Totals cover every live row, not just the page on screen.
+            let totalGroupSpend = 0, spentByYou = 0, yourShare = 0;
+            for (const r of totalsRes.rows) {
+              if (r.status === 'voided' || r.type === 'settlement') continue;
+              totalGroupSpend += Number(r.amount);
+              if (r.paid_by === currentUserId) spentByYou += Number(r.amount);
+              // Your own portion of each live expense, from transaction_splits.
+              const mine = (r.transaction_splits || []).find((sp: any) => sp.user_id === currentUserId);
+              yourShare += mine ? Number(mine.share_amount) : 0;
             }
+            // Newest first — same omission as the friend screen had.
+            const allTxs = [...formatted].sort((a, b) => b.timestamp - a.timestamp);
 
-            setGroupsData(prev => {
-              const baseGroup = prev[groupId];
-              if (!baseGroup) return prev;
-              return {
-                ...prev,
-                [groupId]: {
-                  ...baseGroup,
-                  userBalance: myGroupBalance, cachedAt: null,
-                }
-              };
-            });
+            return {
+              ...prev,
+              [groupId]: {
+                ...baseGroup,
+                transactions: allTxs,
+                totalSpend: totalGroupSpend,
+                spentByYou: spentByYou,
+                yourShare: yourShare,
+                cachedAt: null,
+                // userBalance is set from the ledger below. It is
+                // deliberately not computed here — see the comment at the
+                // ledger read.
+              }
+            };
+          });
+
+          const nameFor = (uid: string) =>
+            uid === currentUserId ? 'You' : (names[uid] || 'Friend');
+
+          const dynamicSettlements: SimplifiedTransfer[] = (ledger ?? []).map(row => ({
+            fromId: row.debtor_id,
+            fromName: nameFor(row.debtor_id),
+            toId: row.creditor_id,
+            toName: nameFor(row.creditor_id),
+            amount: Number(row.amount) || 0,
+          }));
+
+          setSettlements(dynamicSettlements);
+
+          // Display-only: the total with each person across every scope, so a
+          // circle row can say when it differs from the friend page. Fails soft.
+          try {
+            setOverallMap(await fetchBalanceMap(currentUserId));
+          } catch {
+            setOverallMap(null);
           }
+
+          // Your position in this group comes from the ledger, and only from
+          // the ledger.
+          //
+          // It used to be re-derived here by summing every transaction row
+          // this screen had fetched — with no status filter, so a voided
+          // expense stayed in "You are owed" indefinitely while Home and
+          // Friends, which read simplified_settlements, showed the corrected
+          // figure. The same group, two screens, two numbers. It was also the
+          // only balance in the app not coming from the shared engine, which
+          // lib/balances.ts explicitly exists to prevent.
+          //
+          // simplified_settlements is written atomically by the recalculate /
+          // admin_rebuild functions and already excludes voided rows, so
+          // reading it is both correct and consistent by construction.
+          let myGroupBalance = 0;
+          for (const row of ledger ?? []) {
+            const amt = Number(row.amount) || 0;
+            if (row.creditor_id === currentUserId) myGroupBalance += amt;
+            else if (row.debtor_id === currentUserId) myGroupBalance -= amt;
+          }
+
+          setGroupsData(prev => {
+            const baseGroup = prev[groupId];
+            if (!baseGroup) return prev;
+            return {
+              ...prev,
+              [groupId]: {
+                ...baseGroup,
+                userBalance: myGroupBalance, cachedAt: null,
+              }
+            };
+          });
 
           // Cache the fully-assembled group (title, spend figures,
           // transactions, balance) now that every stage above has
@@ -485,6 +588,7 @@ export default function GroupDetailScreen() {
               ...prev,
               [groupId]: { ...cached.data, cachedAt: cached.cachedAt },
             }));
+            setHasMoreTxs(false);
             setTxError(null);
             setLoadedOnce(true);
           } else {
@@ -543,6 +647,61 @@ export default function GroupDetailScreen() {
 
   const { showToast: triggerToast } = useToast();
   const { showAlert } = useAlert();
+
+  // Row handlers close over screen state, so rows get stable wrappers that
+  // call the latest versions; this is what lets GroupTxRow stay memoized.
+  const rowHandlers = React.useRef({ onDelete: (_tx: Transaction) => {}, onPress: (_tx: Transaction) => {} });
+  const onRowDelete = React.useCallback((tx: Transaction) => rowHandlers.current.onDelete(tx), []);
+  const onRowPress = React.useCallback((tx: Transaction) => rowHandlers.current.onPress(tx), []);
+
+  const loadMoreTxs = async () => {
+    if (loadingMoreRef.current || !userId) return;
+    loadingMoreRef.current = true;
+    const generation = loadGeneration.current;
+    setLoadingMoreTxs(true);
+    try {
+      const { supabase } = await import('../../lib/supabase');
+      const from = loadedTxCount.current;
+      const { data, error } = await supabase
+        .from('transactions')
+        .select(GROUP_TX_SELECT)
+        .eq('group_id', groupId)
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(from, from + HISTORY_PAGE_SIZE);
+      if (error) throw new Error(error.message);
+      const rows = data ?? [];
+      const page = rows.slice(0, HISTORY_PAGE_SIZE);
+
+      // Names for payers not resolved yet.
+      const missing = [...new Set(page.map(t => t.paid_by as string))]
+        .filter(id => id !== userId && !(id in payerNamesRef.current));
+      if (missing.length > 0) {
+        const users = await selectByIds<any>(supabase, 'users', 'id, full_name', missing);
+        for (const u of users) payerNamesRef.current[u.id] = u.full_name || 'Friend';
+      }
+
+      // A focus reload replaced the list while this was loading.
+      if (generation !== loadGeneration.current) return;
+
+      const formatted = page.map(t => formatGroupTx(t, userId, payerNamesRef.current));
+      loadedTxCount.current = from + page.length;
+      setHasMoreTxs(rows.length > HISTORY_PAGE_SIZE);
+      setGroupsData(prev => {
+        const base = prev[groupId];
+        if (!base) return prev;
+        const have = new Set(base.transactions.map(t => t.id));
+        const merged = [...base.transactions, ...formatted.filter(t => !have.has(t.id))];
+        return { ...prev, [groupId]: { ...base, transactions: merged.sort((a, b) => b.timestamp - a.timestamp) } };
+      });
+    } catch (err) {
+      console.warn('Could not load older expenses:', err);
+      triggerToast('Could not load older expenses.');
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMoreTxs(false);
+    }
+  };
 
   // Resolve active group details
   let group = groupsData[groupId];
@@ -832,7 +991,7 @@ export default function GroupDetailScreen() {
 
     try {
       const { supabase } = await import('../../lib/supabase');
-      const { data: authData } = await supabase.auth.getUser();
+      const { data: authData } = await getSessionUser();
       const userId = authData?.user?.id;
 
       // Real auth check - creator path vs non-creator path
@@ -865,13 +1024,14 @@ export default function GroupDetailScreen() {
           t.id === tx.id ? { ...t, status: 'voided' } : t
         );
 
-        // Spend totals, live rows only.
-        let totalGroupSpend = 0, spentByYou = 0, yourShare = 0;
-        for (const t of updatedTxs) {
-          if (t.status === 'voided' || t.type === 'settlement') continue;
-          totalGroupSpend += t.totalAmount;
-          if (t.paidBy === 'You') spentByYou += t.totalAmount;
-          yourShare += t.myShare ?? 0;
+        // Spend totals, live rows only. The list holds just the newest page,
+        // so take this expense out of the totals already on screen rather than
+        // re-summing the rows.
+        let totalGroupSpend = group.totalSpend, spentByYou = group.spentByYou, yourShare = group.yourShare;
+        if (tx.status !== 'voided' && tx.type !== 'settlement') {
+          totalGroupSpend -= tx.totalAmount;
+          if (tx.paidBy === 'You') spentByYou -= tx.totalAmount;
+          yourShare -= tx.myShare ?? 0;
         }
 
         // Re-read the position from the ledger that void_transaction just
@@ -957,6 +1117,7 @@ export default function GroupDetailScreen() {
   };
 
   const filteredTxs = getFilteredTransactions();
+  rowHandlers.current = { onDelete: (tx) => handleDeleteTx(tx), onPress: (tx) => handleTxPress(tx) };
 
   return (
     <View className="flex-1 bg-background">
@@ -1359,85 +1520,26 @@ export default function GroupDetailScreen() {
               </View>
             ) : (
               <View className="gap-4">
-                {filteredTxs.map((tx, txIndex) => {
-                  const isVoided = tx.status === 'voided';
-                  const isSettlementRow = tx.type === 'settlement';
-                  // A settlement is money changing hands, not a new charge.
-                  // Describing it as "you are owed" / "you owe" made settling
-                  // look like it had created another debt.
-                  const shareText = isVoided
-                    ? 'Voided'
-                    : isSettlementRow
-                      ? 'Settled up'
-                      : (tx.share > 0 ? `You are owed ${formatINR(tx.share)}` : tx.share < 0 ? `You owe ${formatINR(Math.abs(tx.share))}` : 'Settled');
-                  const isYouPaid = tx.paidBy === 'You';
-                  
-                  return (
-                    <AnimatedListItem index={txIndex} key={tx.id}>
-                    <SwipeableRow
-                      onDelete={() => handleDeleteTx(tx)}
-                      disabled={isVoided}
-                      confirmTitle="Void this expense?"
-                      // Deliberately covers both outcomes: handleDeleteTx only
-                      // voids when you added the expense, and otherwise sends a
-                      // request to whoever did. Promising "balances update, this
-                      // cannot be undone" would be false on that second path.
-                      confirmMessage="If you added this, it will be voided and balances updated for everyone. If someone else did, they'll be asked to approve."
-                      confirmLabel="Continue"
-                    >
-                    <AnimatedPressable
-                      onPress={() => !isVoided && handleTxPress(tx)}
-                      className={`p-5 rounded-2xl flex-row items-center justify-between ${isVoided ? 'opacity-50' : ''}`}
-                      style={{
-                        backgroundColor: '#fefdfc',
-                        borderWidth: 1,
-                        borderColor: 'rgba(255, 255, 255, 0.35)',
-                        shadowColor: '#1c1917',
-                        shadowOffset: { width: 0, height: 2 },
-                        shadowOpacity: 0.04,
-                        shadowRadius: 8,
-                        elevation: 1,
-                        marginBottom: 16
-                      }}
-                    >
-                      <View className="flex-row items-center gap-4 flex-1">
-                        <View className={`w-12 h-12 bg-surface-container rounded-xl items-center justify-center ${isVoided ? 'bg-outline-variant/30' : ''}`}>
-                          <MaterialIcons name={tx.icon as any} size={24} color={isVoided ? "#9ca3af" : "#004c22"} />
-                        </View>
-                        <View className="flex-1 mr-2">
-                          <Text className={`font-body-md font-semibold text-base ${isVoided ? 'text-outline line-through' : 'text-on-background'}`} numberOfLines={1}>
-                            {isSettlementRow
-                              ? (isYouPaid ? 'You made a payment' : `${tx.paidBy.split(' ')[0]} made a payment`)
-                              : tx.description}
-                          </Text>
-                          <Text className="font-label-sm text-xs text-on-surface-variant mt-1" numberOfLines={1}>
-                            {isSettlementRow ? `Payment • ${tx.time}` : `${tx.time} • Paid by ${tx.paidBy}`}
-                            {!isSettlementRow && tx.status === 'settled' && ' • '}
-                            {!isSettlementRow && tx.status === 'settled' && (
-                              <Text className="text-primary font-bold">Settled</Text>
-                            )}
-                            {isVoided && ' • '}
-                            {isVoided && (
-                              <Text className="text-error font-bold tracking-tight">Voided by {tx.addedBy}</Text>
-                            )}
-                          </Text>
-                        </View>
-                      </View>
-                      <View className="items-end justify-center">
-                        <Text style={tabularNums} className={`font-body-md font-bold text-base ${
-                          isVoided ? 'text-outline' : (isSettlementRow ? 'text-on-background' : tx.share > 0 ? 'text-primary' : tx.share < 0 ? 'text-error' : 'text-on-background')
-                        }`}>{formatINR(tx.totalAmount)}</Text>
-                        <Text style={tabularNums} className={`font-label-sm text-xs mt-1 font-semibold ${
-                          isVoided ? 'text-outline' : (isSettlementRow ? 'text-primary' : tx.share > 0 ? 'text-primary' : tx.share < 0 ? 'text-error' : 'text-on-surface-variant')
-                        }`}>
-                          {shareText}
-                        </Text>
-                      </View>
-                    </AnimatedPressable>
-                    </SwipeableRow>
-                    </AnimatedListItem>
-                  );
-                })}
+                {filteredTxs.map((tx, txIndex) => (
+                  <GroupTxRow
+                    key={tx.id}
+                    tx={tx}
+                    index={txIndex}
+                    onDelete={onRowDelete}
+                    onPress={onRowPress}
+                  />
+                ))}
+                {hasMoreTxs && (
+                  <AnimatedPressable
+                    onPress={loadMoreTxs}
+                    disabled={loadingMoreTxs}
+                    className="py-3 rounded-xl items-center border border-outline-variant/60 bg-white/40"
+                  >
+                    <Text className="text-primary font-semibold text-sm">
+                      {loadingMoreTxs ? 'Loading...' : 'Show more'}
+                    </Text>
+                  </AnimatedPressable>
+                )}
               </View>
             )}
           </View>

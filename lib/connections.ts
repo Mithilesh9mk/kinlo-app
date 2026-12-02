@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { markDataChanged } from './dataFreshness';
 
 /**
  * Connecting a placeholder contact to the real account of the same person.
@@ -137,6 +138,7 @@ export async function respondToConnectionRequest(
   const { error: mergeErr } = await supabase.rpc('claim_placeholder', {
     p_request_id: requestId,
   });
+  markDataChanged();
 
   if (mergeErr) {
     // The response is recorded either way; only the merge failed. Surface
@@ -155,6 +157,7 @@ export async function reopenConnectionRequest(requestId: string): Promise<void> 
   const { error } = await supabase.rpc('reopen_connection_request', {
     p_request_id: requestId,
   });
+  markDataChanged();
   if (error) throw new Error(error.message);
 }
 

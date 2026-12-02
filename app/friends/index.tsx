@@ -14,6 +14,8 @@ import { AnimatedListItem } from '../../components/AnimatedListItem';
 import { Avatar } from '../../components/Avatar';
 import { SkeletonListRow } from '../../components/Skeleton';
 import { formatINR, tabularNums } from '../../lib/format';
+import { getSessionUser } from '../../lib/currentUser';
+import { markDataChanged } from '../../lib/dataFreshness';
 
 interface Friend {
   id: string;
@@ -59,7 +61,7 @@ export default function FriendsScreen() {
   const addMatchAsFriend = async (match: ContactMatch) => {
     setAddingMatchId(match.id);
     try {
-      const { data: authData } = await supabase.auth.getUser();
+      const { data: authData } = await getSessionUser();
       if (!authData?.user) {
         showToast('Please sign in again to add friends');
         return;
@@ -68,6 +70,7 @@ export default function FriendsScreen() {
       const { error } = await supabase
         .from('friendships')
         .insert({ user_id: authData.user.id, friend_id: match.id });
+      markDataChanged();
 
       if (error) {
         // Raw Postgres text isn't for the user, but silence isn't either:

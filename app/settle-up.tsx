@@ -16,6 +16,7 @@ import { Skeleton, SkeletonListRow } from '../components/Skeleton';
 import { AnimatedPressable } from '../components/AnimatedPressable';
 import { AnimatedListItem } from '../components/AnimatedListItem';
 import { friendlyError, logError } from '../lib/friendlyError';
+import { getSessionUser } from '../lib/currentUser';
 
 interface PaymentMethod {
   id: string;
@@ -167,8 +168,7 @@ export default function SettleUpScreen() {
       // fails the rows simply show no subtitle (tapping still resolves scopes).
       const scopeNotes: Record<string, string> = {};
       try {
-        const { supabase } = await import('../lib/supabase');
-        const { data: authData } = await supabase.auth.getUser();
+        const { data: authData } = await getSessionUser();
         const myId = authData?.user?.id;
         if (myId) {
           const rows = await fetchBalanceRows(myId);
@@ -220,8 +220,7 @@ export default function SettleUpScreen() {
     if (resolvingScope.current) return;
     resolvingScope.current = true;
     try {
-      const { supabase } = await import('../lib/supabase');
-      const { data: authData } = await supabase.auth.getUser();
+      const { data: authData } = await getSessionUser();
       const myId = authData?.user?.id;
       if (!myId) {
         showAlert('Not signed in', 'Please sign in again.');
@@ -296,8 +295,7 @@ export default function SettleUpScreen() {
     // behaves exactly as it did before.
     let overallRemaining: number | null = null;
     try {
-      const { supabase } = await import('../lib/supabase');
-      const { data: authData } = await supabase.auth.getUser();
+      const { data: authData } = await getSessionUser();
       
       const finalFriendId = selectedFriendId;
 

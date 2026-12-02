@@ -24,6 +24,8 @@ import { OfflineBanner } from '../../components/OfflineBanner';
 import { FirstRunHintCard } from '../../components/FirstRunHintCard';
 import { useFirstRunHints } from '../../lib/useFirstRunHints';
 import { formatINR, tabularNums } from '../../lib/format';
+import { getSessionUser } from '../../lib/currentUser';
+import { getDataVersion, markFetched, shouldRefetch } from '../../lib/dataFreshness';
 
 interface Friend {
   id: string;
@@ -60,6 +62,58 @@ interface RecentActivity {
   type?: string;
 }
 
+const getBorderColor = (friend: Friend) => {
+  if (friend.status === 'owed') return 'border-primary';
+  if (friend.status === 'owes') return 'border-error';
+  return 'border-[#bfc9bd]';
+};
+
+const getBalanceTextColor = (friend: Friend) => {
+  if (friend.status === 'owed') return 'text-primary';
+  if (friend.status === 'owes') return 'text-error';
+  return 'text-on-surface-variant';
+};
+
+const getBalanceLabel = (friend: Friend) => {
+  // Whole rupees, except under ₹1 where rounding would show a coloured ₹0.
+  const decimals = Math.abs(friend.balance) < 1 ? 2 : 0;
+  if (friend.status === 'owed') return formatINR(friend.balance, { decimals, signed: true });
+  if (friend.status === 'owes') return formatINR(-friend.balance, { decimals });
+  return 'Settled';
+};
+
+// One avatar in the friends strip. Memoized so a balance refresh only
+// re-renders the chips whose friend actually changed.
+const FriendChip = React.memo(function FriendChip({
+  friend,
+  label,
+  index,
+  onOpen,
+}: {
+  friend: Friend;
+  label: string;
+  index: number;
+  onOpen: (friend: Friend) => void;
+}) {
+  return (
+    <AnimatedListItem index={index}>
+      <AnimatedPressable onPress={() => onOpen(friend)} className="items-center gap-1.5">
+        <View
+          className={`w-16 h-16 rounded-full border-[3px] p-[2px] bg-surface ${getBorderColor(friend)}`}
+        >
+          <Avatar uri={friend.image} initials={friend.initials} />
+        </View>
+        <View className="items-center">
+          <Text className="text-xs font-semibold text-on-surface max-w-[80px]" numberOfLines={1}>{label}</Text>
+          <Text className={`text-[10px] font-bold mt-0.5 ${getBalanceTextColor(friend)}`} style={tabularNums}>
+            {getBalanceLabel(friend)}
+          </Text>
+        </View>
+      </AnimatedPressable>
+    </AnimatedListItem>
+  );
+});
+
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -69,7 +123,10 @@ export default function HomeScreen() {
   // error branch if a balance has never loaded successfully this session and
   // no offline cache is standing in for it.
   const balanceEverLoaded = useRef(false);
-  if (!balancesLoading && !balancesError) balanceEverLoaded.current = true;
+  // The context goes back to loading when the signed-in user changes, so a
+  // new user starts without the previous one's "loaded" flag.
+  if (balancesLoading) balanceEverLoaded.current = false;
+  else if (!balancesError) balanceEverLoaded.current = true;
   const balanceFailed = !!balancesError && !balancesLoading && !balanceEverLoaded.current && !balancesCachedAt;
 
   // Oldest cachedAt across every source feeding this screen — the one
@@ -135,7 +192,7 @@ export default function HomeScreen() {
   useEffect(() => {
     async function loadUserName() {
       try {
-        const { data: authData } = await supabase.auth.getUser();
+        const { data: authData } = await getSessionUser();
         const userId = authData?.user?.id;
         if (!userId) return;
         const { data } = await supabase
@@ -171,6 +228,16 @@ export default function HomeScreen() {
   // loaded yet, so the card renders nothing rather than flashing "₹0.00"
   // for a moment on every open.
   const [personalSummary, setPersonalSummary] = useState<{ total: number; count: number } | null>(null);
+
+  const openFriend = useCallback((friend: Friend) => {
+    router.push({
+      pathname: `/friend/${friend.id}`,
+      params: {
+        friendName: friend.fullName,
+        friendPhone: friend.phoneNumber
+      }
+    });
+  }, [router]);
 
   // Friends strip: people with a balance first (largest first), then settled
   // friends in their existing order. Works on a copy — state is not mutated.
@@ -211,6 +278,7 @@ export default function HomeScreen() {
   // ledger query with `.is('group_id', null)`, which quietly disagreed with the
   // total and with the settle-up picker.
   const fetchFriends = useCallback(async () => {
+    const startedAt = getDataVersion();
     try {
       const { friends } = await fetchBalances();
       setFriendsList(
@@ -225,15 +293,18 @@ export default function HomeScreen() {
           initials: f.initials,
         }))
       );
+      markFetched('home.friends', startedAt);
     } catch (e) {
       console.error('Failed to fetch friends:', e);
     }
   }, []);
 
-  // Re-fetch friends every time the home screen is focused
+  // Re-fetch friends when the home screen is focused, unless they were loaded
+  // under 30 s ago and nothing has changed since (save flows and the live
+  // balance listener call markDataChanged). Pull-to-refresh always refetches.
   useFocusEffect(
     useCallback(() => {
-      fetchFriends();
+      if (shouldRefetch('home.friends')) fetchFriends();
     }, [fetchFriends])
   );
 
@@ -245,6 +316,7 @@ export default function HomeScreen() {
   // requests as their own row — a decision waiting, not just a number.
   const [pendingConnectionCount, setPendingConnectionCount] = useState(0);
   const fetchUnreadActivity = useCallback(async () => {
+    const startedAt = getDataVersion();
     try {
       // Connection requests count toward the badge, but unlike events they
       // aren't cleared by opening Activity — they stay until answered, which
@@ -255,6 +327,7 @@ export default function HomeScreen() {
       ]);
       setUnreadActivityCount(unread + pendingConnections);
       setPendingConnectionCount(pendingConnections);
+      markFetched('home.unread', startedAt);
     } catch (e) {
       console.error('Failed to fetch unread activity count:', e);
     }
@@ -262,26 +335,29 @@ export default function HomeScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      fetchUnreadActivity();
+      if (shouldRefetch('home.unread')) fetchUnreadActivity();
     }, [fetchUnreadActivity])
   );
 
   // Re-fetch recent activity every time home screen is focused
   // Phase 1B fix: Use two targeted queries instead of global fetch + JS filter
   const fetchRecentActivity = useCallback(async () => {
+    const startedAt = getDataVersion();
     try {
       const { data: recent, cachedAt } = await withOfflineFallback(
         'home.recentActivity',
         fetchRecentActivityLive,
       );
       setRecentActivity(recent);
+      // An offline-cache fallback is not fresh data, so it must not defer the next load.
+      if (!cachedAt) markFetched('home.recent', startedAt);
       setStaleSources((prev) => ({ ...prev, recent: cachedAt }));
       markLoad('recent', true);
       // Only the first-run checklist needs the circle count, so skip the query
       // once there is activity. Failure leaves it null (step shown as not done).
       if (recent.length === 0) {
         try {
-          const { data: authData } = await supabase.auth.getUser();
+          const { data: authData } = await getSessionUser();
           const uid = authData?.user?.id;
           if (uid) {
             const { count, error } = await supabase
@@ -305,7 +381,7 @@ export default function HomeScreen() {
   }, [markLoad]);
 
   const fetchRecentActivityLive = useCallback(async (): Promise<RecentActivity[]> => {
-      const { data: authData } = await supabase.auth.getUser();
+      const { data: authData } = await getSessionUser();
       const userId = authData?.user?.id;
       if (!userId) return [];
 
@@ -465,19 +541,26 @@ export default function HomeScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      fetchRecentActivity();
+      if (shouldRefetch('home.recent')) fetchRecentActivity();
     }, [fetchRecentActivity])
   );
 
-  // Feeds the Personal Spending card below — refetched on every focus so the
-  // total is current the moment you come back from adding an expense, by
-  // either entry path.
+  // Feeds the Personal Spending card below. Refetched on focus once stale or
+  // after a save (see markDataChanged), so the total is current the moment you
+  // come back from adding an expense, by either entry path.
+  const fetchPersonalSummary = useCallback(async () => {
+    const startedAt = getDataVersion();
+    try {
+      setPersonalSummary(await personalMonthSummary());
+      markFetched('home.personal', startedAt);
+    } catch (e) {
+      console.error('Failed to load personal spending summary:', e);
+    }
+  }, []);
   useFocusEffect(
     useCallback(() => {
-      personalMonthSummary()
-        .then(setPersonalSummary)
-        .catch((e) => console.error('Failed to load personal spending summary:', e));
-    }, [])
+      if (shouldRefetch('home.personal')) fetchPersonalSummary();
+    }, [fetchPersonalSummary])
   );
 
   // Shared by Monthly Spend and Today's Spend below. Split into two queries
@@ -489,7 +572,7 @@ export default function HomeScreen() {
   // already applied to fetchRecentActivity above; this tile still had the
   // broken version.
   const fetchSpendSince = useCallback(async (sinceISO: string): Promise<number> => {
-    const { data: authData } = await supabase.auth.getUser();
+    const { data: authData } = await getSessionUser();
     const userId = authData?.user?.id;
     if (!userId) return 0;
 
@@ -577,41 +660,19 @@ export default function HomeScreen() {
       fetchFriends(),
       fetchUnreadActivity(),
       fetchRecentActivity(),
-      personalMonthSummary().then(setPersonalSummary).catch((e) =>
-        console.error('Failed to load personal spending summary:', e)
-      ),
+      fetchPersonalSummary(),
       fetchMonthlySpend(),
       fetchTodaySpend(),
       refreshBalances(),
     ]);
     setRefreshing(false);
-  }, [fetchFriends, fetchUnreadActivity, fetchRecentActivity, fetchMonthlySpend, fetchTodaySpend, refreshBalances]);
+  }, [fetchFriends, fetchUnreadActivity, fetchRecentActivity, fetchPersonalSummary, fetchMonthlySpend, fetchTodaySpend, refreshBalances]);
 
   // Modal Input State
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   // Balance detail sheet: who owes whom. Opened by tapping the Home balance.
   const [isBalanceSheetOpen, setIsBalanceSheetOpen] = useState(false);
   const [isFabMenuOpen, setIsFabMenuOpen] = useState(false);
-
-  const getBorderColor = (friend: Friend) => {
-    if (friend.status === 'owed') return 'border-primary';
-    if (friend.status === 'owes') return 'border-error';
-    return 'border-[#bfc9bd]';
-  };
-
-  const getBalanceTextColor = (friend: Friend) => {
-    if (friend.status === 'owed') return 'text-primary';
-    if (friend.status === 'owes') return 'text-error';
-    return 'text-on-surface-variant';
-  };
-
-  const getBalanceLabel = (friend: Friend) => {
-    // Whole rupees, except under ₹1 where rounding would show a coloured ₹0.
-    const decimals = Math.abs(friend.balance) < 1 ? 2 : 0;
-    if (friend.status === 'owed') return formatINR(friend.balance, { decimals, signed: true });
-    if (friend.status === 'owes') return formatINR(-friend.balance, { decimals });
-    return 'Settled';
-  };
 
   const categoryIcons: Record<string, string> = {
     food: 'restaurant',
@@ -784,30 +845,7 @@ export default function HomeScreen() {
 
             {/* Dynamic Friends List */}
             {stripFriends.map(({ friend, label: friendLabel }, friendIndex) => (
-              <AnimatedListItem key={friend.id} index={friendIndex}>
-                <AnimatedPressable
-                  onPress={() => router.push({
-                    pathname: `/friend/${friend.id}`,
-                    params: {
-                      friendName: friend.fullName,
-                      friendPhone: friend.phoneNumber
-                    }
-                  })}
-                  className="items-center gap-1.5"
-                >
-                  <View
-                    className={`w-16 h-16 rounded-full border-[3px] p-[2px] bg-surface ${getBorderColor(friend)}`}
-                  >
-                    <Avatar uri={friend.image} initials={friend.initials} />
-                  </View>
-                  <View className="items-center">
-                    <Text className="text-xs font-semibold text-on-surface max-w-[80px]" numberOfLines={1}>{friendLabel}</Text>
-                    <Text className={`text-[10px] font-bold mt-0.5 ${getBalanceTextColor(friend)}`} style={tabularNums}>
-                      {getBalanceLabel(friend)}
-                    </Text>
-                  </View>
-                </AnimatedPressable>
-              </AnimatedListItem>
+              <FriendChip key={friend.id} friend={friend} label={friendLabel} index={friendIndex} onOpen={openFriend} />
             ))}
           </ScrollView>
 

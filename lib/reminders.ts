@@ -6,6 +6,7 @@ import {
   advanceUntilFuture,
   occurrencesAhead,
 } from './recurrence';
+import { getSessionUser } from './currentUser';
 
 /**
  * Data access for personal reminders — see
@@ -158,7 +159,7 @@ export interface SaveReminderInput {
 export async function savePersonalReminder(
   input: SaveReminderInput,
 ): Promise<PersonalReminder> {
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getSessionUser();
   if (!user) throw new Error('Not signed in');
 
   const { data, error } = await supabase

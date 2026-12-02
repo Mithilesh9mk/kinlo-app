@@ -17,6 +17,7 @@ import { voidTransaction } from '../../lib/recalculateSettlements';
 import { dispatchPushNotification } from '../../lib/pushDispatcher';
 import { formatINR } from '../../lib/format';
 import { friendlyError, logError } from '../../lib/friendlyError';
+import { getSessionUser } from '../../lib/currentUser';
 
 /**
  * One expense, in full.
@@ -344,7 +345,7 @@ export default function TransactionDetailScreen() {
 
               const others = lines.filter(l => !l.isYou).map(l => l.userId);
               if (others.length > 0) {
-                const { data: authData } = await supabase.auth.getUser();
+                const { data: authData } = await getSessionUser();
                 dispatchPushNotification(
                   others,
                   'Expense Deleted',

@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import { View, Text, ScrollView, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -19,6 +19,7 @@ import { shareStatementCsv } from '../lib/statementCsv';
 import { useToast } from '../components/Toast';
 import { useAlert } from '../components/AppAlert';
 import { friendlyError, logError } from '../lib/friendlyError';
+import { HISTORY_PAGE_SIZE, selectByIds } from '../lib/historyPaging';
 
 // 'Personal' and 'Split' partition the feed by which ledger a row came from;
 // 'You Paid' / 'You Owe' partition it by debt direction. Those two ideas are
@@ -87,6 +88,343 @@ interface StatementTx {
   entryType: 'personal' | 'split';
 }
 
+type StatementRange = { start: Date; end: Date } | null;
+
+// Split-ledger rows for the signed-in user. A month is filtered server-side
+// (created_at range) so the period totals stay exact without downloading all
+// history; null = everything, for "All time" and the CSV export. Read in
+// blocks of 1000 so PostgREST's default row cap can never silently cut
+// history short.
+async function fetchSplitTxs(range: StatementRange): Promise<{ txs: any[] | null; error: any }> {
+  const PAGE = 1000;
+  const txs: any[] = [];
+  for (let from = 0; ; from += PAGE) {
+    // Fetch transactions WITHOUT problematic joins
+    let query = supabase
+      .from('transactions')
+      .select(`
+        id,
+        amount,
+        description,
+        category,
+        created_at,
+        paid_by,
+        group_id,
+        status,
+        type,
+        transaction_splits ( user_id, share_amount )
+      `)
+      // No .or() on transaction_splits. Filtering an embedded table inside a
+      // top-level .or() only works in PostgREST when the embed is an inner
+      // join; otherwise it can fail and the screen renders as "no
+      // transactions". It is redundant anyway — RLS (transactions_select,
+      // migrations/0002) already limits rows to ones the caller paid for, is
+      // a group member of, or has a split in, and the code below filters to
+      // this user regardless.
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(from, from + PAGE - 1);
+    if (range) query = query.gte('created_at', range.start.toISOString()).lt('created_at', range.end.toISOString());
+    const { data, error } = await query;
+    if (error || !data) return { txs: null, error };
+    txs.push(...data);
+    if (data.length < PAGE) break;
+  }
+  return { txs, error: null };
+}
+
+// Turns raw split rows (plus personal expenses) into the rows the list shows.
+async function processStatementRows(
+  txs: any[],
+  userId: string,
+  fallbackName: string | undefined,
+  range: StatementRange,
+): Promise<{ rows: StatementTx[]; userName: string }> {
+  // Filter to transactions involving this user
+  const involvedTxs = txs.filter(t => {
+    const isPayer = t.paid_by === userId;
+    const splits = t.transaction_splits || [];
+    const hasMySplit = splits.some((s: any) => s.user_id === userId);
+    return isPayer || hasMySplit;
+  });
+
+  // Collect all user IDs and group IDs for name lookups
+  const allUserIds = new Set<string>();
+  const allGroupIds = new Set<string>();
+  for (const t of involvedTxs) {
+    allUserIds.add(t.paid_by);
+    const splits = t.transaction_splits || [];
+    for (const s of splits) {
+      allUserIds.add((s as any).user_id);
+    }
+    if (t.group_id) allGroupIds.add(t.group_id);
+  }
+
+  // Fetch user names
+  const nameMap: Record<string, string> = {};
+  if (allUserIds.size > 0) {
+    const profiles = await selectByIds<any>(supabase, 'users', 'id, full_name', [...allUserIds]);
+    for (const p of profiles) nameMap[p.id] = p.full_name || 'Unknown';
+  }
+
+  // Fetch group names
+  const groupMap: Record<string, string> = {};
+  if (allGroupIds.size > 0) {
+    const groups = await selectByIds<any>(supabase, 'groups', 'id, title', [...allGroupIds]);
+    for (const g of groups) groupMap[g.id] = g.title || 'Circle';
+  }
+
+  const userName = nameMap[userId] || fallbackName || 'A friend';
+
+  const processedTxs: StatementTx[] = [];
+
+  for (const t of involvedTxs) {
+    const isPayer = t.paid_by === userId;
+    const splits = t.transaction_splits || [];
+    const mySplit = splits.find((s: any) => s.user_id === userId);
+    
+    let userShare = 0;
+    if (isPayer) {
+      const othersSplits = splits.filter((s: any) => s.user_id !== userId);
+      userShare = othersSplits.reduce((sum: number, s: any) => sum + Number(s.share_amount), 0);
+    } else {
+      userShare = mySplit ? -Number(mySplit.share_amount) : 0;
+    }
+    
+    if (userShare === 0 && !isPayer) continue;
+
+    // Get a friendly name for the counterparty
+    let groupOrFriendName = '';
+    if (t.group_id && groupMap[t.group_id]) {
+      groupOrFriendName = groupMap[t.group_id];
+    } else if (isPayer) {
+      // Show the friend names from splits
+      const otherIds = splits.filter((s: any) => s.user_id !== userId).map((s: any) => s.user_id);
+      const names = otherIds.map((id: string) => nameMap[id] || 'Friend');
+      groupOrFriendName = names.length > 0 ? names.join(', ') : 'Self';
+    } else {
+      groupOrFriendName = nameMap[t.paid_by] || 'Someone';
+    }
+
+    const date = new Date(t.created_at);
+    const dateString = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+
+    processedTxs.push({
+      id: t.id,
+      description: t.description,
+      groupOrFriendName,
+      category: t.category,
+      totalAmount: Number(t.amount),
+      userShare,
+      isPayer,
+      date,
+      dateString,
+      status: ((t as any).status || 'active'),
+      paidByUserId: t.paid_by,
+      type: t.type || 'expense',
+      entryType: 'split',
+    });
+  }
+
+  // Personal expenses live in their own table and are invisible to the
+  // split ledger by design (see migration 0036). They are merged in here
+  // for display only — the net balance below still comes from
+  // lib/balances.ts and is unaffected by anything in this block.
+  //
+  // A failure here must not blank the whole statement, so it degrades to
+  // "split rows only" rather than propagating.
+  let personalTxs: StatementTx[] = [];
+  try {
+    const personal = await listPersonalTransactions(range ? { since: range.start } : undefined);
+    personalTxs = personal
+      .filter((p) => p.status === 'confirmed')
+      .map((p) => {
+        const date = new Date(p.occurredAt);
+        return {
+          id: p.id,
+          description: p.merchant || p.description || 'Personal expense',
+          groupOrFriendName: 'Personal',
+          category: p.category || 'other',
+          totalAmount: p.amount,
+          // Negative: a personal expense is money out, always. It is not a
+          // debt, so this figure never reaches a balance — it only drives
+          // this row's own colour and sign.
+          userShare: -p.amount,
+          isPayer: true,
+          date,
+          dateString: date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }),
+          status: 'active',
+          paidByUserId: userId,
+          type: 'expense',
+          entryType: 'personal' as const,
+        };
+      });
+  } catch (personalErr) {
+    console.warn('Could not load personal transactions for statement:', personalErr);
+  }
+
+  const merged = [...processedTxs, ...personalTxs].sort(
+    (a, b) => b.date.getTime() - a.date.getTime()
+  );
+  return { rows: merged, userName };
+}
+
+// Split-ledger settlement rows (a payment, not a shared expense).
+const isPaymentRow = (t: StatementTx) => t.entryType === 'split' && t.type === 'settlement';
+
+const getCategoryIcon = (category: string) => {
+  const map: Record<string, any> = {
+    food: 'restaurant',
+    travel: 'flight',
+    home: 'home',
+    utilities: 'bolt',
+    other: 'receipt-long'
+  };
+  return map[category] || 'receipt-long';
+};
+
+// One history row. Memoized so paging in more rows or changing an unrelated
+// piece of state does not re-render every row already on screen.
+const StatementRow = React.memo(function StatementRow({
+  tx,
+  index,
+  onOpen,
+}: {
+  tx: StatementTx;
+  index: number;
+  onOpen: (tx: StatementTx) => void;
+}) {
+  return (
+    <AnimatedListItem index={index}>
+      {/* Rows used to be inert. Split rows open the expense detail
+          (same route Home's activity list uses); personal rows open
+          the personal-spending entry. Layout is unchanged — the
+          pressable only wraps the existing card. */}
+      <AnimatedPressable
+        onPress={() => onOpen(tx)}
+        accessibilityRole="button"
+      >
+      <View
+        className="p-5 rounded-2xl flex-col"
+        style={{
+          // Opaque colors, not the rgba(...) they replace: a
+          // translucent background paired with Android's
+          // `elevation` is a known rendering bug there — elevation's
+          // shadow/outline math assumes an opaque background, and a
+          // transparent one leaves a mismatched rectangle behind
+          // the real rounded card. These are the same colors,
+          // precomputed opaque over this app's #fcf9f4 page
+          // background.
+          backgroundColor: (tx.status === 'rejected' || tx.status === 'disputed')
+              ? '#fdeeeb'
+              : '#fefdfc',
+          borderWidth: 1,
+          borderColor: 'rgba(255, 255, 255, 0.35)',
+          shadowColor: '#1c1917',
+          shadowOffset: { width: 0, height: 2 },
+          shadowOpacity: 0.04,
+          shadowRadius: 8,
+          elevation: 1,
+          marginBottom: 12,
+          opacity: (tx.status === 'rejected' || tx.status === 'disputed' || tx.status === 'voided') ? 0.6 : 1
+        }}
+      >
+        <View className="flex-row items-center justify-between">
+          <View className="flex-row items-center gap-4 flex-1">
+            {/* Personal rows deliberately avoid the red "you owe"
+                treatment — that colour means debt, and a personal
+                expense is not one. Amber matches how Personal
+                Spending is identified elsewhere in the app. */}
+            <View
+              className="w-12 h-12 rounded-xl items-center justify-center"
+              style={{
+                backgroundColor: tx.entryType === 'personal'
+                  ? 'rgba(217,119,6,0.14)'
+                  : isPaymentRow(tx) ? 'rgba(0,0,0,0.05)'
+                  : tx.userShare > 0 ? '#DCFCE7' : 'rgba(255,218,214,0.5)',
+              }}
+            >
+              <MaterialIcons
+                name={getCategoryIcon(tx.category)}
+                size={24}
+                color={tx.entryType === 'personal' ? '#d97706' : isPaymentRow(tx) ? '#1c1c19' : tx.userShare > 0 ? '#004c22' : '#ba1a1a'}
+              />
+            </View>
+            <View className="flex-1 mr-2">
+              <Text className="font-body-md font-semibold text-on-background text-base" numberOfLines={1}>{tx.description}</Text>
+              <View className="flex-row items-center gap-1.5 mt-1">
+                {/* A settlement is a payment between two people, not a
+                    shared expense, so it gets a neutral PAYMENT badge
+                    rather than the green SPLIT one. Gated on split rows
+                    so a personal row can never become PAYMENT. */}
+                <View
+                  className={`px-1.5 py-0.5 rounded ${isPaymentRow(tx) ? 'bg-surface-container' : ''}`}
+                  style={isPaymentRow(tx) ? undefined : { backgroundColor: tx.entryType === 'personal' ? 'rgba(217,119,6,0.14)' : '#DCFCE7' }}
+                >
+                  <Text
+                    className={`font-bold ${isPaymentRow(tx) ? 'text-on-surface-variant' : ''}`}
+                    style={isPaymentRow(tx) ? { fontSize: 9 } : { fontSize: 9, color: tx.entryType === 'personal' ? '#d97706' : '#004c22' }}
+                  >
+                    {tx.entryType === 'personal' ? 'PERSONAL' : isPaymentRow(tx) ? 'PAYMENT' : 'SPLIT'}
+                  </Text>
+                </View>
+                <Text className="font-label-sm text-xs text-on-surface-variant flex-1" numberOfLines={1}>
+                  {tx.dateString}
+                  {tx.entryType === 'split' ? ` • ${tx.groupOrFriendName}` : ''}
+                </Text>
+              </View>
+            </View>
+          </View>
+          <View className="items-end justify-center">
+            {/* Green/red here encode "owed to you" / "you owe".
+                Personal spending is neither, so it renders neutral
+                rather than borrowing the debt palette. */}
+            <Text
+              className="font-body-md font-bold text-base"
+              style={[tabularNums, {
+                color: tx.entryType === 'personal'
+                  ? '#1c1c19'
+                  : isPaymentRow(tx) ? '#1c1c19'
+                  : tx.userShare > 0 ? '#004c22' : '#ba1a1a',
+              }]}
+            >
+              {tx.entryType === 'personal' ? '' : tx.userShare > 0 ? '+' : '-'}{formatINR(Math.abs(tx.userShare))}
+            </Text>
+            {/* For a personal row the total and the user's share are
+                the same number — printing it twice reads as a bug. */}
+            {tx.entryType === 'split' && (
+              <Text style={tabularNums} className="font-label-sm text-[10px] text-on-surface-variant mt-1">
+                Total: {formatINR(tx.totalAmount)}
+              </Text>
+            )}
+          </View>
+        </View>
+        {/* Status Badge & Actions */}
+        {tx.status && tx.status !== 'active' && tx.status !== 'settled' && (
+          <View className="mt-2 pt-2 border-t border-outline-variant/20 flex-row items-center justify-between">
+            <View className={`px-3 py-1 rounded-full ${
+              tx.status === 'rejected' ? 'bg-[#FEE2E2]' 
+              : tx.status === 'disputed' ? 'bg-[#FEE2E2]' 
+              : 'bg-surface-container'
+            }`}>
+              <Text className={`text-xs font-semibold ${
+                tx.status === 'rejected' || tx.status === 'disputed' ? 'text-error' 
+                : 'text-on-surface-variant'
+              }`}>
+                {tx.status === 'rejected' ? '❌ Rejected' 
+                : tx.status === 'disputed' ? '⚠️ Disputed' 
+                : tx.status === 'voided' ? '🚫 Voided' 
+                : tx.status}
+              </Text>
+            </View>
+          </View>
+        )}
+      </View>
+      </AnimatedPressable>
+      </AnimatedListItem>
+  );
+});
+
 export default function StatementScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -101,8 +439,8 @@ export default function StatementScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [cachedAt, setCachedAt] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterType>('All');
-  // Selection is kept across focus/refresh; it is only a client-side view over
-  // the already-fetched rows, so it never affects loading or the balance.
+  // Selection is kept across focus/refresh. It scopes the fetch (see
+  // fetchStatement) but never the net balance, which is always all-time.
   const [periodKey, setPeriodKey] = useState<string>(DEFAULT_PERIOD_KEY);
   // null = not known yet (loading) or failed. 0 is a real answer ("settled"),
   // so it must not double as the placeholder — that showed ₹0.00 while
@@ -112,12 +450,24 @@ export default function StatementScreen() {
   // the transaction list loaded, so it must not replace an already-loaded list.
   const [balanceError, setBalanceError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  // Rows shown in the history list; totals above always use every fetched row.
+  const [visibleCount, setVisibleCount] = useState(HISTORY_PAGE_SIZE);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [currentUserName, setCurrentUserName] = useState<string>('A friend');
 
   const { refreshBalances } = useGlobalBalances();
 
+  // The selected month is fetched server-side, so the period totals below
+  // are exact; "All time" fetches everything. Changing it refetches.
+  const fetchSeq = useRef(0);
   const fetchStatement = useCallback(async () => {
+    const sel = buildPeriodOptions(new Date()).find(o => o.key === periodKey);
+    const range: StatementRange = sel?.start && sel.end ? { start: sel.start, end: sel.end } : null;
+    const cacheKey = `${STATEMENT_CACHE_KEY}.${periodKey}`;
+    // A newer fetch (period switch, refocus) owns the screen; an older one
+    // that finishes late must not overwrite it.
+    const reqId = ++fetchSeq.current;
+    const isStale = () => reqId !== fetchSeq.current;
     try {
       setLoading(true);
       setLoadError(null);
@@ -134,35 +484,15 @@ export default function StatementScreen() {
       const userId = sessionData.session.user.id;
       setCurrentUserId(userId);
 
-      // Fetch transactions WITHOUT problematic joins
-      const { data: txs, error } = await supabase
-        .from('transactions')
-        .select(`
-          id,
-          amount,
-          description,
-          category,
-          created_at,
-          paid_by,
-          group_id,
-          status,
-          type,
-          transaction_splits ( user_id, share_amount )
-        `)
-        // No .or() on transaction_splits. Filtering an embedded table inside a
-        // top-level .or() only works in PostgREST when the embed is an inner
-        // join; otherwise it can fail and the screen renders as "no
-        // transactions". It is redundant anyway — RLS (transactions_select,
-        // migrations/0002) already limits rows to ones the caller paid for, is
-        // a group member of, or has a split in, and the code below filters to
-        // this user regardless.
-        .order('created_at', { ascending: false });
+      const { txs, error } = await fetchSplitTxs(range);
+      if (isStale()) return;
 
       if (error || !txs) {
         console.error("Statement fetch error:", error);
         const cached = isLikelyNetworkError(error)
-          ? await readCache<StatementTx[]>(STATEMENT_CACHE_KEY)
+          ? await readCache<StatementTx[]>(cacheKey)
           : null;
+        if (isStale()) return;
         if (cached) {
           setTransactions(reviveStatementCacheDates(cached.data));
           setCachedAt(cached.cachedAt);
@@ -186,148 +516,17 @@ export default function StatementScreen() {
         return;
       }
 
-      // Filter to transactions involving this user
-      const involvedTxs = txs.filter(t => {
-        const isPayer = t.paid_by === userId;
-        const splits = t.transaction_splits || [];
-        const hasMySplit = splits.some((s: any) => s.user_id === userId);
-        return isPayer || hasMySplit;
-      });
-
-      // Collect all user IDs and group IDs for name lookups
-      const allUserIds = new Set<string>();
-      const allGroupIds = new Set<string>();
-      for (const t of involvedTxs) {
-        allUserIds.add(t.paid_by);
-        const splits = t.transaction_splits || [];
-        for (const s of splits) {
-          allUserIds.add((s as any).user_id);
-        }
-        if (t.group_id) allGroupIds.add(t.group_id);
-      }
-
-      // Fetch user names
-      const nameMap: Record<string, string> = {};
-      if (allUserIds.size > 0) {
-        const { data: profiles } = await supabase
-          .from('users')
-          .select('id, full_name')
-          .in('id', [...allUserIds]);
-        if (profiles) {
-          for (const p of profiles) nameMap[p.id] = p.full_name || 'Unknown';
-        }
-      }
-
-      // Fetch group names
-      const groupMap: Record<string, string> = {};
-      if (allGroupIds.size > 0) {
-        const { data: groups } = await supabase
-          .from('groups')
-          .select('id, title')
-          .in('id', [...allGroupIds]);
-        if (groups) {
-          for (const g of groups) groupMap[g.id] = g.title || 'Circle';
-        }
-      }
-
-      const userName = nameMap[userId] || sessionData.session.user.user_metadata?.full_name || 'A friend';
+      const { rows: merged, userName } = await processStatementRows(
+        txs, userId, sessionData.session.user.user_metadata?.full_name, range,
+      );
+      if (isStale()) return;
       setCurrentUserName(userName);
 
-      const processedTxs: StatementTx[] = [];
-
-      for (const t of involvedTxs) {
-        const isPayer = t.paid_by === userId;
-        const splits = t.transaction_splits || [];
-        const mySplit = splits.find((s: any) => s.user_id === userId);
-        
-        let userShare = 0;
-        if (isPayer) {
-          const othersSplits = splits.filter((s: any) => s.user_id !== userId);
-          userShare = othersSplits.reduce((sum: number, s: any) => sum + Number(s.share_amount), 0);
-        } else {
-          userShare = mySplit ? -Number(mySplit.share_amount) : 0;
-        }
-        
-        if (userShare === 0 && !isPayer) continue;
-
-        // Get a friendly name for the counterparty
-        let groupOrFriendName = '';
-        if (t.group_id && groupMap[t.group_id]) {
-          groupOrFriendName = groupMap[t.group_id];
-        } else if (isPayer) {
-          // Show the friend names from splits
-          const otherIds = splits.filter((s: any) => s.user_id !== userId).map((s: any) => s.user_id);
-          const names = otherIds.map(id => nameMap[id] || 'Friend');
-          groupOrFriendName = names.length > 0 ? names.join(', ') : 'Self';
-        } else {
-          groupOrFriendName = nameMap[t.paid_by] || 'Someone';
-        }
-
-        const date = new Date(t.created_at);
-        const dateString = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-
-        processedTxs.push({
-          id: t.id,
-          description: t.description,
-          groupOrFriendName,
-          category: t.category,
-          totalAmount: Number(t.amount),
-          userShare,
-          isPayer,
-          date,
-          dateString,
-          status: ((t as any).status || 'active'),
-          paidByUserId: t.paid_by,
-          type: t.type || 'expense',
-          entryType: 'split',
-        });
-      }
-
-      // Personal expenses live in their own table and are invisible to the
-      // split ledger by design (see migration 0036). They are merged in here
-      // for display only — the net balance below still comes from
-      // lib/balances.ts and is unaffected by anything in this block.
-      //
-      // A failure here must not blank the whole statement, so it degrades to
-      // "split rows only" rather than propagating.
-      let personalTxs: StatementTx[] = [];
-      try {
-        const personal = await listPersonalTransactions();
-        personalTxs = personal
-          .filter((p) => p.status === 'confirmed')
-          .map((p) => {
-            const date = new Date(p.occurredAt);
-            return {
-              id: p.id,
-              description: p.merchant || p.description || 'Personal expense',
-              groupOrFriendName: 'Personal',
-              category: p.category || 'other',
-              totalAmount: p.amount,
-              // Negative: a personal expense is money out, always. It is not a
-              // debt, so this figure never reaches a balance — it only drives
-              // this row's own colour and sign.
-              userShare: -p.amount,
-              isPayer: true,
-              date,
-              dateString: date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }),
-              status: 'active',
-              paidByUserId: userId,
-              type: 'expense',
-              entryType: 'personal' as const,
-            };
-          });
-      } catch (personalErr) {
-        console.warn('Could not load personal transactions for statement:', personalErr);
-      }
-
-      const merged = [...processedTxs, ...personalTxs].sort(
-        (a, b) => b.date.getTime() - a.date.getTime()
-      );
 
       setTransactions(merged);
       setCachedAt(null);
       setLoadError(null);
-      await writeCache(STATEMENT_CACHE_KEY, merged);
+      await writeCache(cacheKey, merged);
 
       // The headline figure comes from the shared balance engine, not from
       // re-summing the rows above.
@@ -357,8 +556,9 @@ export default function StatementScreen() {
     } catch (err: any) {
       console.error("Statement error:", err);
       const cached = isLikelyNetworkError(err)
-        ? await readCache<StatementTx[]>(STATEMENT_CACHE_KEY)
+        ? await readCache<StatementTx[]>(cacheKey)
         : null;
+      if (isStale()) return;
       if (cached) {
         setTransactions(reviveStatementCacheDates(cached.data));
         setCachedAt(cached.cachedAt);
@@ -368,9 +568,9 @@ export default function StatementScreen() {
         setLoadError(friendlyError(err, 'Could not load your statement.'));
       }
     } finally {
-      setLoading(false);
+      if (!isStale()) setLoading(false);
     }
-  }, []);
+  }, [periodKey]);
 
   useFocusEffect(
     useCallback(() => {
@@ -444,9 +644,17 @@ export default function StatementScreen() {
   };
 
   const filtered = getFilteredTransactions();
+  const shown = filtered.slice(0, visibleCount);
 
   const netKnown = runningNetBalance !== null;
   const net = runningNetBalance ?? 0;
+
+  const openTx = useCallback((tx: StatementTx) => {
+    // Split rows open the expense detail (same route Home's activity list
+    // uses); personal rows open the personal-spending entry.
+    if (tx.entryType === 'personal') router.push(`/finance/${tx.id}` as any);
+    else router.push({ pathname: `/transaction/${tx.id}` });
+  }, [router]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -457,24 +665,10 @@ export default function StatementScreen() {
     }
   };
 
-  // Split-ledger settlement rows (a payment, not a shared expense).
-  const isPaymentRow = (t: StatementTx) => t.entryType === 'split' && t.type === 'settlement';
-
-  const getCategoryIcon = (category: string) => {
-    const map: Record<string, any> = {
-      food: 'restaurant',
-      travel: 'flight',
-      home: 'home',
-      utilities: 'bolt',
-      other: 'receipt-long'
-    };
-    return map[category] || 'receipt-long';
-  };
-
   // Gold feature. Checks the plan only when tapped (no extra call on load) and
   // fails closed with a message if the plan can't be read.
   const handleExport = async () => {
-    if (exporting || transactions.length === 0) return;
+    if (exporting) return;
     setExporting(true);
     try {
       const plan = await fetchMyPlan();
@@ -495,7 +689,25 @@ export default function StatementScreen() {
         );
         return;
       }
-      const res = await shareStatementCsv(transactions);
+      // The list on screen is scoped to the selected period; the export is
+      // the whole statement, so fetch it all.
+      const { data: sessionData } = await supabase.auth.getSession();
+      const sessionUser = sessionData?.session?.user;
+      if (!sessionUser) {
+        showToast('Please sign in again to export.');
+        return;
+      }
+      const all = await fetchSplitTxs(null);
+      if (!all.txs) {
+        showToast("Couldn't load your full statement. Try again.");
+        return;
+      }
+      const { rows: allRows } = await processStatementRows(all.txs, sessionUser.id, sessionUser.user_metadata?.full_name, null);
+      if (allRows.length === 0) {
+        showToast('Nothing to export yet.');
+        return;
+      }
+      const res = await shareStatementCsv(allRows);
       if (!res.ok) showToast(res.error);
     } finally {
       setExporting(false);
@@ -522,12 +734,12 @@ export default function StatementScreen() {
         <Text className="font-headline-md font-bold text-primary text-xl ml-2 flex-1">Statement</Text>
         <AnimatedPressable
           onPress={handleExport}
-          disabled={exporting || loading || transactions.length === 0}
+          disabled={exporting || loading}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           accessibilityRole="button"
           accessibilityLabel="Export statement as CSV"
           className="w-10 h-10 items-center justify-center rounded-full active:bg-surface-container"
-          style={{ opacity: exporting || loading || transactions.length === 0 ? 0.4 : 1 }}
+          style={{ opacity: exporting || loading ? 0.4 : 1 }}
         >
           <MaterialIcons name="ios-share" size={22} color="#004c22" />
         </AnimatedPressable>
@@ -596,7 +808,15 @@ export default function StatementScreen() {
             {periodOptions.map((opt) => (
               <AnimatedPressable
                 key={opt.key}
-                onPress={() => setPeriodKey(opt.key)}
+                onPress={() => {
+                  if (opt.key === period.key) return;
+                  // Drop the other period's rows so they are never shown under
+                  // this period's label while it loads.
+                  setTransactions([]);
+                  setLoading(true);
+                  setVisibleCount(HISTORY_PAGE_SIZE);
+                  setPeriodKey(opt.key);
+                }}
                 hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
                 accessibilityRole="button"
                 accessibilityLabel={`Period: ${opt.label}`}
@@ -635,7 +855,7 @@ export default function StatementScreen() {
             {(['All', 'Personal', 'Split', 'You Paid', 'You Owe'] as FilterType[]).map((tab, index) => (
               <AnimatedListItem key={tab} index={index}>
                 <AnimatedPressable
-                  onPress={() => setFilter(tab)}
+                  onPress={() => { setFilter(tab); setVisibleCount(HISTORY_PAGE_SIZE); }}
                   className={`px-4 py-2.5 rounded-xl items-center justify-center ${filter === tab ? 'bg-white shadow-sm border border-outline-variant/20' : 'bg-surface-container-high'}`}
                 >
                   <Text className={`font-label-md font-semibold text-sm ${filter === tab ? 'text-primary' : 'text-on-surface-variant'}`}>
@@ -695,139 +915,17 @@ export default function StatementScreen() {
             </View>
           ) : (
             <View>
-              {filtered.map((tx, index) => (
-                <AnimatedListItem key={tx.id} index={index}>
-                {/* Rows used to be inert. Split rows open the expense detail
-                    (same route Home's activity list uses); personal rows open
-                    the personal-spending entry. Layout is unchanged — the
-                    pressable only wraps the existing card. */}
-                <AnimatedPressable
-                  onPress={() =>
-                    tx.entryType === 'personal'
-                      ? router.push(`/finance/${tx.id}` as any)
-                      : router.push({ pathname: `/transaction/${tx.id}` })
-                  }
-                  accessibilityRole="button"
-                >
-                <View
-                  className="p-5 rounded-2xl flex-col"
-                  style={{
-                    // Opaque colors, not the rgba(...) they replace: a
-                    // translucent background paired with Android's
-                    // `elevation` is a known rendering bug there — elevation's
-                    // shadow/outline math assumes an opaque background, and a
-                    // transparent one leaves a mismatched rectangle behind
-                    // the real rounded card. These are the same colors,
-                    // precomputed opaque over this app's #fcf9f4 page
-                    // background.
-                    backgroundColor: (tx.status === 'rejected' || tx.status === 'disputed')
-                        ? '#fdeeeb'
-                        : '#fefdfc',
-                    borderWidth: 1,
-                    borderColor: 'rgba(255, 255, 255, 0.35)',
-                    shadowColor: '#1c1917',
-                    shadowOffset: { width: 0, height: 2 },
-                    shadowOpacity: 0.04,
-                    shadowRadius: 8,
-                    elevation: 1,
-                    marginBottom: 12,
-                    opacity: (tx.status === 'rejected' || tx.status === 'disputed' || tx.status === 'voided') ? 0.6 : 1
-                  }}
-                >
-                  <View className="flex-row items-center justify-between">
-                    <View className="flex-row items-center gap-4 flex-1">
-                      {/* Personal rows deliberately avoid the red "you owe"
-                          treatment — that colour means debt, and a personal
-                          expense is not one. Amber matches how Personal
-                          Spending is identified elsewhere in the app. */}
-                      <View
-                        className="w-12 h-12 rounded-xl items-center justify-center"
-                        style={{
-                          backgroundColor: tx.entryType === 'personal'
-                            ? 'rgba(217,119,6,0.14)'
-                            : isPaymentRow(tx) ? 'rgba(0,0,0,0.05)'
-                            : tx.userShare > 0 ? '#DCFCE7' : 'rgba(255,218,214,0.5)',
-                        }}
-                      >
-                        <MaterialIcons
-                          name={getCategoryIcon(tx.category)}
-                          size={24}
-                          color={tx.entryType === 'personal' ? '#d97706' : isPaymentRow(tx) ? '#1c1c19' : tx.userShare > 0 ? '#004c22' : '#ba1a1a'}
-                        />
-                      </View>
-                      <View className="flex-1 mr-2">
-                        <Text className="font-body-md font-semibold text-on-background text-base" numberOfLines={1}>{tx.description}</Text>
-                        <View className="flex-row items-center gap-1.5 mt-1">
-                          {/* A settlement is a payment between two people, not a
-                              shared expense, so it gets a neutral PAYMENT badge
-                              rather than the green SPLIT one. Gated on split rows
-                              so a personal row can never become PAYMENT. */}
-                          <View
-                            className={`px-1.5 py-0.5 rounded ${isPaymentRow(tx) ? 'bg-surface-container' : ''}`}
-                            style={isPaymentRow(tx) ? undefined : { backgroundColor: tx.entryType === 'personal' ? 'rgba(217,119,6,0.14)' : '#DCFCE7' }}
-                          >
-                            <Text
-                              className={`font-bold ${isPaymentRow(tx) ? 'text-on-surface-variant' : ''}`}
-                              style={isPaymentRow(tx) ? { fontSize: 9 } : { fontSize: 9, color: tx.entryType === 'personal' ? '#d97706' : '#004c22' }}
-                            >
-                              {tx.entryType === 'personal' ? 'PERSONAL' : isPaymentRow(tx) ? 'PAYMENT' : 'SPLIT'}
-                            </Text>
-                          </View>
-                          <Text className="font-label-sm text-xs text-on-surface-variant flex-1" numberOfLines={1}>
-                            {tx.dateString}
-                            {tx.entryType === 'split' ? ` • ${tx.groupOrFriendName}` : ''}
-                          </Text>
-                        </View>
-                      </View>
-                    </View>
-                    <View className="items-end justify-center">
-                      {/* Green/red here encode "owed to you" / "you owe".
-                          Personal spending is neither, so it renders neutral
-                          rather than borrowing the debt palette. */}
-                      <Text
-                        className="font-body-md font-bold text-base"
-                        style={[tabularNums, {
-                          color: tx.entryType === 'personal'
-                            ? '#1c1c19'
-                            : isPaymentRow(tx) ? '#1c1c19'
-                            : tx.userShare > 0 ? '#004c22' : '#ba1a1a',
-                        }]}
-                      >
-                        {tx.entryType === 'personal' ? '' : tx.userShare > 0 ? '+' : '-'}{formatINR(Math.abs(tx.userShare))}
-                      </Text>
-                      {/* For a personal row the total and the user's share are
-                          the same number — printing it twice reads as a bug. */}
-                      {tx.entryType === 'split' && (
-                        <Text style={tabularNums} className="font-label-sm text-[10px] text-on-surface-variant mt-1">
-                          Total: {formatINR(tx.totalAmount)}
-                        </Text>
-                      )}
-                    </View>
-                  </View>
-                  {/* Status Badge & Actions */}
-                  {tx.status && tx.status !== 'active' && tx.status !== 'settled' && (
-                    <View className="mt-2 pt-2 border-t border-outline-variant/20 flex-row items-center justify-between">
-                      <View className={`px-3 py-1 rounded-full ${
-                        tx.status === 'rejected' ? 'bg-[#FEE2E2]' 
-                        : tx.status === 'disputed' ? 'bg-[#FEE2E2]' 
-                        : 'bg-surface-container'
-                      }`}>
-                        <Text className={`text-xs font-semibold ${
-                          tx.status === 'rejected' || tx.status === 'disputed' ? 'text-error' 
-                          : 'text-on-surface-variant'
-                        }`}>
-                          {tx.status === 'rejected' ? '❌ Rejected' 
-                          : tx.status === 'disputed' ? '⚠️ Disputed' 
-                          : tx.status === 'voided' ? '🚫 Voided' 
-                          : tx.status}
-                        </Text>
-                      </View>
-                    </View>
-                  )}
-                </View>
-                </AnimatedPressable>
-                </AnimatedListItem>
+              {shown.map((tx, index) => (
+                <StatementRow key={tx.id} tx={tx} index={index} onOpen={openTx} />
               ))}
+              {filtered.length > shown.length && (
+                <AnimatedPressable
+                  onPress={() => setVisibleCount(c => c + HISTORY_PAGE_SIZE)}
+                  className="py-3 rounded-xl items-center border border-outline-variant/60 bg-white/40"
+                >
+                  <Text className="text-primary font-semibold text-sm">Show more</Text>
+                </AnimatedPressable>
+              )}
             </View>
           )}
         </View>

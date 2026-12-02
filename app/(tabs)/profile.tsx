@@ -33,6 +33,7 @@ import { setMySproutShown } from '../../lib/sprout/friends';
 import { getStreakReminderOn, setStreakReminderOn } from '../../lib/sprout/reminder';
 import { checkAndDownloadUpdate, restartToApplyUpdate, openStoreListing, STORE_LISTING_URL } from '../../lib/appUpdates';
 import { friendlyError, logError } from '../../lib/friendlyError';
+import { getSessionUser } from '../../lib/currentUser';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -181,7 +182,7 @@ export default function ProfileScreen() {
         // Also try loading phone/upi from Supabase if available
         try {
           const { supabase } = await import('../../lib/supabase');
-          const { data: authData } = await supabase.auth.getUser();
+          const { data: authData } = await getSessionUser();
           if (authData?.user) {
             const { data: userData } = await supabase.from('users').select('phone_number, upi_address').eq('id', authData.user.id).single();
             if (userData?.phone_number) {
@@ -212,7 +213,7 @@ export default function ProfileScreen() {
   const loadStats = useCallback(async () => {
     try {
       const { supabase } = await import('../../lib/supabase');
-      const { data: authData } = await supabase.auth.getUser();
+      const { data: authData } = await getSessionUser();
       if (!authData?.user) return;
       const userId = authData.user.id;
 
@@ -242,8 +243,7 @@ export default function ProfileScreen() {
     if (!settlementsLoadedRef.current) setBalanceLoading(true);
     setBalanceError(false);
     try {
-      const { supabase } = await import('../../lib/supabase');
-      const { data: authData } = await supabase.auth.getUser();
+      const { data: authData } = await getSessionUser();
       if (!authData?.user) {
         setBalanceLoading(false);
         return;
@@ -501,7 +501,7 @@ export default function ProfileScreen() {
       await AsyncStorage.setItem('onboarding_upi', tempUpi.trim());
       // Also update phone and UPI in Supabase
       const { supabase } = await import('../../lib/supabase');
-      const { data: authData } = await supabase.auth.getUser();
+      const { data: authData } = await getSessionUser();
       if (authData?.user) {
         const { error: updateError } = await supabase.from('users').update({
           phone_number: tempPhone.trim() || null,

@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { markDataChanged } from './dataFreshness';
 
 /**
  * Reading the activity log.
@@ -164,6 +165,7 @@ export async function markActivityRead(): Promise<void> {
     .from('users')
     .update({ activity_last_read_at: new Date().toISOString() })
     .eq('id', me);
+  markDataChanged();
   if (error) throw new Error(error.message);
 }
 

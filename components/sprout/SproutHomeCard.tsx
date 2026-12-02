@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect } from 'react';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
 import { SproutHero } from './SproutHero';
 import { useSprout } from '../../lib/sprout/useSprout';
 import { useSproutTalk } from '../../lib/sprout/useSproutTalk';
@@ -20,6 +20,9 @@ type Props = {
  */
 export function SproutHomeCard({ className = '' }: Props) {
   const router = useRouter();
+  // Tabs stay mounted, so Sprout's endless idle loops would keep running here
+  // while another tab is open. Pause them whenever Home is not focused.
+  const isFocused = useIsFocused();
   const {
     stage, level, levelName, mood, points, blossoms, growth, fraction, toNext, tickKey,
     hidden, markSeen, refresh, loading, userId, counts, wilt, streakDays, justRevived, era, bigMoment,
@@ -103,6 +106,7 @@ export function SproutHomeCard({ className = '' }: Props) {
       wilt={wilt}
       era={era}
       bigMoment={bigMoment}
+      paused={!isFocused}
       streakDays={streakDays}
       action={action}
     />

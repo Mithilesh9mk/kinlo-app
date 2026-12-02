@@ -12,6 +12,7 @@ import { AnimatedListItem } from '../../components/AnimatedListItem';
 import { Skeleton, SkeletonListRow } from '../../components/Skeleton';
 import AddFriendModal from '../../components/AddFriendModal';
 import { friendlyError, logError } from '../../lib/friendlyError';
+import { getSessionUser } from '../../lib/currentUser';
 
 interface Friend {
   id: string;
@@ -61,7 +62,7 @@ export default function FriendGroupPickerScreen() {
     async function loadData() {
       try {
         const { supabase } = await import('../../lib/supabase');
-        const { data: authData } = await supabase.auth.getUser();
+        const { data: authData } = await getSessionUser();
         if (!authData?.user) {
           setLoadError('You appear to be signed out.');
           return;

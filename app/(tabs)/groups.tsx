@@ -10,6 +10,7 @@ import { fetchBalanceRows, groupBalanceMap, groupOverallAdjustedMap } from '../.
 import { formatINR, tabularNums } from '../../lib/format';
 import { withOfflineFallback } from '../../lib/offlineCache';
 import { OfflineBanner } from '../../components/OfflineBanner';
+import { ID_CHUNK_SIZE, chunk } from '../../lib/historyPaging';
 
 interface Group {
   id: string;
@@ -75,14 +76,42 @@ export default function GroupsScreen() {
     // the circle screen and the friend page tell the user to pay.
     const adjusted = groupOverallAdjustedMap(rows, userId);
 
+    // Member counts for every circle in one round trip (RLS shows a circle's
+    // member rows to its members). A circle that comes back empty falls back
+    // to the get_group_members RPC, so a count is never silently lost.
+    const groupIds: string[] = memberships
+      .map((m: any) => (Array.isArray(m.groups) ? m.groups[0] : m.groups)?.id as string | undefined)
+      .filter((id: string | undefined): id is string => !!id);
+    const memberCounts = new Map<string, number>();
+    try {
+      await Promise.all(chunk(groupIds, ID_CHUNK_SIZE).map(async ids => {
+        const PAGE = 1000; // PostgREST's default row cap
+        for (let from = 0; ; from += PAGE) {
+          const { data, error: countErr } = await supabase
+            .from('group_members')
+            .select('group_id')
+            .in('group_id', ids)
+            .order('group_id')
+            .order('user_id')
+            .range(from, from + PAGE - 1);
+          if (countErr) throw countErr;
+          for (const r of data || []) memberCounts.set(r.group_id, (memberCounts.get(r.group_id) ?? 0) + 1);
+          if (!data || data.length < PAGE) break;
+        }
+      }));
+    } catch (countErr) {
+      console.warn('Member count query failed, using RPC:', countErr);
+      memberCounts.clear();
+    }
+    await Promise.all(groupIds.filter(id => !memberCounts.get(id)).map(async id => {
+      const { data: members } = await supabase.rpc('get_group_members', { target_group_id: id });
+      memberCounts.set(id, members?.length || 0);
+    }));
+
     const groupsFormatted: Group[] = [];
     for (const m of memberships) {
       const g = Array.isArray(m.groups) ? m.groups[0] : m.groups as any;
       if (!g) continue;
-
-      // Count members
-      const { data: members } = await supabase
-        .rpc('get_group_members', { target_group_id: g.id });
 
       const categoryMap: Record<string, { label: string; icon: string }> = {
         trip: { label: 'Travel', icon: 'flight' },
@@ -99,7 +128,7 @@ export default function GroupsScreen() {
         categoryId: g.category || 'other',
         categoryLabel: cat.label,
         categoryIcon: cat.icon,
-        memberCount: members?.length || 0,
+        memberCount: memberCounts.get(g.id) ?? 0,
         members: [],
         // Whole rupees, except under ₹1 where rounding would show a coloured ₹0.
         balanceText: Math.abs(balance) > 0.005
