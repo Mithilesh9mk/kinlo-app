@@ -25,6 +25,7 @@ import { FirstRunHintCard } from '../../components/FirstRunHintCard';
 import { useFirstRunHints } from '../../lib/useFirstRunHints';
 import { formatINR, tabularNums } from '../../lib/format';
 import { getSessionUser } from '../../lib/currentUser';
+import { getDataVersion, markFetched, shouldRefetch } from '../../lib/dataFreshness';
 
 interface Friend {
   id: string;
@@ -212,6 +213,7 @@ export default function HomeScreen() {
   // ledger query with `.is('group_id', null)`, which quietly disagreed with the
   // total and with the settle-up picker.
   const fetchFriends = useCallback(async () => {
+    const startedAt = getDataVersion();
     try {
       const { friends } = await fetchBalances();
       setFriendsList(
@@ -226,15 +228,18 @@ export default function HomeScreen() {
           initials: f.initials,
         }))
       );
+      markFetched('home.friends', startedAt);
     } catch (e) {
       console.error('Failed to fetch friends:', e);
     }
   }, []);
 
-  // Re-fetch friends every time the home screen is focused
+  // Re-fetch friends when the home screen is focused, unless they were loaded
+  // under 30 s ago and nothing has changed since (save flows and the live
+  // balance listener call markDataChanged). Pull-to-refresh always refetches.
   useFocusEffect(
     useCallback(() => {
-      fetchFriends();
+      if (shouldRefetch('home.friends')) fetchFriends();
     }, [fetchFriends])
   );
 
@@ -246,6 +251,7 @@ export default function HomeScreen() {
   // requests as their own row — a decision waiting, not just a number.
   const [pendingConnectionCount, setPendingConnectionCount] = useState(0);
   const fetchUnreadActivity = useCallback(async () => {
+    const startedAt = getDataVersion();
     try {
       // Connection requests count toward the badge, but unlike events they
       // aren't cleared by opening Activity — they stay until answered, which
@@ -256,6 +262,7 @@ export default function HomeScreen() {
       ]);
       setUnreadActivityCount(unread + pendingConnections);
       setPendingConnectionCount(pendingConnections);
+      markFetched('home.unread', startedAt);
     } catch (e) {
       console.error('Failed to fetch unread activity count:', e);
     }
@@ -263,19 +270,22 @@ export default function HomeScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      fetchUnreadActivity();
+      if (shouldRefetch('home.unread')) fetchUnreadActivity();
     }, [fetchUnreadActivity])
   );
 
   // Re-fetch recent activity every time home screen is focused
   // Phase 1B fix: Use two targeted queries instead of global fetch + JS filter
   const fetchRecentActivity = useCallback(async () => {
+    const startedAt = getDataVersion();
     try {
       const { data: recent, cachedAt } = await withOfflineFallback(
         'home.recentActivity',
         fetchRecentActivityLive,
       );
       setRecentActivity(recent);
+      // An offline-cache fallback is not fresh data, so it must not defer the next load.
+      if (!cachedAt) markFetched('home.recent', startedAt);
       setStaleSources((prev) => ({ ...prev, recent: cachedAt }));
       markLoad('recent', true);
       // Only the first-run checklist needs the circle count, so skip the query
@@ -466,19 +476,26 @@ export default function HomeScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      fetchRecentActivity();
+      if (shouldRefetch('home.recent')) fetchRecentActivity();
     }, [fetchRecentActivity])
   );
 
-  // Feeds the Personal Spending card below — refetched on every focus so the
-  // total is current the moment you come back from adding an expense, by
-  // either entry path.
+  // Feeds the Personal Spending card below. Refetched on focus once stale or
+  // after a save (see markDataChanged), so the total is current the moment you
+  // come back from adding an expense, by either entry path.
+  const fetchPersonalSummary = useCallback(async () => {
+    const startedAt = getDataVersion();
+    try {
+      setPersonalSummary(await personalMonthSummary());
+      markFetched('home.personal', startedAt);
+    } catch (e) {
+      console.error('Failed to load personal spending summary:', e);
+    }
+  }, []);
   useFocusEffect(
     useCallback(() => {
-      personalMonthSummary()
-        .then(setPersonalSummary)
-        .catch((e) => console.error('Failed to load personal spending summary:', e));
-    }, [])
+      if (shouldRefetch('home.personal')) fetchPersonalSummary();
+    }, [fetchPersonalSummary])
   );
 
   // Shared by Monthly Spend and Today's Spend below. Split into two queries
@@ -578,15 +595,13 @@ export default function HomeScreen() {
       fetchFriends(),
       fetchUnreadActivity(),
       fetchRecentActivity(),
-      personalMonthSummary().then(setPersonalSummary).catch((e) =>
-        console.error('Failed to load personal spending summary:', e)
-      ),
+      fetchPersonalSummary(),
       fetchMonthlySpend(),
       fetchTodaySpend(),
       refreshBalances(),
     ]);
     setRefreshing(false);
-  }, [fetchFriends, fetchUnreadActivity, fetchRecentActivity, fetchMonthlySpend, fetchTodaySpend, refreshBalances]);
+  }, [fetchFriends, fetchUnreadActivity, fetchRecentActivity, fetchPersonalSummary, fetchMonthlySpend, fetchTodaySpend, refreshBalances]);
 
   // Modal Input State
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);

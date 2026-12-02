@@ -15,6 +15,7 @@ import { Avatar } from '../../components/Avatar';
 import { SkeletonListRow } from '../../components/Skeleton';
 import { formatINR, tabularNums } from '../../lib/format';
 import { getSessionUser } from '../../lib/currentUser';
+import { markDataChanged } from '../../lib/dataFreshness';
 
 interface Friend {
   id: string;
@@ -69,6 +70,7 @@ export default function FriendsScreen() {
       const { error } = await supabase
         .from('friendships')
         .insert({ user_id: authData.user.id, friend_id: match.id });
+      markDataChanged();
 
       if (error) {
         // Raw Postgres text isn't for the user, but silence isn't either:

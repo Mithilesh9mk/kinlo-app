@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { INVITE_TOKEN_RE, buildInviteLink } from './friendInvites';
+import { markDataChanged } from './dataFreshness';
 
 /**
  * Circle (group) invite links / QR codes.
@@ -68,6 +69,7 @@ export async function acceptGroupInvite(
 > {
   try {
     const { data, error } = await supabase.rpc('accept_group_invite', { p_token: token });
+    markDataChanged();
     if (error) {
       if (/rate_limited/i.test(error.message ?? '')) return { ok: false, reason: 'rate_limited' };
       return { ok: false, reason: 'error' };

@@ -18,6 +18,7 @@ import { QrCodeView } from './QrCodeView';
 import { getMyInvite, parseInviteToken, inviteShareMessage } from '../lib/friendInvites';
 import { shareInviteQrImage, scanInviteFromPhoto } from '../lib/qrImage';
 import { getSessionUser } from '../lib/currentUser';
+import { markDataChanged } from '../lib/dataFreshness';
 
 interface AddFriendModalProps {
   isOpen: boolean;
@@ -305,6 +306,7 @@ export default function AddFriendModal({ isOpen, onClose, onSuccess }: AddFriend
           })
           .select('id')
           .single();
+        markDataChanged();
 
         if (insertErr || !newUser) {
           // Same reasoning as the contacts catch above — raw Postgres/PostgREST
@@ -326,6 +328,7 @@ export default function AddFriendModal({ isOpen, onClose, onSuccess }: AddFriend
             user_id: authData.user.id,
             friend_id: resolvedId
           });
+        markDataChanged();
         if (friendshipErr) {
           console.warn('Friendship link error (non-critical):', friendshipErr.message);
         }

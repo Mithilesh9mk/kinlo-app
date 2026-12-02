@@ -2,6 +2,7 @@ import { supabase } from './supabase';
 import { newTransactionId } from './idempotency';
 import { getDeviceId } from './deviceId';
 import { getSessionUser } from './currentUser';
+import { markDataChanged } from './dataFreshness';
 
 /**
  * Data access for personal (non-split) expenses — see
@@ -306,6 +307,7 @@ export async function savePersonalTransaction(input: SaveInput): Promise<void> {
     edited_fields: input.editedFields ?? [],
     updated_at: new Date().toISOString(),
   });
+  markDataChanged();
 
   if (error) throw error;
 }
@@ -409,6 +411,7 @@ export async function voidPersonalTransaction(id: string): Promise<void> {
     .from('personal_transactions')
     .update({ status: 'voided', updated_at: new Date().toISOString() })
     .eq('id', id);
+  markDataChanged();
 
   if (error) throw error;
 }

@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from './supabase';
+import { markDataChanged } from './dataFreshness';
 
 /**
  * Friend invite links / QR codes.
@@ -100,6 +101,7 @@ export async function acceptInvite(
 > {
   try {
     const { data, error } = await supabase.rpc('accept_friend_invite', { p_token: token });
+    markDataChanged();
     if (error) {
       if (/rate_limited/i.test(error.message ?? '')) return { ok: false, reason: 'rate_limited' };
       return { ok: false, reason: 'error' };

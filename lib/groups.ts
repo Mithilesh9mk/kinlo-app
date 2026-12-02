@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { markDataChanged } from './dataFreshness';
 
 /**
  * Creates a group and its initial members in one atomic write.
@@ -20,6 +21,7 @@ export async function createGroup(params: {
     p_category: params.category,
     p_member_ids: params.memberIds,
   });
+  markDataChanged();
   if (error) throw error;
 }
 
@@ -37,6 +39,7 @@ export async function renameGroup(params: {
     .from('groups')
     .update({ title: params.title, category: params.category })
     .eq('id', params.groupId);
+  markDataChanged();
   if (error) throw error;
 }
 
@@ -56,6 +59,7 @@ export async function addGroupMembers(params: {
     params.memberIds.map(userId => ({ group_id: params.groupId, user_id: userId })),
     { onConflict: 'group_id,user_id', ignoreDuplicates: true }
   );
+  markDataChanged();
   if (error) throw error;
 }
 
@@ -73,6 +77,7 @@ export async function removeGroupMember(params: {
     p_group_id: params.groupId,
     p_member_id: params.memberId,
   });
+  markDataChanged();
   if (error) throw error;
 }
 
