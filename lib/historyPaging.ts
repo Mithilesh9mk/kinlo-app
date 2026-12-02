@@ -23,3 +23,20 @@ export function newestFirstIds(rows: { id: string; created_at: string }[]): stri
   });
   return unique.map(r => r.id);
 }
+
+// `select(columns).in('id', ids)` split into URL-safe requests. A failed chunk
+// is skipped, matching the best-effort name lookups this replaces.
+export async function selectByIds<T = any>(
+  supabase: any,
+  table: string,
+  columns: string,
+  ids: string[],
+): Promise<T[]> {
+  const parts = await Promise.all(
+    chunk(ids, ID_CHUNK_SIZE).map(async part => {
+      const { data } = await supabase.from(table).select(columns).in('id', part);
+      return (data || []) as T[];
+    }),
+  );
+  return parts.flat();
+}

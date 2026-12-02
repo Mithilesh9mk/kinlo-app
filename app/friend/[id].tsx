@@ -23,7 +23,7 @@ import { useSprout } from '../../lib/sprout/useSprout';
 import { fetchFriendSprout, type FriendSprout } from '../../lib/sprout/friends';
 import { friendlyError, logError } from '../../lib/friendlyError';
 import { getSessionUser } from '../../lib/currentUser';
-import { HISTORY_PAGE_SIZE, ID_CHUNK_SIZE, chunk, newestFirstIds } from '../../lib/historyPaging';
+import { HISTORY_PAGE_SIZE, ID_CHUNK_SIZE, chunk, newestFirstIds, selectByIds } from '../../lib/historyPaging';
 
 // Transaction with exact Date tags for mindful timeline filtering
 interface Transaction {
@@ -214,18 +214,66 @@ async function loadFriendTxPage(
       new Set(matched.map((t: any) => t.group_id).filter((g: any) => g && !groupTitleMap[g]) as string[])
     );
     if (groupIds.length > 0) {
-      const { data: groups } = await supabase
-        .from('groups')
-        .select('id, title')
-        .in('id', groupIds);
-      if (groups) {
-        for (const g of groups) groupTitleMap[g.id] = g.title || 'Circle';
-      }
+      const groups = await selectByIds<any>(supabase, 'groups', 'id, title', groupIds);
+      for (const g of groups) groupTitleMap[g.id] = g.title || 'Circle';
     }
 
     for (const t of matched) formatted.push(formatFriendTx(t, userId, friendId, friendName, groupTitleMap));
+
+    // Never hand back more than one page: rows past it go back to the front
+    // of the unconsumed ids, ahead of the older slices not read yet.
+    if (formatted.length > HISTORY_PAGE_SIZE) {
+      const dropped = formatted.splice(HISTORY_PAGE_SIZE).map(t => t.id);
+      return { formatted, remaining: [...dropped, ...ids.slice(offset)] };
+    }
   }
   return { formatted, remaining: ids.slice(offset) };
+}
+
+type ScopeBreakdown = { label: string; balance: number; groupId?: string }[];
+
+// The balance with this friend split by scope (direct plus each circle), from
+// the scoped ledger rows. The total is the sum of every scope, which is
+// exactly what fetchBalanceMap computes.
+async function buildScopeBreakdown(
+  supabase: any,
+  ledgerRows: Awaited<ReturnType<typeof fetchBalanceRows>>,
+  userId: string,
+  friendId: string,
+  groupTitleMap: Record<string, string>,
+): Promise<{ breakdown: ScopeBreakdown; totalBalance: number }> {
+  const directBal = balanceMapForScope(ledgerRows, userId, null)[friendId] || 0;
+  const ledgerGroupIds = Array.from(
+    new Set(ledgerRows.filter(r => r.group_id).map(r => r.group_id as string))
+  );
+  const ledgerGroupBals = ledgerGroupIds.map(gid => ({
+    gid,
+    bal: balanceMapForScope(ledgerRows, userId, gid)[friendId] || 0,
+  }));
+  const totalBalance = ledgerGroupBals.reduce((sum, g) => sum + g.bal, directBal);
+
+  // Same scopes, order and zero filter as handleSettleUp's chooser.
+  const openGroupBals = ledgerGroupBals.filter(g => Math.abs(g.bal) > 0.005);
+  const breakdown: ScopeBreakdown = [];
+  if (Math.abs(directBal) > 0.005) breakdown.push({ label: 'Direct', balance: directBal });
+  if (openGroupBals.length > 0) {
+    // Titles already resolved cover most circles; only look up ones with no
+    // shared history. Display-only, so a failure here just falls back to the
+    // chooser's own default label.
+    const missing = openGroupBals.map(g => g.gid).filter(gid => !groupTitleMap[gid]);
+    if (missing.length > 0) {
+      try {
+        const extra = await selectByIds<any>(supabase, 'groups', 'id, title', missing);
+        for (const g of extra) groupTitleMap[g.id] = g.title || 'Circle';
+      } catch {
+        // keep default labels
+      }
+    }
+    for (const g of openGroupBals) {
+      breakdown.push({ label: groupTitleMap[g.gid] || 'Circle', balance: g.bal, groupId: g.gid });
+    }
+  }
+  return { breakdown, totalBalance };
 }
 
 interface FriendData {
@@ -383,6 +431,9 @@ export default function FriendDetailScreen() {
   const [loadNonce, setLoadNonce] = useState(0);
   // Ids of older expenses not loaded yet (newest first), for "Show more".
   const pendingTxIds = React.useRef<string[]>([]);
+  // Bumped by every focus load; a Show more that started before it is discarded.
+  const loadGeneration = React.useRef(0);
+  const loadingMoreRef = React.useRef(false);
   const [hasMoreTxs, setHasMoreTxs] = useState(false);
   const [loadingMoreTxs, setLoadingMoreTxs] = useState(false);
   const [timeline, setTimeline] = useState<TimelineFilter>('1year');
@@ -461,6 +512,7 @@ export default function FriendDetailScreen() {
   useFocusEffect(
     React.useCallback(() => {
       async function fetchLiveTransactions() {
+      loadGeneration.current += 1;
       try {
         const { supabase } = await import('../../lib/supabase');
         const { data: authData } = await getSessionUser();
@@ -489,6 +541,7 @@ export default function FriendDetailScreen() {
           supabase, allIds, userId, finalFriendId, friendName, groupTitleMap,
         );
         pendingTxIds.current = remaining;
+        loadGeneration.current += 1;
         setHasMoreTxs(remaining.length > 0);
 
         // The balance comes from the ledger, not from summing the rows
@@ -502,40 +555,7 @@ export default function FriendDetailScreen() {
         // figure is made of. The total is the sum of every scope, which is
         // exactly what fetchBalanceMap computes.
         const ledgerRows = await fetchBalanceRows(userId);
-        const directBal = balanceMapForScope(ledgerRows, userId, null)[finalFriendId] || 0;
-        const ledgerGroupIds = Array.from(
-          new Set(ledgerRows.filter(r => r.group_id).map(r => r.group_id as string))
-        );
-        const ledgerGroupBals = ledgerGroupIds.map(gid => ({
-          gid,
-          bal: balanceMapForScope(ledgerRows, userId, gid)[finalFriendId] || 0,
-        }));
-        const totalBalance = ledgerGroupBals.reduce((sum, g) => sum + g.bal, directBal);
-
-        // Same scopes, order and zero filter as handleSettleUp's chooser.
-        const openGroupBals = ledgerGroupBals.filter(g => Math.abs(g.bal) > 0.005);
-        const breakdown: { label: string; balance: number; groupId?: string }[] = [];
-        if (Math.abs(directBal) > 0.005) breakdown.push({ label: 'Direct', balance: directBal });
-        if (openGroupBals.length > 0) {
-          // Titles already resolved above cover most circles; only look up
-          // ones with no shared history. Display-only, so a failure here
-          // just falls back to the chooser's own default label.
-          const missing = openGroupBals.map(g => g.gid).filter(gid => !groupTitleMap[gid]);
-          if (missing.length > 0) {
-            try {
-              const { data: extra } = await supabase
-                .from('groups')
-                .select('id, title')
-                .in('id', missing);
-              if (extra) for (const g of extra) groupTitleMap[g.id] = g.title || 'Circle';
-            } catch {
-              // keep default labels
-            }
-          }
-          for (const g of openGroupBals) {
-            breakdown.push({ label: groupTitleMap[g.gid] || 'Circle', balance: g.bal, groupId: g.gid });
-          }
-        }
+        const { breakdown, totalBalance } = await buildScopeBreakdown(supabase, ledgerRows, userId, finalFriendId, groupTitleMap);
         setScopeBreakdown(breakdown);
 
         const cacheKey = `friendDetail.${friendId}`;
@@ -605,13 +625,17 @@ export default function FriendDetailScreen() {
   const onRowPress = React.useCallback((tx: Transaction) => rowHandlers.current.onPress(tx), []);
 
   const loadMoreTxs = async () => {
-    if (loadingMoreTxs || !myUserId || pendingTxIds.current.length === 0) return;
+    if (loadingMoreRef.current || !myUserId || pendingTxIds.current.length === 0) return;
+    loadingMoreRef.current = true;
+    const generation = loadGeneration.current;
     setLoadingMoreTxs(true);
     try {
       const { supabase } = await import('../../lib/supabase');
       const { formatted, remaining } = await loadFriendTxPage(
         supabase, pendingTxIds.current, myUserId, friendId, friendName, {},
       );
+      // A focus reload replaced the list while this was loading.
+      if (generation !== loadGeneration.current) return;
       pendingTxIds.current = remaining;
       setHasMoreTxs(remaining.length > 0);
       setFriendsData(prev => {
@@ -625,6 +649,7 @@ export default function FriendDetailScreen() {
       console.warn('Could not load older transactions:', err);
       triggerToast('Could not load older transactions.');
     } finally {
+      loadingMoreRef.current = false;
       setLoadingMoreTxs(false);
     }
   };
@@ -723,12 +748,9 @@ export default function FriendDetailScreen() {
 
       if (groupBalances.length > 0) {
         const { supabase } = await import('../../lib/supabase');
-        const { data: groups } = await supabase
-          .from('groups')
-          .select('id, title')
-          .in('id', groupBalances.map(g => g.gid));
+        const groups = await selectByIds<any>(supabase, 'groups', 'id, title', groupBalances.map(g => g.gid));
         const groupTitleMap: Record<string, string> = {};
-        if (groups) for (const g of groups) groupTitleMap[g.id] = g.title || 'Circle';
+        for (const g of groups) groupTitleMap[g.id] = g.title || 'Circle';
         for (const g of groupBalances) {
           scopes.push({ groupId: g.gid, label: groupTitleMap[g.gid] || 'Circle', balance: g.bal });
         }
@@ -864,8 +886,13 @@ export default function FriendDetailScreen() {
         // this screen drift away from Home and Settle Up in the first place.
         let newBalance = friend.balance;
         try {
-          const balanceMap = await fetchBalanceMap(currentUserId as string);
-          newBalance = balanceMap[friendId as string] || 0;
+          const { supabase } = await import('../../lib/supabase');
+          const ledgerRows = await fetchBalanceRows(currentUserId as string);
+          const titles: Record<string, string> = {};
+          for (const sc of scopeBreakdown) if (sc.groupId) titles[sc.groupId] = sc.label;
+          const rebuilt = await buildScopeBreakdown(supabase, ledgerRows, currentUserId as string, friendId as string, titles);
+          newBalance = rebuilt.totalBalance;
+          setScopeBreakdown(rebuilt.breakdown);
         } catch (balErr) {
           console.warn('Could not re-read balance after void:', balErr);
         }

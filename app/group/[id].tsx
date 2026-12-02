@@ -27,7 +27,7 @@ import { formatINR, tabularNums } from '../../lib/format';
 import GroupInviteModal from '../../components/GroupInviteModal';
 import { friendlyError, logError } from '../../lib/friendlyError';
 import { getSessionUser } from '../../lib/currentUser';
-import { HISTORY_PAGE_SIZE } from '../../lib/historyPaging';
+import { HISTORY_PAGE_SIZE, selectByIds } from '../../lib/historyPaging';
 
 // DB-native category ids, matching the `category` column values this screen
 // already maps to labels below — not create.tsx's own UI ids (which get
@@ -333,6 +333,9 @@ export default function GroupDetailScreen() {
   const [hasMoreTxs, setHasMoreTxs] = useState(false);
   const [loadingMoreTxs, setLoadingMoreTxs] = useState(false);
   const loadedTxCount = React.useRef(0);
+  // Bumped by every focus load; a Show more that started before it is discarded.
+  const loadGeneration = React.useRef(0);
+  const loadingMoreRef = React.useRef(false);
   const payerNamesRef = React.useRef<Record<string, string>>({});
 
   // Own effect rather than folded into fetchLiveGroupData below — this also
@@ -370,6 +373,7 @@ export default function GroupDetailScreen() {
   useFocusEffect(
     useCallback(() => {
       async function fetchLiveGroupData() {
+        loadGeneration.current += 1;
         try {
           const { supabase } = await import('../../lib/supabase');
           const { data: authData } = await getSessionUser();
@@ -444,6 +448,7 @@ export default function GroupDetailScreen() {
           const txs = allRows.slice(0, HISTORY_PAGE_SIZE);
           setHasMoreTxs(allRows.length > HISTORY_PAGE_SIZE);
           loadedTxCount.current = txs.length;
+          loadGeneration.current += 1;
           const ledger = ledgerRes.data;
 
           // One name lookup for the payers on screen and everyone in the
@@ -458,11 +463,8 @@ export default function GroupDetailScreen() {
           }
           const names: Record<string, string> = {};
           if (nameIds.size > 0) {
-            const { data: usersData } = await supabase
-              .from('users')
-              .select('id, full_name')
-              .in('id', [...nameIds]);
-            for (const u of usersData ?? []) {
+            const usersData = await selectByIds<any>(supabase, 'users', 'id, full_name', [...nameIds]);
+            for (const u of usersData) {
               names[u.id] = u.full_name || 'Friend';
             }
           }
@@ -653,7 +655,9 @@ export default function GroupDetailScreen() {
   const onRowPress = React.useCallback((tx: Transaction) => rowHandlers.current.onPress(tx), []);
 
   const loadMoreTxs = async () => {
-    if (loadingMoreTxs || !userId) return;
+    if (loadingMoreRef.current || !userId) return;
+    loadingMoreRef.current = true;
+    const generation = loadGeneration.current;
     setLoadingMoreTxs(true);
     try {
       const { supabase } = await import('../../lib/supabase');
@@ -673,9 +677,12 @@ export default function GroupDetailScreen() {
       const missing = [...new Set(page.map(t => t.paid_by as string))]
         .filter(id => id !== userId && !(id in payerNamesRef.current));
       if (missing.length > 0) {
-        const { data: users } = await supabase.from('users').select('id, full_name').in('id', missing);
-        for (const u of users ?? []) payerNamesRef.current[u.id] = u.full_name || 'Friend';
+        const users = await selectByIds<any>(supabase, 'users', 'id, full_name', missing);
+        for (const u of users) payerNamesRef.current[u.id] = u.full_name || 'Friend';
       }
+
+      // A focus reload replaced the list while this was loading.
+      if (generation !== loadGeneration.current) return;
 
       const formatted = page.map(t => formatGroupTx(t, userId, payerNamesRef.current));
       loadedTxCount.current = from + page.length;
@@ -691,6 +698,7 @@ export default function GroupDetailScreen() {
       console.warn('Could not load older expenses:', err);
       triggerToast('Could not load older expenses.');
     } finally {
+      loadingMoreRef.current = false;
       setLoadingMoreTxs(false);
     }
   };

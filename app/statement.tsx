@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import { View, Text, ScrollView, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -19,7 +19,7 @@ import { shareStatementCsv } from '../lib/statementCsv';
 import { useToast } from '../components/Toast';
 import { useAlert } from '../components/AppAlert';
 import { friendlyError, logError } from '../lib/friendlyError';
-import { HISTORY_PAGE_SIZE } from '../lib/historyPaging';
+import { HISTORY_PAGE_SIZE, selectByIds } from '../lib/historyPaging';
 
 // 'Personal' and 'Split' partition the feed by which ledger a row came from;
 // 'You Paid' / 'You Owe' partition it by debt direction. Those two ideas are
@@ -163,25 +163,15 @@ async function processStatementRows(
   // Fetch user names
   const nameMap: Record<string, string> = {};
   if (allUserIds.size > 0) {
-    const { data: profiles } = await supabase
-      .from('users')
-      .select('id, full_name')
-      .in('id', [...allUserIds]);
-    if (profiles) {
-      for (const p of profiles) nameMap[p.id] = p.full_name || 'Unknown';
-    }
+    const profiles = await selectByIds<any>(supabase, 'users', 'id, full_name', [...allUserIds]);
+    for (const p of profiles) nameMap[p.id] = p.full_name || 'Unknown';
   }
 
   // Fetch group names
   const groupMap: Record<string, string> = {};
   if (allGroupIds.size > 0) {
-    const { data: groups } = await supabase
-      .from('groups')
-      .select('id, title')
-      .in('id', [...allGroupIds]);
-    if (groups) {
-      for (const g of groups) groupMap[g.id] = g.title || 'Circle';
-    }
+    const groups = await selectByIds<any>(supabase, 'groups', 'id, title', [...allGroupIds]);
+    for (const g of groups) groupMap[g.id] = g.title || 'Circle';
   }
 
   const userName = nameMap[userId] || fallbackName || 'A friend';
@@ -469,10 +459,15 @@ export default function StatementScreen() {
 
   // The selected month is fetched server-side, so the period totals below
   // are exact; "All time" fetches everything. Changing it refetches.
+  const fetchSeq = useRef(0);
   const fetchStatement = useCallback(async () => {
     const sel = buildPeriodOptions(new Date()).find(o => o.key === periodKey);
     const range: StatementRange = sel?.start && sel.end ? { start: sel.start, end: sel.end } : null;
     const cacheKey = `${STATEMENT_CACHE_KEY}.${periodKey}`;
+    // A newer fetch (period switch, refocus) owns the screen; an older one
+    // that finishes late must not overwrite it.
+    const reqId = ++fetchSeq.current;
+    const isStale = () => reqId !== fetchSeq.current;
     try {
       setLoading(true);
       setLoadError(null);
@@ -490,12 +485,14 @@ export default function StatementScreen() {
       setCurrentUserId(userId);
 
       const { txs, error } = await fetchSplitTxs(range);
+      if (isStale()) return;
 
       if (error || !txs) {
         console.error("Statement fetch error:", error);
         const cached = isLikelyNetworkError(error)
           ? await readCache<StatementTx[]>(cacheKey)
           : null;
+        if (isStale()) return;
         if (cached) {
           setTransactions(reviveStatementCacheDates(cached.data));
           setCachedAt(cached.cachedAt);
@@ -522,6 +519,7 @@ export default function StatementScreen() {
       const { rows: merged, userName } = await processStatementRows(
         txs, userId, sessionData.session.user.user_metadata?.full_name, range,
       );
+      if (isStale()) return;
       setCurrentUserName(userName);
 
 
@@ -560,6 +558,7 @@ export default function StatementScreen() {
       const cached = isLikelyNetworkError(err)
         ? await readCache<StatementTx[]>(cacheKey)
         : null;
+      if (isStale()) return;
       if (cached) {
         setTransactions(reviveStatementCacheDates(cached.data));
         setCachedAt(cached.cachedAt);
@@ -569,7 +568,7 @@ export default function StatementScreen() {
         setLoadError(friendlyError(err, 'Could not load your statement.'));
       }
     } finally {
-      setLoading(false);
+      if (!isStale()) setLoading(false);
     }
   }, [periodKey]);
 
