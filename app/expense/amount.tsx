@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { View, Text, Pressable, ActivityIndicator, TextInput, ScrollView, Keyboard, Modal } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter, useLocalSearchParams, useNavigation } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useExpense, Payer, Participant, SplitMode } from '../../context/ExpenseContext';
@@ -369,17 +369,30 @@ export default function AmountScreen() {
 
   // Closing with nothing typed must not leave behind a draft that only holds
   // the pre-filled people, which would prompt "Unfinished expense" next time.
+  // Runs from beforeRemove, so the X button, Android hardware back and a swipe
+  // all share it. It fires only when this screen is removed, not when pushing
+  // to a picker or the success screen. Skipped while saving; after a save the
+  // form is already reset and the draft already discarded, so it is a no-op.
+  const discardPrefillOnlyDraft = () => {
+    if (isEdit || isSubmitting || hasAmount || description.trim()) return;
+    // Only drop a draft that holds nothing but the launch pre-fill. People the
+    // user picked themselves are worth resuming, so those keep the draft.
+    const others = participants.filter(p => !p.isYou);
+    const onlyPrefill =
+      others.length === 0 ||
+      (!!friendId && others.length === 1 && others[0].id === friendId) ||
+      (!!groupId && ctxGroupId === groupId);
+    if (onlyPrefill) discardDraft();
+  };
+  const discardPrefillRef = React.useRef(discardPrefillOnlyDraft);
+  discardPrefillRef.current = discardPrefillOnlyDraft;
+  const navigation = useNavigation();
+  useEffect(() => {
+    const unsub = navigation.addListener('beforeRemove', () => { discardPrefillRef.current(); });
+    return unsub;
+  }, [navigation]);
+
   const handleClose = () => {
-    if (!isEdit && !hasAmount && !description.trim()) {
-      // Only drop a draft that holds nothing but the launch pre-fill. People the
-      // user picked themselves are worth resuming, so those keep the draft.
-      const others = participants.filter(p => !p.isYou);
-      const onlyPrefill =
-        others.length === 0 ||
-        (!!friendId && others.length === 1 && others[0].id === friendId) ||
-        (!!groupId && ctxGroupId === groupId);
-      if (onlyPrefill) discardDraft();
-    }
     router.back();
   };
 

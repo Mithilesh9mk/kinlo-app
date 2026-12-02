@@ -36,10 +36,12 @@ export interface PostSaveSteps {
   closeSheets: () => void;
   /** Rotates caches the next screens read from. May hang or throw. */
   refresh: () => Promise<unknown>;
-  /** Drops the stored draft. */
+  /** Drops the stored draft. Runs right before navigate, so the still-editable form cannot autosave a new one in between. */
   discardDraft: () => void;
   /** Goes to the success screen. Called exactly once. */
   navigate: () => void;
+  /** Used only if navigate() throws: lands somewhere safe instead of leaving a filled form. */
+  fallbackNavigate?: () => void;
   /** Empties the form. Runs after navigate so the screen does not flash empty. */
   reset: () => void;
   timeoutMs?: number;
@@ -49,11 +51,12 @@ export interface PostSaveSteps {
 
 /**
  * Sequence after a successful save. Always ends in navigate() then reset(),
- * even when refresh() throws or never settles.
+ * even when refresh() throws or never settles. If navigate() throws, the form
+ * is still reset (so a second Save cannot duplicate) and fallbackNavigate()
+ * is tried.
  */
 export async function runPostSave(steps: PostSaveSteps): Promise<void> {
   steps.closeSheets();
-  steps.discardDraft();
   // Navigating in the same tick as a Modal closing can leave a blank native window on Android.
   await new Promise<void>(r => setTimeout(r, steps.settleMs ?? 80));
   try {
@@ -61,6 +64,18 @@ export async function runPostSave(steps: PostSaveSteps): Promise<void> {
   } catch (e) {
     console.warn('Balance refresh after save failed:', e);
   }
-  steps.navigate();
+  steps.discardDraft();
+  try {
+    steps.navigate();
+  } catch (e) {
+    console.warn('Navigation to success failed:', e);
+    steps.reset();
+    try {
+      steps.fallbackNavigate?.();
+    } catch (e2) {
+      console.warn('Fallback navigation failed:', e2);
+    }
+    return;
+  }
   steps.reset();
 }

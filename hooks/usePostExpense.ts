@@ -47,6 +47,8 @@ export function usePostExpense({ repeat, closeSheets }: { repeat: RepeatFrequenc
     // Set once the expense is saved. After that the key must rotate and no
     // failure alert may show, whatever happens next (e.g. navigation throwing).
     let saved = false;
+    // Set once the form has been emptied after the save, so the catch below never resets twice.
+    let formReset = false;
 
     try {
       // 1. Get authenticated user
@@ -127,6 +129,7 @@ Nothing was saved, so their version is intact.`
         return;
       }
       saved = true;
+      let repeatFailed = false;
 
       // "Repeat this expense": the first one is already saved above; this stores
       // the template so the next ones are created when the due date comes
@@ -144,7 +147,10 @@ Nothing was saved, so their version is intact.`
           frequency: repeat,
         }), FOLLOW_UP_TIMEOUT_MS, 'createRecurringRule').catch((e: unknown) => (e instanceof TimeoutError ? 'it took too long, check Repeating expenses later' : String((e as any)?.message ?? e)));
         if (repeatError) {
-          showAlert('Expense saved, but not repeating', `The expense was posted, but the repeat could not be saved: ${repeatError}`);
+          // No alert: it is an RN Modal and we navigate right after, which risks
+          // the Android blank screen. The success screen shows a toast instead.
+          logError('expense/repeat', repeatError);
+          repeatFailed = true;
         }
       }
 
@@ -271,6 +277,8 @@ Nothing was saved, so their version is intact.`
             transactionId: txId,
             // Title on the success screen: this is an edit or a new expense.
             kind: editTransactionId ? 'updated' : 'added',
+            // The expense saved but its repeat rule did not: success shows a notice.
+            ...(repeatFailed ? { repeatFailed: '1' } : {}),
             // Context for "Add another": the same circle, or the same single
             // friend, so the next expense starts where this one did.
             ...(groupId ? { groupId } : {}),
@@ -285,14 +293,25 @@ Nothing was saved, so their version is intact.`
           }
         });
         },
-        reset: resetAfterPost,
+        fallbackNavigate: () => router.replace('/'),
+        reset: () => { formReset = true; resetAfterPost(); },
       });
 
     } catch (e: any) {
       console.error(e);
       logError('expense/split', e);
       // Once saved, a failure here (follow-up steps) is not a failed save.
-      if (!saved) {
+      if (saved) {
+        // Saved but something after it threw. Leaving the form filled would
+        // let a second Save duplicate the expense (the key has rotated), so
+        // empty it and go home. Log only, no alert.
+        try {
+          if (!formReset) { formReset = true; resetAfterPost(); }
+          router.replace('/');
+        } catch (e2) {
+          console.warn('Recovery after save failed:', e2);
+        }
+      } else {
         showAlert(
           "Couldn't save that expense",
           e instanceof TimeoutError

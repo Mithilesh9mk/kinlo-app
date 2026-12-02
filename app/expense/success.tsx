@@ -301,6 +301,15 @@ export default function SuccessScreen() {
     });
   };
 
+  // Set when the expense saved but its repeat rule did not. A toast, not an
+  // alert: an alert is a Modal and the screen was just navigated to.
+  const repeatFailedRaw = Array.isArray(params.repeatFailed) ? params.repeatFailed[0] : params.repeatFailed;
+  useEffect(() => {
+    if (repeatFailedRaw === '1') {
+      showToast("Saved, but it won't repeat. You can set it up again from Recurring.");
+    }
+  }, [repeatFailedRaw]);
+
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
