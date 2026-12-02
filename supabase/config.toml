@@ -407,17 +407,6 @@ s3_secret_key = "env(S3_SECRET_KEY)"
 # JSON string passed through to pg-delta SQL formatting.
 # format_options = "{\"keywordCase\":\"upper\",\"indent\":2,\"maxWidth\":80,\"commaStyle\":\"trailing\"}"
 
-[functions.simplify_debts]
-enabled = true
-verify_jwt = false
-import_map = "./functions/simplify_debts/deno.json"
-# Uncomment to specify a custom file path to the entrypoint.
-# Supported file extensions are: .ts, .js, .mjs, .jsx, .tsx
-entrypoint = "./functions/simplify_debts/index.ts"
-# Specifies static files to be bundled with the function. Supports glob patterns.
-# For example, if you want to serve static HTML pages in your function:
-# static_files = [ "./functions/simplify_debts/*.html" ]
-
 # RevenueCat is not a Supabase user; the function checks its own shared secret.
 [functions.revenuecat-webhook]
 enabled = true
