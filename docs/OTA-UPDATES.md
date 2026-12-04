@@ -3,6 +3,18 @@
 Preview updates published with EAS Update. Newest first. Production has never received one of these.
 
 
+## 2026-12-04: Daily budget and left today on the card and budget page (PR #59, not yet merged)
+
+- Update group: `2db0ca18-2689-4e59-b09e-84c2002a4701`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/2db0ca18-2689-4e59-b09e-84c2002a4701))
+- Channel/branch: `preview`, platform android, runtime `2e1dcc0aaeee21cd07d3ac0df696b1ac835808ac` (SMS preview APK; fingerprint checked before publish).
+- Built from PR #59 head `17876e3` (one commit on top of master `adecfb8`) in a temporary LF clone (deleted after), with `KINLO_SMS=1` and the full `app.json`. Published at the owner's request before merging. 302 tests passed (7 todo) and `tsc` was clean.
+- Rollback target: `f63275c0-c009-46c4-b7be-f7cfd34240e9` (Personal Spending redesign, PRs #53-#57).
+
+```powershell
+npx eas-cli update:republish --group f63275c0-c009-46c4-b7be-f7cfd34240e9 --destination-branch preview --non-interactive
+```
+
 ## 2026-12-04: Personal Spending redesign (PRs #53-#57)
 
 - Update group: `f63275c0-c009-46c4-b7be-f7cfd34240e9`
