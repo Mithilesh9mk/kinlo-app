@@ -8,6 +8,8 @@ interface DailyBarsProps {
   evenPerDay: number;
   /** Index of today in totals. Bars after it are drawn hollow. */
   todayIndex: number;
+  /** What each day still to come can have, recalculated from spending so far. Drawn as the hollow bars. */
+  futurePerDay?: number;
 }
 
 const AREA = 84;
@@ -18,16 +20,18 @@ const GUIDE = '#404940';
 const MUTED = '#707a6f';
 
 /** Each day of the month as a bar, against the even pace. Plain Views only. */
-export function DailyBars({ totals, evenPerDay, todayIndex }: DailyBarsProps) {
+export function DailyBars({ totals, evenPerDay, todayIndex, futurePerDay }: DailyBarsProps) {
   if (totals.length === 0) return null;
 
-  const max = Math.max(...totals, evenPerDay * 1.3, 1);
+  const future = futurePerDay ?? evenPerDay;
+  const max = Math.max(...totals, evenPerDay * 1.3, future, 1);
   const toPx = (v: number) => (v / max) * AREA;
   const evenHeight = toPx(evenPerDay);
+  const futureHeight = toPx(future);
   const axis = ['1', '8', '15', '22', String(totals.length)];
 
   return (
-    <View accessible accessibilityLabel={`Daily spending this month. Even pace ${Math.round(evenPerDay)} rupees a day.`}>
+    <View accessible accessibilityLabel={`Daily spending this month. Even pace ${Math.round(evenPerDay)} rupees a day.${futurePerDay !== undefined ? ` Days still to come can have ${Math.round(futurePerDay)} rupees each.` : ''}`}>
       <View style={{ height: AREA, flexDirection: 'row', alignItems: 'flex-end', gap: 1.5 }}>
         {totals.map((total, i) => {
           if (i > todayIndex) {
@@ -36,7 +40,7 @@ export function DailyBars({ totals, evenPerDay, todayIndex }: DailyBarsProps) {
                 key={i}
                 style={{
                   flex: 1,
-                  height: evenHeight,
+                  height: futureHeight,
                   borderTopLeftRadius: 2,
                   borderTopRightRadius: 2,
                   borderWidth: 1,

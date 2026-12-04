@@ -52,17 +52,21 @@ function Card({ children }: { children: React.ReactNode }) {
   );
 }
 
-function KpiCard({ label, value }: { label: string; value: string }) {
+function KpiCard({ label, value, highlight = false }: { label: string; value: string; highlight?: boolean }) {
   return (
     <View
       className="flex-1 rounded-2xl px-3 py-3"
-      style={{ backgroundColor: '#fefdfc', borderWidth: 1, borderColor: 'rgba(0,0,0,0.05)' }}
+      style={
+        highlight
+          ? { backgroundColor: '#caead6', borderWidth: 1, borderColor: 'rgba(0,76,34,0.25)' }
+          : { backgroundColor: '#fefdfc', borderWidth: 1, borderColor: 'rgba(0,0,0,0.05)' }
+      }
     >
-      <Text className="text-xs text-on-surface-variant">{label}</Text>
+      <Text className="text-xs" style={{ color: highlight ? GREEN : '#404940' }}>{label}</Text>
       <Text
         numberOfLines={1}
         adjustsFontSizeToFit
-        style={[{ fontSize: 16, fontWeight: '800', color: '#1c1c19', marginTop: 4 }, tabularNums]}
+        style={[{ fontSize: highlight ? 18 : 16, fontWeight: '800', color: highlight ? GREEN : '#1c1c19', marginTop: 4 }, tabularNums]}
       >
         {value}
       </Text>
@@ -217,6 +221,9 @@ export default function MonthlyBudgetScreen() {
   const dayIndex = period.todayDay - period.startDay;
   const evenPerDay = monthly / period.daysTotal;
   const paceNow = pace(numbers);
+  // Recalculated from everything spent so far: what each day after today can have if today ends at its limit.
+  const fromTomorrowAmount = tomorrowFloor(numbers);
+  const fromTomorrow = numbers.isLastDay ? 'Fresh month' : `${rupees(fromTomorrowAmount ?? 0)} a day`;
   const evenFraction = Math.min(1, Math.max(0, paceNow.evenByToday / monthly));
 
   let paceLine: { text: string; color: string };
@@ -306,12 +313,9 @@ export default function MonthlyBudgetScreen() {
 
           {!isOverMonth && (
             <View className="flex-row gap-2 mt-5 mb-5">
-              <KpiCard label="Daily budget" value={rupees(numbers.dailyAllowance)} />
+              <KpiCard label="Daily budget" value={rupees(numbers.dailyAllowance)} highlight />
               <KpiCard label="Left today" value={rupees(numbers.leftToday)} />
-              <KpiCard
-                label="Tomorrow"
-                value={numbers.isLastDay ? 'Fresh month' : `${rupees(tomorrowFloor(numbers) ?? 0)}+`}
-              />
+              <KpiCard label="From tomorrow" value={fromTomorrow} highlight />
             </View>
           )}
 
@@ -319,17 +323,22 @@ export default function MonthlyBudgetScreen() {
           <Card>
             <View className="flex-row items-center justify-between mb-3">
               <Text className="font-semibold text-base text-on-surface">Each day this month</Text>
-              <Text className="text-xs text-on-surface-variant" style={tabularNums}>
-                --- even {rupees(Math.round(evenPerDay))}/day
-              </Text>
+              {!isOverMonth && !numbers.isLastDay ? (
+                <View className="rounded-full px-2.5 py-1" style={{ backgroundColor: '#caead6' }}>
+                  <Text style={[{ fontSize: 12, fontWeight: '800', color: GREEN }, tabularNums]}>
+                    {rupees(fromTomorrowAmount ?? 0)} a day from tomorrow
+                  </Text>
+                </View>
+              ) : null}
             </View>
             <DailyBars
               totals={dailyTotals(spendsInPeriod, period)}
               evenPerDay={evenPerDay}
               todayIndex={dayIndex}
+              futurePerDay={isOverMonth || numbers.isLastDay ? undefined : fromTomorrowAmount ?? undefined}
             />
             <Text className="text-xs text-on-surface-variant mt-3">
-              Amber days went over the even amount. Hollow bars are days still to come.
+              Dashed line: the even amount, {rupees(Math.round(evenPerDay))} a day. Amber days went over it. Hollow bars are the days to come, at the amount you can spend each, updated with every expense.
             </Text>
           </Card>
 
