@@ -9,9 +9,9 @@ import {
   setSplitAttempt,
 } from './storeCore';
 import { loadAuto, loadPayeeCategories, loadSmsState, saveAuto, savePayeeCategories, saveSmsState } from './store';
-import { recordAutoItem, removeAutoItem, selectForAuto, turnAutoOff, turnAutoOn } from './autoCore';
+import { AutoItem, recordAutoItem, removeAutoItem, selectForAuto, turnAutoOff, turnAutoOn } from './autoCore';
 import { fetchMatchRecords } from './matchData';
-import { waitingSuggestions } from './storeCore';
+import { setSplitAttempt as markSplit, waitingSuggestions } from './storeCore';
 
 /**
  * What the buttons on a suggestion do. Each one changes the on-phone state
@@ -143,8 +143,11 @@ export async function autoAddNew(uid: string): Promise<number> {
   try {
     const auto = await loadAuto(uid);
     if (!auto.on) return 0;
-    const waiting = waitingSuggestions(await loadSmsState(uid)).filter(
-      (s) => new Date(s.occurredAt).getTime() >= auto.since,
+    const smsState = await loadSmsState(uid);
+    // A payment the user is splitting right now is never auto-added in the meantime.
+    const splitting = smsState.splitAttempt?.id;
+    const waiting = waitingSuggestions(smsState).filter(
+      (s) => new Date(s.occurredAt).getTime() >= auto.since && s.id !== splitting,
     );
     if (waiting.length === 0) return 0;
     const oldest = Math.min(...waiting.map((w) => new Date(w.occurredAt).getTime()));
@@ -200,4 +203,18 @@ export async function setSuggestionCategory(uid: string, s: Suggestion, category
     suggestions: state.suggestions.map((x) => (x.id === s.id ? { ...x, suggestedCategory: category } : x)),
   });
   await learnPayeeCategory(uid, s.payee, category);
+}
+
+/**
+ * "Split instead" on an auto-added item: take the personal expense back out, put
+ * the payment back on the waiting list marked as being split, and let the caller
+ * open the split flow with it. If the split is never finished the payment is
+ * simply waiting again.
+ */
+export async function splitInsteadOfAuto(uid: string, a: AutoItem): Promise<void> {
+  await deletePersonalTransaction(a.txId);
+  let state = restoreWaiting(await loadSmsState(uid), a.id);
+  state = markSplit(state, a.id, Date.now());
+  await saveSmsState(uid, state);
+  await saveAuto(uid, removeAutoItem(await loadAuto(uid), a.id));
 }

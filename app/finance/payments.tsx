@@ -10,7 +10,7 @@ import { CATEGORIES, categoryMeta } from '../../lib/categories';
 import { MEDICAL, SHOPPING } from '../../lib/sms/categorize';
 import { formatINR, tabularNums } from '../../lib/format';
 import { getCurrentUserId } from '../../lib/currentUser';
-import { loadAuto, loadPayeeCategories, loadSmsState } from '../../lib/sms/store';
+import { loadAuto, loadPayeeCategories, loadSmsState, setAutoSeen } from '../../lib/sms/store';
 import type { AutoItem } from '../../lib/sms/autoCore';
 import { PayeeCategories, Suggestion, categoryFor, setSplitAttempt, waitingSuggestions } from '../../lib/sms/storeCore';
 import { saveSmsState } from '../../lib/sms/store';
@@ -20,6 +20,7 @@ import {
   addAllAsMine,
   setSuggestionCategory,
   removeAutoAdded,
+  splitInsteadOfAuto,
   addSuggestionAsMine,
   undoBatch,
   markAddedWithoutSaving,
@@ -61,6 +62,8 @@ export default function PaymentsToAddScreen() {
       return;
     }
     setAutoItems((await loadAuto(id)).items);
+    // Looking at this screen counts as having seen what Kinlo added.
+    setAutoSeen(id, Date.now()).catch(() => {});
     setPayeeMap(await loadPayeeCategories(id));
     let state = await loadSmsState(id);
     let waiting = waitingSuggestions(state);
@@ -221,6 +224,16 @@ export default function PaymentsToAddScreen() {
     );
   };
 
+  const splitAuto = (a: AutoItem) =>
+    guard(a.id, async () => {
+      if (!uid) return;
+      await splitInsteadOfAuto(uid, a);
+      router.push({
+        pathname: '/expense/amount',
+        params: { prefillAmount: String(a.amount), prefillNote: a.payee ?? '' },
+      } as any);
+    });
+
   const onUndo = async () => {
     if (!undo) return;
     const u = undo;
@@ -344,6 +357,15 @@ export default function PaymentsToAddScreen() {
                   <Text numberOfLines={1} className="text-sm font-semibold text-on-surface">{a.payee || 'Payment'}</Text>
                   <Text className="text-xs text-on-surface-variant">{whenLabel(a.occurredAt)}, {formatINR(a.amount)}</Text>
                 </View>
+                <AnimatedPressable
+                  onPress={() => splitAuto(a)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Split ${formatINR(a.amount)} instead`}
+                  className="px-4 py-2 rounded-full mr-2"
+                  style={{ backgroundColor: '#f0eee9' }}
+                >
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#1c1c19' }}>Split instead</Text>
+                </AnimatedPressable>
                 <AnimatedPressable
                   onPress={() => removeAuto(a)}
                   accessibilityRole="button"

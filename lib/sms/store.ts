@@ -22,6 +22,7 @@ const key = {
   payees: (uid: string) => `kinlo.sms.payeeCategory.${uid}`,
   offerHiddenUntil: (uid: string) => `kinlo.sms.offerHiddenUntil.${uid}`,
   auto: (uid: string) => `kinlo.sms.autoAdd.v1.${uid}`,
+  autoSeen: (uid: string) => `kinlo.sms.autoSeen.${uid}`,
 };
 
 export interface ConsentRecord {
@@ -101,6 +102,16 @@ export async function loadAuto(uid: string, now: number = Date.now()): Promise<A
   const stored = await readJson<AutoState>(key.auto(uid));
   if (!stored || !Array.isArray(stored.items)) return emptyAuto();
   return pruneAuto(stored, now);
+}
+
+/** ms of the last time the user saw the "Kinlo added N payments" line. */
+export async function getAutoSeen(uid: string): Promise<number> {
+  const v = await readJson<{ at: number }>(key.autoSeen(uid));
+  return v && Number.isFinite(v.at) ? v.at : 0;
+}
+
+export function setAutoSeen(uid: string, at: number): Promise<void> {
+  return writeJson(key.autoSeen(uid), { at });
 }
 
 export function saveAuto(uid: string, state: AutoState): Promise<void> {
