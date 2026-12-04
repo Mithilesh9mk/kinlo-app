@@ -20,6 +20,17 @@ import { useToast } from '../components/Toast';
 import { useAlert } from '../components/AppAlert';
 import { friendlyError, logError } from '../lib/friendlyError';
 import { HISTORY_PAGE_SIZE, selectByIds } from '../lib/historyPaging';
+import { categoryMeta } from '../lib/categories';
+import {
+  DEFAULT_FILTER,
+  activeFilterCount,
+  categoryCounts,
+  describeFilter,
+  filterRows,
+  sortRows,
+  type ExpenseFilter,
+} from '../lib/expenseFilters';
+import { ExpenseFilterSheet } from '../components/ExpenseFilterSheet';
 
 // 'Personal' and 'Split' partition the feed by which ledger a row came from;
 // 'You Paid' / 'You Owe' partition it by debt direction. Those two ideas are
@@ -452,6 +463,10 @@ export default function StatementScreen() {
   const [refreshing, setRefreshing] = useState(false);
   // Rows shown in the history list; totals above always use every fetched row.
   const [visibleCount, setVisibleCount] = useState(HISTORY_PAGE_SIZE);
+  // Category and sort picked in the Filter sheet. The period picker owns dates,
+  // so `date` in this filter is never used here.
+  const [extra, setExtra] = useState<ExpenseFilter>(DEFAULT_FILTER);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [currentUserName, setCurrentUserName] = useState<string>('A friend');
 
@@ -643,7 +658,17 @@ export default function StatementScreen() {
     return inPeriod;
   };
 
-  const filtered = getFilteredTransactions();
+  const expenseFacts = (t: StatementTx) => ({
+    category: t.category || 'other',
+    amount: t.totalAmount,
+    at: new Date(t.date).getTime(),
+  });
+  const extraActive = activeFilterCount(extra, { ignoreDate: true }) > 0;
+  const typeFiltered = getFilteredTransactions();
+  const narrowed = filterRows(typeFiltered, expenseFacts, { categories: extra.categories, date: 'all' }, new Date());
+  // 'newest' keeps the order the list already arrives in, so nothing moves
+  // until the user picks another sort.
+  const filtered = extra.sort === 'newest' ? narrowed : sortRows(narrowed, expenseFacts, extra.sort);
   const shown = filtered.slice(0, visibleCount);
 
   const netKnown = runningNetBalance !== null;
@@ -815,6 +840,7 @@ export default function StatementScreen() {
                   setTransactions([]);
                   setLoading(true);
                   setVisibleCount(HISTORY_PAGE_SIZE);
+                  setExtra(DEFAULT_FILTER);
                   setPeriodKey(opt.key);
                 }}
                 hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
@@ -869,7 +895,46 @@ export default function StatementScreen() {
 
         {/* Transactions List */}
         <View className="px-5">
-          <Text className="font-headline text-lg font-bold text-on-surface mb-4">Transaction History</Text>
+          <View className="flex-row items-center justify-between mb-4">
+            <Text className="font-headline text-lg font-bold text-on-surface">Transaction History</Text>
+            <AnimatedPressable
+              onPress={() => setFilterOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Filter and sort transactions"
+              className="flex-row items-center px-3 rounded-xl"
+              style={{ minHeight: 44, backgroundColor: 'rgba(0,0,0,0.05)' }}
+            >
+              <MaterialIcons name="tune" size={18} color="#1c1c19" />
+              <Text className="font-semibold text-sm text-on-surface ml-1.5">Filter</Text>
+              {extraActive ? (
+                <View
+                  className="min-w-[20px] h-5 px-1.5 rounded-full items-center justify-center ml-1.5"
+                  style={{ backgroundColor: '#004c22' }}
+                >
+                  <Text className="text-white text-xs font-bold">
+                    {activeFilterCount(extra, { ignoreDate: true })}
+                  </Text>
+                </View>
+              ) : null}
+            </AnimatedPressable>
+          </View>
+
+          {extraActive ? (
+            <View className="flex-row items-center justify-between mb-4 -mt-2">
+              <Text className="flex-1 text-xs text-on-surface-variant mr-3">
+                {describeFilter(extra, c => categoryMeta(c).label, { ignoreDate: true })}
+              </Text>
+              <AnimatedPressable
+                onPress={() => { setExtra(DEFAULT_FILTER); setVisibleCount(HISTORY_PAGE_SIZE); }}
+                accessibilityRole="button"
+                accessibilityLabel="Clear filter and sort"
+                className="px-2 items-center justify-center"
+                style={{ minHeight: 44 }}
+              >
+                <Text className="text-primary font-semibold text-sm">Clear</Text>
+              </AnimatedPressable>
+            </View>
+          ) : null}
           
           {/* Skeleton only on first load (nothing to show yet). A refresh or
               refocus with rows already on screen keeps the list visible; the
@@ -907,11 +972,15 @@ export default function StatementScreen() {
                 <MaterialIcons name="receipt-long" size={24} color="#004c22" />
               </View>
               <Text className="font-semibold text-on-surface text-base mb-1">
-                {period.start ? `Nothing in ${period.phrase}` : 'No transactions'}
+                {extraActive
+                  ? 'Nothing matches this filter.'
+                  : period.start ? `Nothing in ${period.phrase}` : 'No transactions'}
               </Text>
-              <Text className="text-sm text-on-surface-variant/80 text-center">
-                {period.start ? 'Try another period or filter.' : 'Nothing matches this filter yet.'}
-              </Text>
+              {!extraActive && (
+                <Text className="text-sm text-on-surface-variant/80 text-center">
+                  {period.start ? 'Try another period or filter.' : 'Nothing matches this filter yet.'}
+                </Text>
+              )}
             </View>
           ) : (
             <View>
@@ -930,6 +999,16 @@ export default function StatementScreen() {
           )}
         </View>
       </ScrollView>
+
+      <ExpenseFilterSheet
+        visible={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        value={extra}
+        onApply={(next) => { setExtra(next); setVisibleCount(HISTORY_PAGE_SIZE); }}
+        categoryOptions={categoryCounts(inPeriod, t => t.category || 'other')}
+        showDate={false}
+        title="Filter and sort"
+      />
     </View>
   );
 }
