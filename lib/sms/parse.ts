@@ -165,8 +165,8 @@ function extractPayee(body: string, kind: PaymentKind): string | null {
   return null;
 }
 
-export { suggestCategory } from './categorize';
 import { suggestCategory } from './categorize';
+export { suggestCategory };
 
 /**
  * Parse one message. Returns null for anything that is not a bank or UPI
