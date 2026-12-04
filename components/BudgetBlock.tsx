@@ -26,12 +26,11 @@ export function BudgetBlock({
   if (budget.status === 'ready' && budget.numbers) {
     return (
       <View className="mb-4">
-        {/* PR 4 changes this route to the monthly budget page. */}
         <BudgetHeroCard
           numbers={budget.numbers}
           cachedAt={budget.cachedAt}
           payments={payments}
-          onPress={() => router.push('/budget/setup' as any)}
+          onPress={() => router.push('/budget' as any)}
         />
       </View>
     );
