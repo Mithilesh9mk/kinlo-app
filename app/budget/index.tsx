@@ -443,8 +443,10 @@ export default function MonthlyBudgetScreen() {
           {/* Where it went */}
           <Card>
             <View className="flex-row items-baseline justify-between mb-3">
-              <Text className="font-semibold text-base text-on-surface">Where it went</Text>
-              <Text className="text-xs" style={{ color: MUTED }}>counted in budget</Text>
+              <View style={{ flex: 1, paddingRight: 12 }}>
+                <Text className="font-semibold text-base text-on-surface" numberOfLines={1}>Where it went</Text>
+              </View>
+              <Text className="text-xs" style={{ color: MUTED, flexShrink: 0 }}>counted in budget</Text>
             </View>
             {categories.length === 0 ? (
               <Text className="text-sm" style={{ color: MUTED }}>Nothing counted yet this month.</Text>
