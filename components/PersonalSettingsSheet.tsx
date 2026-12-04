@@ -1,8 +1,9 @@
 import React from 'react';
-import { Modal, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { AnimatedPressable } from './AnimatedPressable';
+import { SheetModal } from './SheetModal';
 import { useAlert } from './AppAlert';
 import { useToast } from './Toast';
 import type { useSmsCapture } from '../hooks/useSmsCapture';
@@ -67,20 +68,31 @@ export function PersonalSettingsSheet({
     : 'Watching for bank payments.';
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <AnimatedPressable
-        onPress={onClose}
-        className="flex-1 justify-end"
-        style={{ backgroundColor: 'rgba(0,0,0,0.35)' }}
-        accessibilityLabel="Close"
-      >
-        <View
-          className="bg-background rounded-t-3xl px-6 pt-5 pb-8"
-          style={{ maxHeight: '88%' }}
-          onStartShouldSetResponder={() => true}
-        >
-          <View className="self-center w-10 h-1 rounded-full bg-outline-variant/60 mb-4" />
+    <SheetModal visible={visible} onClose={onClose}>
           <Text className="font-headline text-lg font-bold text-on-surface mb-3">Personal spending settings</Text>
+
+          {budgetReady ? (
+            <AnimatedPressable
+              onPress={() => budget.changeIncludeSplits(!budget.includeSplits).catch(saveFailed)}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: budget.includeSplits }}
+              accessibilityLabel="Count my share of splits"
+              className="flex-row items-center justify-between rounded-2xl px-4 py-3 mb-2 bg-surface-container"
+              style={{ minHeight: 44 }}
+            >
+              <View className="flex-1 pr-3">
+                <Text className="text-sm font-semibold text-on-surface">Count my share of splits</Text>
+                <Text className="text-xs text-on-surface-variant mt-0.5">
+                  {budget.includeSplits
+                    ? 'Your share of split expenses counts in this budget.'
+                    : 'Off: only your own spending counts in this budget.'}
+                </Text>
+              </View>
+              <View className={`w-12 h-6 rounded-full p-1 flex-row items-center ${budget.includeSplits ? 'bg-primary justify-end' : 'bg-outline-variant/60 justify-start'}`}>
+                <View className="w-4 h-4 bg-white rounded-full shadow-sm" />
+              </View>
+            </AnimatedPressable>
+          ) : null}
 
           {smsOn ? (
             <AnimatedPressable
@@ -159,8 +171,6 @@ export function PersonalSettingsSheet({
           {nothingToSetUp ? (
             <Text className="text-sm text-on-surface-variant py-2">Nothing to set up here yet.</Text>
           ) : null}
-        </View>
-      </AnimatedPressable>
-    </Modal>
+    </SheetModal>
   );
 }

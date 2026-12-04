@@ -37,6 +37,33 @@ export function BudgetBlock({
           payments={payments}
           onPress={() => router.push('/budget' as any)}
         />
+        {budget.splitHint ? (
+          <View className="mt-2 rounded-xl px-4 py-3" style={{ backgroundColor: 'rgba(139,215,155,0.2)' }}>
+            <Text className="text-sm text-on-surface">
+              Count your share of split expenses in this budget? You can change this any time in settings.
+            </Text>
+            <View className="flex-row justify-end mt-1">
+              <AnimatedPressable
+                onPress={() => budget.dismissSplitHint()}
+                accessibilityRole="button"
+                accessibilityLabel="Not now"
+                className="px-3 items-center justify-center"
+                style={{ minHeight: 44 }}
+              >
+                <Text className="text-sm font-semibold text-on-surface-variant">Not now</Text>
+              </AnimatedPressable>
+              <AnimatedPressable
+                onPress={() => budget.changeIncludeSplits(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Count my share of splits"
+                className="px-3 items-center justify-center"
+                style={{ minHeight: 44 }}
+              >
+                <Text className="text-sm font-semibold text-primary">Turn on</Text>
+              </AnimatedPressable>
+            </View>
+          </View>
+        ) : null}
         {splitTotal > 0 ? (
           <AnimatedPressable
             onPress={() => setShareOpen(true)}
