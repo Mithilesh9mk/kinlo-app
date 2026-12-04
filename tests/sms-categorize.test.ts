@@ -48,3 +48,13 @@ test('categoryFor classifies old suggestions that have no stored hint, and the u
   const map = rememberPayeeCategory({}, 'Gupta Pani', 'Treats');
   assert.equal(categoryFor(map, { payee: 'gupta pani', suggestedCategory: 'food' }), 'Treats');
 });
+
+test('false positives found in review stay uncategorized', () => {
+  assert.equal(classifyPayee('Shantilesh Kale'), null);
+  assert.equal(classifyPayee('Automobile Garage'), null);
+  assert.equal(classifyPayee('Puri Hardeep'), null);
+  assert.equal(classifyPayee('Vi Sharma'), null);
+  assert.equal(classifyPayee('Bar Council Sanjay'), null);
+  assert.equal(classifyPayee('Apollo Tyres'), null);
+  assert.equal(classifyPayee('Gupta VadaPav Centre'), 'food');
+});

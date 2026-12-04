@@ -93,6 +93,8 @@ export default function FinanceEntryScreen() {
   // Opened from "Payments to add" with "tap the card to edit": fill in what the
   // phone payment showed. Saved below with source 'sms' and the payment's hash.
   const smsPrefilled = useRef(false);
+  // True when editing an expense that came from an SMS payment: only then is a category change remembered for the payee.
+  const editedSmsRow = useRef(false);
   useEffect(() => {
     if (smsPrefilled.current || !params.smsId || params.editId) return;
     smsPrefilled.current = true;
@@ -131,6 +133,7 @@ export default function FinanceEntryScreen() {
       setMerchant(tx.merchant ?? '');
       setDescription(tx.description ?? '');
       setCategory(tx.category);
+      editedSmsRow.current = tx.source === 'sms';
       const d = new Date(tx.occurredAt);
       setOccurredAt(d);
       setDateText(formatDate(d));
@@ -417,7 +420,7 @@ export default function FinanceEntryScreen() {
         editedFields: Array.from(editedFields),
       });
       // A hand-typed new personal expense is an intentional action that lifts a quiet Sprout. Scans and edits do not.
-      if (merchant.trim() && category) {
+      if (merchant.trim() && category && (params.smsId || editedSmsRow.current)) {
         // Next payment to the same payee from SMS gets this category.
         getCurrentUserId().then(async (uid) => { if (uid) await learnPayeeCategory(uid, merchant, category); }).catch(() => {});
       }
