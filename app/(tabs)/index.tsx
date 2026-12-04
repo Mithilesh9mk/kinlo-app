@@ -23,6 +23,8 @@ import { SproutHomeCard } from '../../components/sprout/SproutHomeCard';
 import { Skeleton, SkeletonListRow } from '../../components/Skeleton';
 import { OfflineBanner } from '../../components/OfflineBanner';
 import { FirstRunHintCard } from '../../components/FirstRunHintCard';
+import { BudgetCard } from '../../components/BudgetCard';
+import { useBudgetSummary } from '../../hooks/useBudgetSummary';
 import { useFirstRunHints } from '../../lib/useFirstRunHints';
 import { formatINR, tabularNums } from '../../lib/format';
 import { getSessionUser } from '../../lib/currentUser';
@@ -274,6 +276,10 @@ export default function HomeScreen() {
     activityReady: !activityLoading && staleSources.recent === null && loadStatus.recent !== 'failed',
     activityCount: recentActivity.length,
   });
+
+  // Monthly budget. Takes the Personal Spending card's slot once one exists;
+  // until then (or if the read fails) Home looks exactly as it did before.
+  const budget = useBudgetSummary();
 
   // Balances come from the shared snapshot (lib/balances.ts) so this list and
   // the headline total below it are the same numbers. This used to run its own
@@ -663,12 +669,13 @@ export default function HomeScreen() {
       fetchUnreadActivity(),
       fetchRecentActivity(),
       fetchPersonalSummary(),
+      budget.refresh(),
       fetchMonthlySpend(),
       fetchTodaySpend(),
       refreshBalances(),
     ]);
     setRefreshing(false);
-  }, [fetchFriends, fetchUnreadActivity, fetchRecentActivity, fetchPersonalSummary, fetchMonthlySpend, fetchTodaySpend, refreshBalances]);
+  }, [fetchFriends, fetchUnreadActivity, fetchRecentActivity, fetchPersonalSummary, budget.refresh, fetchMonthlySpend, fetchTodaySpend, refreshBalances]);
 
   // Modal Input State
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -1005,7 +1012,36 @@ export default function HomeScreen() {
             spending" hint is showing and there is nothing to report, the card
             would say the same thing, so it waits until the hint is dismissed
             or the first expense exists. */}
-        {personalSummary !== null && !(showPersonal && personalSummary.count === 0) && (
+        {/* One-time budget hint: only after the first-run hints are out of the
+            way, only when no budget exists, dismissible per device. */}
+        {budget.hintAvailable && !showSplit && !showPersonal && (
+          <View className="px-6 mb-3">
+            <FirstRunHintCard
+              icon="savings"
+              accent="#004c22"
+              backgroundColor="rgba(139,215,155,0.2)"
+              borderColor="rgba(0,76,34,0.2)"
+              title="Know what you can spend each day"
+              body="Set one monthly number. Kinlo works out today's amount."
+              ctaLabel="Set budget"
+              onCta={() => router.push('/budget/setup' as any)}
+              onDismiss={budget.dismissHint}
+            />
+          </View>
+        )}
+
+        {budget.status === 'ready' && budget.numbers && budget.copy && (
+          <View className="px-6 mb-3">
+            <BudgetCard
+              numbers={budget.numbers}
+              copy={budget.copy}
+              cachedAt={budget.cachedAt}
+              onPress={() => router.push('/budget' as any)}
+            />
+          </View>
+        )}
+
+        {budget.status !== 'ready' && personalSummary !== null && !(showPersonal && personalSummary.count === 0) && (
           <View className="px-6 mb-3">
             <AnimatedPressable
               onPress={() => router.push('/finance')}
