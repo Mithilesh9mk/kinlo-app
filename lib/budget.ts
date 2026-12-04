@@ -436,3 +436,71 @@ export function budgetCopy(n: BudgetNumbers): BudgetCopy {
 
   return { primary, secondary, bar, a11y };
 }
+
+export interface HeroCopy {
+  /** "December budget". */
+  kicker: string;
+  /** Big line, "₹360 left today". */
+  primary: string;
+  /** One sentence under it. */
+  sub: string;
+  cells: [{ label: string; value: string }, { label: string; value: string }];
+  /** Bar footer, "₹8,320 of ₹15,000 spent". */
+  caption: string;
+  /** Whole card read aloud. */
+  a11y: string;
+}
+
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+/** Copy for the Home hero card. The one place its words come from. */
+export function heroCopy(n: BudgetNumbers): HeroCopy {
+  const month = MONTH_NAMES[new Date(n.period.startDay * DAY_MS).getUTCMonth()];
+  const kicker = `${month} budget`;
+  const leftThisMonth = Math.max(0, n.monthly - n.spentTotal);
+  const daysLeft = String(n.period.daysLeft);
+  const spentCells = (): HeroCopy['cells'] => [
+    { label: 'Left this month', value: rupees(leftThisMonth) },
+    { label: 'Days left', value: daysLeft },
+  ];
+  const spentCaption = `${rupees(n.spentTotal)} of ${rupees(n.monthly)} spent`;
+
+  let primary: string;
+  let sub: string;
+  let cells: HeroCopy['cells'];
+  let caption: string;
+
+  if (n.isOverMonth) {
+    primary = `${rupees(n.overBy)} over this month`;
+    sub = `Resets on the ${ordinal(n.period.nextStartDayOfMonth)}.`;
+    cells = [
+      { label: 'Spent', value: rupees(n.spentTotal) },
+      { label: 'Days left', value: daysLeft },
+    ];
+    caption = `${rupees(n.monthly)} budget`;
+  } else if (n.todayDone) {
+    primary = "Today's done";
+    sub = n.isLastDay
+      ? `You used today's ${rupees(n.dailyAllowance)}. Tomorrow starts a fresh month.`
+      : `You used today's ${rupees(n.dailyAllowance)}. Tomorrow gets ${rupees(n.tomorrow ?? 0)}.`;
+    cells = spentCells();
+    caption = spentCaption;
+  } else if (n.isLastDay) {
+    primary = `${rupees(n.leftToday)} left today`;
+    sub = `Keep today under ${rupees(n.leftToday)}. Tomorrow starts a fresh month.`;
+    cells = spentCells();
+    caption = spentCaption;
+  } else {
+    primary = `${rupees(n.leftToday)} left today`;
+    sub = `Keep today under ${rupees(n.leftToday)} and tomorrow gets at least ${rupees(tomorrowFloor(n) ?? 0)}.`;
+    cells = spentCells();
+    caption = spentCaption;
+  }
+
+  const a11y = `${kicker}. ${primary}. ${sub} ${cells[0].label} ${cells[0].value}. ${cells[1].label} ${cells[1].value}. ${caption}. Opens monthly budget details.`;
+
+  return { kicker, primary, sub, cells, caption, a11y };
+}

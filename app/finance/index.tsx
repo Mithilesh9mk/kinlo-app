@@ -31,12 +31,13 @@ import { File } from 'expo-file-system';
 import { withOfflineFallback } from '../../lib/offlineCache';
 import { OfflineBanner } from '../../components/OfflineBanner';
 import { BudgetBlock } from '../../components/BudgetBlock';
+import type { HeroPayments } from '../../components/BudgetHeroCard';
 import { SmsPaymentsBlock } from '../../components/SmsPaymentsBlock';
 import { PersonalSettingsSheet } from '../../components/PersonalSettingsSheet';
 import { useBudgetSummary } from '../../hooks/useBudgetSummary';
 import { useSmsCapture } from '../../hooks/useSmsCapture';
 import { getCurrentUserId } from '../../lib/currentUser';
-import { loadAuto } from '../../lib/sms/store';
+import { loadAuto, setAutoSeen } from '../../lib/sms/store';
 
 const AUTO_SCAN_KEY = 'kinlo.finance.autoScan.v1';
 
@@ -155,10 +156,33 @@ export default function FinanceHomeScreen() {
   const router = useRouter();
   const budget = useBudgetSummary();
   const sms = useSmsCapture({ scan: true });
-  // With a budget and payments waiting, the budget card carries the waiting line
-  // and the separate "Payments to add" row stays out.
-  const waitingInBudget =
-    budget.status === 'ready' && !!budget.numbers && !!budget.copy && sms.status === 'on' && sms.waiting > 0;
+  // With a budget and SMS capture on, the budget hero card carries the payments,
+  // so the separate banner and "Payments to add" row stay out.
+  const heroShowsPayments = budget.status === 'ready' && !!budget.numbers && sms.status === 'on';
+  const payments: HeroPayments | null = !heroShowsPayments
+    ? null
+    : sms.waiting > 0
+      ? {
+          kind: 'waiting',
+          count: sms.waiting,
+          total: sms.waitingTotal,
+          onPress: () => router.push('/finance/payments' as any),
+        }
+      : sms.unseen.count > 0
+        ? {
+            kind: 'added',
+            count: sms.unseen.count,
+            total: sms.unseen.total,
+            onReview: () => {
+              if (sms.uid) setAutoSeen(sms.uid, Date.now()).catch(() => {});
+              router.push('/finance/payments' as any);
+            },
+            onDismiss: async () => {
+              if (sms.uid) await setAutoSeen(sms.uid, Date.now());
+              sms.refresh();
+            },
+          }
+        : null;
   const { action } = useLocalSearchParams<{ action?: string }>();
   const { showToast } = useToast();
   const { showAlert } = useAlert();
@@ -453,10 +477,10 @@ export default function FinanceHomeScreen() {
         contentContainerStyle={{ paddingBottom: 40 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} />}
       >
-        {/* Monthly budget: today's amount, or the one-line setup card. Renders
-            nothing while loading, when the flag is off, or if the read fails. */}
-        <BudgetBlock budget={budget} waiting={waitingInBudget ? { count: sms.waiting, total: sms.waitingTotal } : null} />
-        <SmsPaymentsBlock sms={sms} hideWaitingRow={waitingInBudget} />
+        {/* Monthly budget: the hero card, or the setup card. A placeholder while
+            loading, nothing when the flag is off or the read fails. */}
+        <BudgetBlock budget={budget} payments={payments} />
+        <SmsPaymentsBlock sms={sms} hidePaymentRows={heroShowsPayments} />
 
         <View
           className="p-5 rounded-3xl mb-5"
