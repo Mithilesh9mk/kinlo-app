@@ -104,6 +104,7 @@ export default function BudgetSetupScreen() {
         showToast('Budget updated');
         router.back();
       } else {
+        showToast(preview ? `Budget set. About ${formatINR(preview.perDay, { decimals: 0 })} a day.` : 'Budget set');
         router.dismissTo('/finance');
       }
     } catch (e) {

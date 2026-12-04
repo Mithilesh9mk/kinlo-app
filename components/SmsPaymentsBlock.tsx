@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { AnimatedPressable } from './AnimatedPressable';
 import { SmsDeclarationSheet } from './SmsDeclarationSheet';
-import { useSmsCapture } from '../hooks/useSmsCapture';
+import type { useSmsCapture } from '../hooks/useSmsCapture';
 import { hideOffer } from '../lib/sms/store';
 import { setAutoAdd } from '../lib/sms/actions';
 import { useAlert } from './AppAlert';
@@ -14,9 +14,15 @@ import { useAlert } from './AppAlert';
  * SMS capture, or the "Payments to add" row once it is on. Draws nothing in a
  * build without SMS capture, so the screen is exactly as before there.
  */
-export function SmsPaymentsBlock() {
+export function SmsPaymentsBlock({
+  sms,
+  hideWaitingRow = false,
+}: {
+  sms: ReturnType<typeof useSmsCapture>;
+  /** True when the budget card already shows the waiting payments. */
+  hideWaitingRow?: boolean;
+}) {
   const router = useRouter();
-  const sms = useSmsCapture({ scan: true });
   const { showAlert } = useAlert();
   const [sheet, setSheet] = useState(false);
 
@@ -45,7 +51,7 @@ export function SmsPaymentsBlock() {
     <>
       {sms.status === 'on' ? (
         <>
-          {sms.waiting > 0 || sms.autoCount > 0 ? (
+          {!hideWaitingRow && (sms.waiting > 0 || sms.autoCount > 0) ? (
             <AnimatedPressable
               onPress={goToPayments}
               accessibilityRole="button"
@@ -60,6 +66,13 @@ export function SmsPaymentsBlock() {
               </View>
               <MaterialIcons name="chevron-right" size={22} color="#004c22" />
             </AnimatedPressable>
+          ) : null}
+          {sms.waiting === 0 ? (
+            <Text className="text-xs text-on-surface-variant mb-3 px-1">
+              {sms.lastCheckedAt
+                ? `Watching for bank payments. Last checked ${new Date(sms.lastCheckedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).toLowerCase()}.`
+                : 'Watching for bank payments.'}
+            </Text>
           ) : null}
           <AnimatedPressable
             onPress={toggleAuto}
@@ -81,18 +94,24 @@ export function SmsPaymentsBlock() {
         </>
       ) : sms.status === 'needs_permission' || !sms.offerHidden ? (
         <View className="rounded-2xl p-4 mb-5 bg-surface-container">
-          <Text className="text-base font-semibold text-on-surface">Catch UPI payments automatically</Text>
+          <Text className="text-base font-semibold text-on-surface">
+            {sms.status === 'needs_permission' ? 'SMS access is off' : 'Catch UPI payments automatically'}
+          </Text>
           <Text className="text-sm text-on-surface-variant mt-1">
-            Kinlo suggests expenses from your bank messages. You confirm each one with a tap.
+            {sms.status === 'needs_permission'
+              ? 'SMS access was turned off in Android. Turn it back on to keep getting payment suggestions.'
+              : 'Kinlo suggests expenses from your bank messages. You confirm each one with a tap.'}
           </Text>
           <View className="flex-row mt-3" style={{ gap: 10 }}>
             <AnimatedPressable
               onPress={() => setSheet(true)}
               accessibilityRole="button"
-              accessibilityLabel="Set up SMS capture"
+              accessibilityLabel={sms.status === 'needs_permission' ? 'Turn on SMS capture again' : 'Set up SMS capture'}
               className="px-4 py-2 rounded-full bg-primary"
             >
-              <Text className="text-white text-sm font-semibold">Set up</Text>
+              <Text className="text-white text-sm font-semibold">
+                {sms.status === 'needs_permission' ? 'Turn on again' : 'Set up'}
+              </Text>
             </AnimatedPressable>
             {sms.status === 'off' ? (
               <AnimatedPressable
