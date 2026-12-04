@@ -20,7 +20,7 @@ import {
   periodLabel,
   plannerCopy,
   projection,
-  tomorrowFloor,
+  evenFromTomorrowLabel,
   whatIf,
 } from '../../lib/budget';
 import { budgetNumbersFor, loadBudgetSnapshot, type BudgetSnapshot } from '../../lib/budgets';
@@ -52,17 +52,23 @@ function Card({ children }: { children: React.ReactNode }) {
   );
 }
 
-function KpiCard({ label, value }: { label: string; value: string }) {
+function KpiCard({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
   return (
     <View
       className="flex-1 rounded-2xl px-3 py-3"
-      style={{ backgroundColor: '#fefdfc', borderWidth: 1, borderColor: 'rgba(0,0,0,0.05)' }}
+      style={
+        highlight
+          ? { backgroundColor: GREEN }
+          : { backgroundColor: '#fefdfc', borderWidth: 1, borderColor: 'rgba(0,0,0,0.05)' }
+      }
     >
-      <Text className="text-xs text-on-surface-variant">{label}</Text>
+      <Text numberOfLines={1} className="text-xs" style={{ color: highlight ? '#ffffff' : '#404940', opacity: highlight ? 0.85 : 1 }}>
+        {label}
+      </Text>
       <Text
         numberOfLines={1}
         adjustsFontSizeToFit
-        style={[{ fontSize: 16, fontWeight: '800', color: '#1c1c19', marginTop: 4 }, tabularNums]}
+        style={[{ fontSize: 16, fontWeight: '800', color: highlight ? '#ffffff' : '#1c1c19', marginTop: 4 }, tabularNums]}
       >
         {value}
       </Text>
@@ -308,10 +314,8 @@ export default function MonthlyBudgetScreen() {
             <View className="flex-row gap-2 mt-5 mb-5">
               <KpiCard label="Daily budget" value={rupees(numbers.dailyAllowance)} />
               <KpiCard label="Left today" value={rupees(numbers.leftToday)} />
-              <KpiCard
-                label="Tomorrow"
-                value={numbers.isLastDay ? 'Fresh month' : `${rupees(tomorrowFloor(numbers) ?? 0)}+`}
-              />
+              {/* Live: what is left after everything spent so far, today included, per day after today. */}
+              <KpiCard label="From tomorrow" value={evenFromTomorrowLabel(numbers)} highlight />
             </View>
           )}
 

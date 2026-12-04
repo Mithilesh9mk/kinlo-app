@@ -1,12 +1,12 @@
 # Kinlo — Automated Architecture & Graph Report
-> **Last Generated:** 23/11/2026, 10:26:20 pm
+> **Last Generated:** 4/12/2026, 6:20:08 pm
 
 ## 📊 Repository Summary
-- **Total Tracked System Nodes:** 214
-- **UI Screens (`app/`):** 56
-- **Components (`components/`):** 28
-- **Business Logic (`lib/` & `context/`):** 52
-- **SQL Migrations (`supabase/migrations/`):** 72
+- **Total Tracked System Nodes:** 271
+- **UI Screens (`app/`):** 59
+- **Components (`components/`):** 49
+- **Business Logic (`lib/` & `context/`):** 82
+- **SQL Migrations (`supabase/migrations/`):** 75
 - **Edge Functions (`supabase/functions/`):** 6
 
 ---
@@ -19,6 +19,9 @@
 - `app/(tabs)/_layout.tsx`
 - `app/+native-intent.ts`
 - `app/activity.tsx`
+- `app/budget/index.tsx`
+- `app/budget/setup.tsx`
+- `app/budget/_layout.tsx`
 - `app/connect/[id].tsx`
 - `app/connect/_layout.tsx`
 - `app/dev/sprout-preview.tsx`
@@ -31,6 +34,7 @@
 - `app/expense/_layout.tsx`
 - `app/finance/entry.tsx`
 - `app/finance/index.tsx`
+- `app/finance/payments.tsx`
 - `app/finance/share.tsx`
 - `app/finance/[id].tsx`
 - `app/finance/_layout.tsx`
@@ -53,7 +57,6 @@
 - `app/onboarding/permissions.tsx`
 - `app/onboarding/reset-password.tsx`
 - `app/onboarding/splash.tsx`
-- `app/onboarding/sync.tsx`
 - `app/onboarding/value.tsx`
 - `app/onboarding/_layout.tsx`
 - `app/recurring.tsx`
@@ -75,25 +78,34 @@
 - `lib/accountDeletion.ts`
 - `lib/activity.ts`
 - `lib/analytics.ts`
+- `lib/appLinks.ts`
 - `lib/appUpdates.ts`
 - `lib/authThrottle.ts`
 - `lib/avatarPresets.ts`
 - `lib/balances.ts`
+- `lib/budget.ts`
+- `lib/budgets.ts`
 - `lib/categories.ts`
 - `lib/connections.ts`
 - `lib/contactsSync.ts`
 - `lib/crashLog.ts`
+- `lib/currentUser.ts`
+- `lib/dataFreshness.ts`
 - `lib/debtNudges.ts`
 - `lib/deviceId.ts`
 - `lib/drafts.ts`
+- `lib/expenseLastUsed.ts`
 - `lib/featureFlags.ts`
 - `lib/format.ts`
 - `lib/friendFetcher.ts`
 - `lib/friendInvites.ts`
+- `lib/friendlyError.ts`
 - `lib/groupInvites.ts`
 - `lib/groups.ts`
+- `lib/historyPaging.ts`
 - `lib/idempotency.ts`
 - `lib/imagePrep.ts`
+- `lib/inviteMessage.ts`
 - `lib/legal.ts`
 - `lib/mfa.ts`
 - `lib/offlineCache.ts`
@@ -102,7 +114,9 @@
 - `lib/personalReminders.ts`
 - `lib/personalTransactions.ts`
 - `lib/plan.ts`
+- `lib/postSaveFlow.ts`
 - `lib/pushDispatcher.ts`
+- `lib/pushStatus.ts`
 - `lib/qrCodec.ts`
 - `lib/qrImage.ts`
 - `lib/qrMatrix.ts`
@@ -111,12 +125,31 @@
 - `lib/recurrence.ts`
 - `lib/recurringExpenses.ts`
 - `lib/reminders.ts`
+- `lib/sms/actions.ts`
+- `lib/sms/autoCore.ts`
+- `lib/sms/capture.ts`
+- `lib/sms/categorize.ts`
+- `lib/sms/dedupe.ts`
+- `lib/sms/match.ts`
+- `lib/sms/matchData.ts`
+- `lib/sms/native.ts`
+- `lib/sms/parse.ts`
+- `lib/sms/sha256.ts`
+- `lib/sms/store.ts`
+- `lib/sms/storeCore.ts`
+- `lib/sms/types.ts`
 - `lib/splitCalculator.ts`
+- `lib/sprout/fetchGate.ts`
 - `lib/sprout/friends.ts`
+- `lib/sprout/habits.ts`
+- `lib/sprout/intent.ts`
 - `lib/sprout/lines.ts`
 - `lib/sprout/model.ts`
+- `lib/sprout/moodLabel.ts`
 - `lib/sprout/prefs.ts`
+- `lib/sprout/reminder.ts`
 - `lib/sprout/stats.ts`
+- `lib/sprout/stepRoutes.ts`
 - `lib/sprout/useSprout.ts`
 - `lib/sprout/useSproutTalk.ts`
 - `lib/statementCsv.ts`
@@ -195,6 +228,9 @@
 - `supabase/migrations/0068_close_relationship_gaps.sql`
 - `supabase/migrations/0069_record_expense_participant_check.sql`
 - `supabase/migrations/0070_connection_request_preview_consent.sql`
+- `supabase/migrations/0071_push_token_coupon_billing_events_hardening.sql`
 - `supabase/migrations/0072_friend_invites.sql`
 - `supabase/migrations/0073_group_invites.sql`
 - `supabase/migrations/0074_sprout_stats.sql`
+- `supabase/migrations/0075_security_grants_hardening.sql`
+- `supabase/migrations/0076_monthly_budget_sms_source.sql`

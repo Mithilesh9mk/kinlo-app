@@ -24,6 +24,8 @@ import {
   dailyTotals,
   categoryTotals,
   heroCopy,
+  evenFromTomorrow,
+  evenFromTomorrowLabel,
   periodLabel,
   plannerCopy,
 } from '../lib/budget';
@@ -517,15 +519,16 @@ test('heroCopy: worked check, 18 Dec with 8200 before today and 120 today', () =
   );
   assert.equal(c.kicker, 'December budget');
   assert.equal(c.primary, '₹360 left today');
-  assert.equal(c.sub, 'Keep today under ₹360 and tomorrow gets at least ₹480.');
+  assert.equal(c.sub, 'Use all ₹360 today and the days after drop to ₹480 a day.');
   assert.deepEqual(c.cells, [
     { label: 'Daily budget', value: '₹480' },
+    { label: 'From tomorrow', value: '₹510/day', highlight: true },
     { label: 'Left this month', value: '₹6,680' },
   ]);
   assert.equal(c.caption, '₹8,320 of ₹15,000 spent, 14 days left');
   assert.equal(
     c.a11y,
-    'December budget. ₹360 left today. Keep today under ₹360 and tomorrow gets at least ₹480. Daily budget ₹480. Left this month ₹6,680. ₹8,320 of ₹15,000 spent, 14 days left. Opens monthly budget details.',
+    'December budget. ₹360 left today. Use all ₹360 today and the days after drop to ₹480 a day. Daily budget ₹480. From tomorrow ₹510/day. Left this month ₹6,680. ₹8,320 of ₹15,000 spent, 14 days left. Opens monthly budget details.',
   );
 });
 
@@ -542,9 +545,10 @@ test('heroCopy: today is done mid-month', () => {
     })!,
   );
   assert.equal(c.primary, "Today's done");
-  assert.equal(c.sub, "You used today's ₹400. Tomorrow gets ₹330.");
+  assert.equal(c.sub, "You used today's ₹400. Any more today lowers the days after.");
   assert.deepEqual(c.cells, [
     { label: 'Daily budget', value: '₹400' },
+    { label: 'From tomorrow', value: '₹330/day', highlight: true },
     { label: 'Left this month', value: '₹7,000' },
   ]);
   assert.equal(c.caption, '₹3,000 of ₹10,000 spent, 22 days left');
@@ -579,6 +583,7 @@ test('heroCopy: normal last day of the period', () => {
   assert.equal(c.primary, '₹5,000 left today');
   assert.equal(c.sub, 'Keep today under ₹5,000. Tomorrow starts a fresh month.');
   assert.deepEqual(c.cells[0], { label: 'Daily budget', value: '₹5,000' });
+  assert.deepEqual(c.cells[1], { label: 'From tomorrow', value: 'Fresh month', highlight: true });
   assert.equal(c.caption, '₹5,000 of ₹10,000 spent, 1 day left');
 });
 
@@ -613,6 +618,33 @@ test('heroCopy: start day 15 names the month the period starts in', () => {
   assert.equal(c.kicker, 'December budget');
   assert.equal(c.primary, '₹500 over this month');
   assert.equal(c.sub, 'Resets on the 15th.');
+});
+
+test('evenFromTomorrow: every rupee spent today lowers the days after, daily budget stays put', () => {
+  const base = { monthly: 15000, startDay: 1 };
+  const morning = computeBudget({ ...base, now: ist(2026, 12, 18, 8), spends: [{ at: ist(2026, 12, 5), amount: 8200 }] })!;
+  const evening = computeBudget({
+    ...base,
+    now: ist(2026, 12, 18, 21),
+    spends: [
+      { at: ist(2026, 12, 5), amount: 8200 },
+      { at: ist(2026, 12, 18, 13), amount: 650 },
+    ],
+  })!;
+  // (15000 - 8200) / 13 = 523.08 -> 520; after 650 today: (15000 - 8850) / 13 = 473.08 -> 470.
+  assert.equal(evenFromTomorrow(morning), 520);
+  assert.equal(evenFromTomorrow(evening), 470);
+  assert.equal(morning.dailyAllowance, 480);
+  assert.equal(evening.dailyAllowance, 480);
+  assert.equal(evenFromTomorrowLabel(evening), '₹470/day');
+  assert.equal(heroCopy(evening).primary, "Today's done");
+  assert.equal(heroCopy(evening).cells[1].value, '₹470/day');
+});
+
+test('evenFromTomorrow: null and "Fresh month" on the last day', () => {
+  const n = computeBudget({ monthly: 10000, startDay: 1, now: ist(2026, 12, 31), spends: [] })!;
+  assert.equal(evenFromTomorrow(n), null);
+  assert.equal(evenFromTomorrowLabel(n), 'Fresh month');
 });
 
 test('heroCopy: a11y string contains the primary line', () => {

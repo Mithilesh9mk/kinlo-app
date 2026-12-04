@@ -444,7 +444,8 @@ export interface HeroCopy {
   primary: string;
   /** One sentence under it. */
   sub: string;
-  cells: [{ label: string; value: string }, { label: string; value: string }];
+  /** Small figures under the big line. `highlight` marks the live "From tomorrow" amount. */
+  cells: { label: string; value: string; highlight?: boolean }[];
   /** Bar footer, "₹8,320 of ₹15,000 spent". */
   caption: string;
   /** Whole card read aloud. */
@@ -456,15 +457,33 @@ const MONTH_NAMES = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
+/**
+ * The live even amount for each day after today: what is left of the month after
+ * everything counted so far (today included), spread over the days after today.
+ * Every expense today lowers it. null on the last day of the period.
+ */
+export function evenFromTomorrow(n: BudgetNumbers): number | null {
+  return n.tomorrow;
+}
+
+/** "₹510/day", or "Fresh month" on the last day. */
+export function evenFromTomorrowLabel(n: BudgetNumbers): string {
+  const even = evenFromTomorrow(n);
+  return even === null ? 'Fresh month' : `${rupees(even)}/day`;
+}
+
 /** Copy for the Home hero card. The one place its words come from. */
 export function heroCopy(n: BudgetNumbers): HeroCopy {
   const month = MONTH_NAMES[new Date(n.period.startDay * DAY_MS).getUTCMonth()];
   const kicker = `${month} budget`;
   const leftThisMonth = Math.max(0, n.monthly - n.spentTotal);
   const daysLeft = String(n.period.daysLeft);
-  // Daily budget = today's whole allowance, fixed for the day. The big line is what is left of it.
+  // Daily budget = today's whole allowance, set each morning from what earlier days left.
+  // The big line is what is left of it. From tomorrow = the live even amount for every
+  // day after today, from what is left after everything spent so far (today included).
   const spentCells = (): HeroCopy['cells'] => [
     { label: 'Daily budget', value: rupees(n.dailyAllowance) },
+    { label: 'From tomorrow', value: evenFromTomorrowLabel(n), highlight: true },
     { label: 'Left this month', value: rupees(leftThisMonth) },
   ];
   const spentCaption = `${rupees(n.spentTotal)} of ${rupees(n.monthly)} spent, ${daysLeft} ${n.period.daysLeft === 1 ? 'day' : 'days'} left`;
@@ -486,7 +505,7 @@ export function heroCopy(n: BudgetNumbers): HeroCopy {
     primary = "Today's done";
     sub = n.isLastDay
       ? `You used today's ${rupees(n.dailyAllowance)}. Tomorrow starts a fresh month.`
-      : `You used today's ${rupees(n.dailyAllowance)}. Tomorrow gets ${rupees(n.tomorrow ?? 0)}.`;
+      : `You used today's ${rupees(n.dailyAllowance)}. Any more today lowers the days after.`;
     cells = spentCells();
     caption = spentCaption;
   } else if (n.isLastDay) {
@@ -496,12 +515,16 @@ export function heroCopy(n: BudgetNumbers): HeroCopy {
     caption = spentCaption;
   } else {
     primary = `${rupees(n.leftToday)} left today`;
-    sub = `Keep today under ${rupees(n.leftToday)} and tomorrow gets at least ${rupees(tomorrowFloor(n) ?? 0)}.`;
+    const ifAllUsed = tomorrowFloor(n) ?? 0;
+    sub = ifAllUsed < (n.tomorrow ?? 0)
+      ? `Use all ${rupees(n.leftToday)} today and the days after drop to ${rupees(ifAllUsed)} a day.`
+      : `Keep today under ${rupees(n.leftToday)}.`;
     cells = spentCells();
     caption = spentCaption;
   }
 
-  const a11y = `${kicker}. ${primary}. ${sub} ${cells[0].label} ${cells[0].value}. ${cells[1].label} ${cells[1].value}. ${caption}. Opens monthly budget details.`;
+  const cellWords = cells.map((c) => `${c.label} ${c.value}.`).join(' ');
+  const a11y = `${kicker}. ${primary}. ${sub} ${cellWords} ${caption}. Opens monthly budget details.`;
 
   return { kicker, primary, sub, cells, caption, a11y };
 }
