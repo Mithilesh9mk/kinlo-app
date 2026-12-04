@@ -10,3 +10,11 @@
  * for this app; the rest are parked for a later stage.)
  */
 export const SHOW_UNBUILT_SETTINGS = false;
+
+/**
+ * Monthly budget (Home Budget card, Budget screens, Profile row). Needs
+ * migration 0076 (user_budgets) live; with the table missing every budget read
+ * fails quietly and Home keeps showing the Personal Spending card as before.
+ * Set false to hide every entry point in one OTA.
+ */
+export const BUDGET_ENABLED = true;

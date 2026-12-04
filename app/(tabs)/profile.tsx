@@ -14,7 +14,7 @@ import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import Constants from 'expo-constants';
 import { fetchMyPlan, FREE_SCANS_PER_MONTH, PlanInfo } from '../../lib/plan';
 import { fetchBalances } from '../../lib/balances';
-import { SHOW_UNBUILT_SETTINGS } from '../../lib/featureFlags';
+import { SHOW_UNBUILT_SETTINGS, BUDGET_ENABLED } from '../../lib/featureFlags';
 import { useToast } from '../../components/Toast';
 import {
   getContactsSyncEnabled,
@@ -955,6 +955,27 @@ export default function ProfileScreen() {
                 </View>
                 <MaterialIcons name="chevron-right" size={20} color="#707a6f" />
               </AnimatedPressable>
+              )}
+
+              {/* Menu Row: Monthly budget. Opens setup (set, edit or remove);
+                  the numbers live at the top of Personal Spending. */}
+              {BUDGET_ENABLED && (
+                <AnimatedPressable
+                  onPress={() => router.push('/budget/setup' as any)}
+                  activeOpacity={0.8}
+                  className="flex-row items-center justify-between py-3.5 border-b border-outline-variant/30"
+                >
+                  <View className="flex-row items-center gap-4">
+                    <View className="w-10 h-10 rounded-xl bg-secondary-container items-center justify-center">
+                      <MaterialIcons name="savings" size={20} color="#004c22" />
+                    </View>
+                    <View>
+                      <Text className="font-semibold text-base text-on-surface">Monthly budget</Text>
+                      <Text className="text-xs text-on-surface-variant">Know what you can spend each day</Text>
+                    </View>
+                  </View>
+                  <MaterialIcons name="chevron-right" size={20} color="#707a6f" />
+                </AnimatedPressable>
               )}
 
               {/* Menu Row 2: Security & Privacy */}

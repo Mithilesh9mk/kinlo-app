@@ -325,6 +325,7 @@ export default function RootLayout() {
                 <Stack.Screen name="friend" options={{ headerShown: false }} />
                 <Stack.Screen name="transaction" options={{ headerShown: false }} />
                 <Stack.Screen name="finance" options={{ headerShown: false }} />
+                <Stack.Screen name="budget" options={{ headerShown: false }} />
                 <Stack.Screen name="invite" options={{ headerShown: false }} />
                 <Stack.Screen name="reminders" options={{ headerShown: false }} />
                 <Stack.Screen name="settle-up" options={{ presentation: 'modal', headerShown: false, animation: 'slide_from_bottom' }} />
