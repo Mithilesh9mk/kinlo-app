@@ -61,3 +61,19 @@ Run `node website/tools/store-readiness.mjs` to see which of these are still pla
 - Say "free" only for what is free. Gold is not for sale yet.
 - Do not claim the app is available on iOS or on Google Play until it is.
 - Do not use a price, a rating, a download count or a store badge.
+
+## SMS build variant (use only after the SMS declaration is approved; lead with budgeting)
+
+**Short description (80):** Set a monthly budget, see what you can spend today, split bills with friends.
+
+**Full description opening (replace the first two paragraphs):**
+Kinlo helps you stay inside a monthly budget and share costs with friends.
+
+STAY INSIDE YOUR BUDGET
+• Set a monthly budget and see what you can spend today and tomorrow.
+• Your share of split bills counts too, so the number is honest.
+• Optional on Android: Kinlo reads your bank debit messages on your phone and suggests expenses. You confirm each one with a tap. Messages never leave your phone; only payments you add are saved. Turn it off any time in Profile.
+
+(Then the existing SPLIT WITH PEOPLE, TRACK YOUR OWN SPENDING and STAY ON TOP OF IT blocks.)
+
+> Do not list SMS capture or the budget in the live listing until the build that has them is published. Budget shipped as an OTA on the preview channel on 4 Dec 2026; SMS needs a new APK.

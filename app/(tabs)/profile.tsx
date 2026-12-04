@@ -16,6 +16,7 @@ import { fetchMyPlan, FREE_SCANS_PER_MONTH, PlanInfo } from '../../lib/plan';
 import { fetchBalances } from '../../lib/balances';
 import { SHOW_UNBUILT_SETTINGS, BUDGET_ENABLED } from '../../lib/featureFlags';
 import { useToast } from '../../components/Toast';
+import { SmsProfileRows } from '../../components/SmsProfileRows';
 import {
   getContactsSyncEnabled,
   setContactsSyncEnabled,
@@ -1245,6 +1246,8 @@ export default function ProfileScreen() {
                   <View className="w-4 h-4 bg-white rounded-full shadow-sm" />
                 </View>
               </AnimatedPressable>
+
+              <SmsProfileRows />
 
               <View ref={sproutRowRef} collapsable={false}>
               <Animated.View

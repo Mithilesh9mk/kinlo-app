@@ -5,6 +5,7 @@ import { AnimatedListItem } from '../../components/AnimatedListItem';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTabBarBottom } from '../../hooks/useTabBarBottom';
+import { useSmsCapture } from '../../hooks/useSmsCapture';
 import { useRouter, useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Contacts from 'expo-contacts/legacy';
@@ -119,6 +120,8 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { reserved: tabBarReserved } = useTabBarBottom();
   const router = useRouter();
+  // Count of phone payments waiting to be added (0 unless SMS capture is on); badge on the personal-spending icon.
+  const { waiting: smsWaiting } = useSmsCapture();
   const { totalBalance, outstanding: balanceRows, loading: balancesLoading, error: balancesError, cachedAt: balancesCachedAt, refreshBalances } = useGlobalBalances();
   // The context keeps the previous snapshot when a refresh fails, so `error`
   // alone can't tell "no data ever" from "stale-but-real data". Only show the
@@ -759,6 +762,14 @@ export default function HomeScreen() {
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
             <MaterialIcons name="document-scanner" size={22} color="#004c22" />
+            {smsWaiting > 0 ? (
+              <View
+                className="absolute items-center justify-center rounded-full bg-primary"
+                style={{ top: 2, right: 0, minWidth: 16, height: 16, paddingHorizontal: 4 }}
+              >
+                <Text className="text-white font-bold" style={{ fontSize: 10 }}>{smsWaiting > 9 ? '9+' : smsWaiting}</Text>
+              </View>
+            ) : null}
           </AnimatedPressable>
 
           {/* Universal search — friends, groups, split expenses, and

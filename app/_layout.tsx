@@ -4,6 +4,7 @@ import { useEffect, useState, useRef } from 'react';
 import { useIncomingShare } from 'expo-sharing';
 import * as SplashScreen from 'expo-splash-screen';
 import { AppState } from 'react-native';
+import { scanNow } from '../lib/sms/capture';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -288,6 +289,25 @@ export default function RootLayout() {
     run();
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') run();
+    });
+    return () => sub.remove();
+  }, [reminderUserId]);
+
+  // SMS capture: when the app opens or returns to the foreground, read new bank
+  // debit messages on the phone (only if the person turned capture on and the
+  // build has it). Cheap no-op otherwise; never throws.
+  useEffect(() => {
+    if (!reminderUserId) return;
+    let lastScan = 0;
+    const scan = () => {
+      const now = Date.now();
+      if (now - lastScan < 60 * 1000) return;
+      lastScan = now;
+      scanNow(reminderUserId).catch(() => {});
+    };
+    scan();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') scan();
     });
     return () => sub.remove();
   }, [reminderUserId]);

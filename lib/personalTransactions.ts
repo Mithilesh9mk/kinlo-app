@@ -445,3 +445,20 @@ export async function voidPersonalTransaction(id: string): Promise<void> {
 }
 
 export { newTransactionId };
+
+/** How many expenses were added from phone payments (for "Delete expenses added from SMS (N)"). */
+export async function countSmsPersonalTransactions(): Promise<number> {
+  const { count, error } = await supabase
+    .from('personal_transactions')
+    .select('id', { count: 'exact', head: true })
+    .eq('source', 'sms');
+  if (error) throw error;
+  return count ?? 0;
+}
+
+/** Deletes every expense that was added from a phone payment. Other expenses are untouched. */
+export async function deleteSmsPersonalTransactions(): Promise<void> {
+  const { error } = await supabase.from('personal_transactions').delete().eq('source', 'sms');
+  markDataChanged();
+  if (error) throw error;
+}
