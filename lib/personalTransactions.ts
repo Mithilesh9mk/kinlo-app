@@ -13,7 +13,7 @@ import { markDataChanged } from './dataFreshness';
  */
 
 export type PersonalTxStatus = 'needs_review' | 'confirmed' | 'voided';
-export type PersonalTxSource = 'manual' | 'screenshot';
+export type PersonalTxSource = 'manual' | 'screenshot' | 'sms';
 
 export interface PersonalTransaction {
   id: string;
@@ -27,6 +27,8 @@ export interface PersonalTransaction {
   status: PersonalTxStatus;
   source: PersonalTxSource;
   sourceImagePath: string | null;
+  /** One-way hash of an SMS payment (source = 'sms'), null otherwise. */
+  sourceRef: string | null;
   rawOcrText: string | null;
   confidence: number | null;
   editedFields: string[];
@@ -64,6 +66,7 @@ interface Row {
   status: PersonalTxStatus;
   source: PersonalTxSource;
   source_image_path: string | null;
+  source_ref?: string | null;
   raw_ocr_text: string | null;
   confidence: number | null;
   edited_fields: string[];
@@ -84,6 +87,7 @@ function fromRow(row: Row): PersonalTransaction {
     status: row.status,
     source: row.source,
     sourceImagePath: row.source_image_path,
+    sourceRef: row.source_ref ?? null,
     rawOcrText: row.raw_ocr_text,
     confidence: row.confidence !== null ? Number(row.confidence) : null,
     editedFields: row.edited_fields ?? [],
@@ -274,6 +278,8 @@ export interface SaveInput {
   /** Omit when updating an existing row to leave its original source untouched — an upsert's conflict path only sets columns actually provided. */
   source?: PersonalTxSource;
   sourceImagePath?: string | null;
+  /** Required with source 'sms': the payment's one-way hash (unique per user in the database). */
+  sourceRef?: string | null;
   rawOcrText?: string | null;
   confidence?: number | null;
   editedFields?: string[];
@@ -302,6 +308,7 @@ export async function savePersonalTransaction(input: SaveInput): Promise<void> {
     status: 'confirmed',
     source: input.source,
     source_image_path: input.sourceImagePath,
+    source_ref: input.sourceRef,
     raw_ocr_text: input.rawOcrText,
     confidence: input.confidence,
     edited_fields: input.editedFields ?? [],
@@ -413,6 +420,17 @@ export async function getPersonalTransaction(id: string): Promise<PersonalTransa
 
   if (error) throw error;
   return data ? fromRow(data as Row) : null;
+}
+
+/**
+ * Deletes a row outright. Only for Undo on an expense added from an SMS
+ * suggestion seconds ago: a voided row would keep its source_ref and the
+ * same payment could never be added again.
+ */
+export async function deletePersonalTransaction(id: string): Promise<void> {
+  const { error } = await supabase.from('personal_transactions').delete().eq('id', id);
+  markDataChanged();
+  if (error) throw error;
 }
 
 /** Voided, never deleted — the image behind the row stays as its audit trail. */

@@ -10,6 +10,8 @@ import { Sprout } from '../../components/sprout/Sprout';
 import { useSprout } from '../../lib/sprout/useSprout';
 import { markIntentionalAction } from '../../lib/sprout/intent';
 import { useToast } from '../../components/Toast';
+import { getCurrentUserId } from '../../lib/currentUser';
+import { markAddedWithoutSaving } from '../../lib/sms/actions';
 import { useAlert } from '../../components/AppAlert';
 import { CATEGORIES, MAX_CATEGORY_LENGTH } from '../../lib/categories';
 import {
@@ -38,7 +40,7 @@ type FieldName = 'amount' | 'merchant' | 'description' | 'category' | 'occurredA
  */
 export default function FinanceEntryScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ id: string; path?: string; autoScan?: string; editId?: string }>();
+  const params = useLocalSearchParams<{ id: string; path?: string; autoScan?: string; editId?: string; smsId?: string; smsAmount?: string; smsMerchant?: string; smsAt?: string; smsCategory?: string }>();
   const { showToast } = useToast();
   const { showAlert } = useAlert();
   // Only draws Sprout (curious while scanning): cached counts, no network fetch.
@@ -87,6 +89,24 @@ export default function FinanceEntryScreen() {
   const [customOpen, setCustomOpen] = useState(false);
   const [customDraft, setCustomDraft] = useState('');
   const isPreset = category === null || CATEGORIES.some((c) => c.id === category);
+
+  // Opened from "Payments to add" with "tap the card to edit": fill in what the
+  // phone payment showed. Saved below with source 'sms' and the payment's hash.
+  const smsPrefilled = useRef(false);
+  useEffect(() => {
+    if (smsPrefilled.current || !params.smsId || params.editId) return;
+    smsPrefilled.current = true;
+    if (params.smsAmount) setAmount(params.smsAmount);
+    if (params.smsMerchant) setMerchant(params.smsMerchant);
+    if (params.smsCategory) setCategory(params.smsCategory);
+    if (params.smsAt) {
+      const d = new Date(params.smsAt);
+      if (!isNaN(d.getTime())) {
+        setOccurredAt(d);
+        setDateText(formatDate(d));
+      }
+    }
+  }, [params.smsId]);
 
   // Edit-existing-row mode: prefill from a saved transaction.
   useEffect(() => {
@@ -391,11 +411,16 @@ export default function FinanceEntryScreen() {
         description: description.trim() || null,
         category,
         occurredAt: occurredAt.toISOString(),
-        source: params.editId ? undefined : (isReview ? 'screenshot' : 'manual'),
+        source: params.editId ? undefined : (params.smsId ? 'sms' : isReview ? 'screenshot' : 'manual'),
+        sourceRef: !params.editId && params.smsId ? params.smsId : undefined,
         sourceImagePath,
         editedFields: Array.from(editedFields),
       });
       // A hand-typed new personal expense is an intentional action that lifts a quiet Sprout. Scans and edits do not.
+      if (params.smsId && !params.editId) {
+        // The payment is in Kinlo now: take it off the "Payments to add" list.
+        getCurrentUserId().then(async (uid) => { if (uid) await markAddedWithoutSaving(uid, params.smsId!); }).catch(() => {});
+      }
       if (!isReview && !params.editId) void markIntentionalAction();
       if (isReview && params.id) deleteReceiptDraft(params.id).catch(() => {});
       showToast(
