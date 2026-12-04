@@ -3,6 +3,19 @@
 Preview updates published with EAS Update. Newest first. Production has never received one of these.
 
 
+## 2026-12-04: Split-share switch in settings (off by default), hint, smoother settings sheet (PR #68)
+
+- Update group: `5d8214ef-1a87-429a-908d-dcbe360b13c8`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/5d8214ef-1a87-429a-908d-dcbe360b13c8))
+- Channel/branch: `preview`, platform android, runtime `2e1dcc0aaeee21cd07d3ac0df696b1ac835808ac` (SMS preview APK; fingerprint checked before publish).
+- Built from master commit `89a0679` in a temporary LF clone (deleted after), with `KINLO_SMS=1` and the full `app.json`. Sonnet review first: no blockers. 325 tests passed (7 todo) and `tsc` was clean.
+- Note: another session had published PR 68 a minute earlier as `a69a8bdb-09c0-42c8-abf1-3ff175aa3abd`. This update repeats it from master, so the two carry the same change.
+- Rollback target (to undo the switch): `94feca5d-042e-4779-9faf-d6838b5467d4` (PRs #65-#67).
+
+```powershell
+npx eas-cli update:republish --group 94feca5d-042e-4779-9faf-d6838b5467d4 --destination-branch preview --non-interactive
+```
+
 ## 2026-12-04: Personal Spending this-month list, filters, All expenses page, split share popup; Statement filter and sort (PRs #65-#67)
 
 - Update group: `94feca5d-042e-4779-9faf-d6838b5467d4`
