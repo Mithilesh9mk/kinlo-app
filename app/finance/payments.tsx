@@ -41,6 +41,8 @@ export default function PaymentsToAddScreen() {
   const [items, setItems] = useState<Suggestion[] | null>(null);
   const [records, setRecords] = useState<MatchRecord[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
+  // True when the check for payments already in Kinlo could not run (offline).
+  const [matchUnknown, setMatchUnknown] = useState(false);
   const [undo, setUndo] = useState<Undo | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -59,8 +61,10 @@ export default function PaymentsToAddScreen() {
       let recs: MatchRecord[] = [];
       try {
         recs = await fetchMatchRecords(sinceIso);
+        setMatchUnknown(false);
       } catch {
         recs = [];
+        setMatchUnknown(true);
       }
       setRecords(recs);
       // A Split started from a card and saved since: the payment is in Kinlo, so drop the card.
@@ -166,6 +170,7 @@ export default function PaymentsToAddScreen() {
       `Add ${eligible.length} payment${eligible.length === 1 ? '' : 's'} as yours?`,
       `${formatINR(eligibleTotal)} in total goes to your personal spending and monthly budget.` +
         (skipped > 0 ? ` ${skipped} that look already added stay on the list.` : '') +
+        (matchUnknown ? ' Could not check for payments already in Kinlo, so some may be duplicates.' : '') +
         ' You can undo right after.',
       [
         { text: 'Cancel', style: 'cancel' },
