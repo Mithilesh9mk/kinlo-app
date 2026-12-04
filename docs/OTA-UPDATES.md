@@ -3,6 +3,15 @@
 Preview updates published with EAS Update. Newest first. Production has never received one of these.
 
 
+## 2026-12-04: Add all as mine on Payments to add (PR #48)
+
+- Update group: `56e8c03c-324f-42f9-ad71-29438ad9d7bd`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/56e8c03c-324f-42f9-ad71-29438ad9d7bd))
+- Channel/branch: `preview`, platform android, runtime `2e1dcc0aaeee21cd07d3ac0df696b1ac835808ac` (the SMS capture APK, EAS build `c6882e92-34a2-4ab8-9c22-c083e0d3ac19`). JS only.
+- Built from master commit `82d1a90` in a temporary LF clone (deleted after), with `app.json` exactly as committed: the SMS APK was built that way, so the old publish-only omission of `versionCode`/`blockedPermissions` would give the wrong runtime (`5e20fb17...`). 253 tests passed (7 todo) and `tsc` was clean.
+- Phones on the older APK (runtime `be3b6cf6...`) do not receive it.
+- Rollback: there is no earlier update for this runtime, since the APK already contains everything up to PR #47. To pull this update, publish a new update from master `f12fb0f` (before PR #48) to `preview` with `app.json` as committed.
+
 ## 2026-12-04: Monthly budget in Personal Spending (PRs #37, #38, #39, #41)
 
 - Update group: `137c92c1-ffbf-4c3a-9686-0cdf48f0cf85`
