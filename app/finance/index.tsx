@@ -32,6 +32,7 @@ import { withOfflineFallback } from '../../lib/offlineCache';
 import { OfflineBanner } from '../../components/OfflineBanner';
 import { BudgetBlock } from '../../components/BudgetBlock';
 import { SmsPaymentsBlock } from '../../components/SmsPaymentsBlock';
+import { PersonalSettingsSheet } from '../../components/PersonalSettingsSheet';
 import { useBudgetSummary } from '../../hooks/useBudgetSummary';
 import { useSmsCapture } from '../../hooks/useSmsCapture';
 import { getCurrentUserId } from '../../lib/currentUser';
@@ -161,6 +162,7 @@ export default function FinanceHomeScreen() {
   const { action } = useLocalSearchParams<{ action?: string }>();
   const { showToast } = useToast();
   const { showAlert } = useAlert();
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const [rows, setRows] = useState<PersonalTransaction[]>([]);
   // Payment codes of expenses Kinlo added automatically, for the small label on the list.
@@ -411,17 +413,28 @@ export default function FinanceHomeScreen() {
           <MaterialIcons name="arrow-back" size={22} color="#1c1c19" />
         </AnimatedPressable>
         <Text className="font-headline-md text-lg font-semibold text-on-surface">Personal Spending</Text>
-        {/* Mirrors the "Personal" pill on Home — the same toggle, in
-            reverse, so this never reads as a dead end back to Profile. */}
-        <AnimatedPressable
-          onPress={() => router.push('/')}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          className="flex-row items-center gap-1.5 pl-2.5 pr-3 h-9 rounded-full bg-secondary-container"
-          accessibilityLabel="Split expenses"
-        >
-          <MaterialIcons name="call-split" size={16} color="#004c22" />
-          <Text className="text-primary font-bold text-xs">Split</Text>
-        </AnimatedPressable>
+        <View className="flex-row items-center gap-2">
+          <AnimatedPressable
+            onPress={() => setSettingsOpen(true)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Personal spending settings"
+            className="w-10 h-10 items-center justify-center rounded-full"
+          >
+            <MaterialIcons name="settings" size={22} color="#1c1c19" />
+          </AnimatedPressable>
+          {/* Mirrors the "Personal" pill on Home — the same toggle, in
+              reverse, so this never reads as a dead end back to Profile. */}
+          <AnimatedPressable
+            onPress={() => router.push('/')}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            className="flex-row items-center gap-1.5 pl-2.5 pr-3 h-9 rounded-full bg-secondary-container"
+            accessibilityLabel="Split expenses"
+          >
+            <MaterialIcons name="call-split" size={16} color="#004c22" />
+            <Text className="text-primary font-bold text-xs">Split</Text>
+          </AnimatedPressable>
+        </View>
       </View>
 
       <OfflineBanner cachedAt={cachedAt} />
@@ -829,6 +842,13 @@ export default function FinanceHomeScreen() {
             </View>
           ))}
       </ScrollView>
+
+      <PersonalSettingsSheet
+        visible={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        sms={sms}
+        budget={budget}
+      />
     </SafeAreaView>
   );
 }
