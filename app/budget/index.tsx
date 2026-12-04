@@ -18,9 +18,8 @@ import {
   ordinal,
   pace,
   periodLabel,
-  plannerCopy,
+  spendQuestionCopy,
   projection,
-  whatIf,
 } from '../../lib/budget';
 import { budgetNumbersFor, loadBudgetSnapshot, type BudgetSnapshot } from '../../lib/budgets';
 
@@ -28,7 +27,7 @@ const GREEN = '#004c22';
 const AMBER_TEXT = '#b45309';
 const AMBER_BAR = '#d97706';
 const MUTED = '#707a6f';
-const CHIPS = [0, 200, 500, 1000];
+const CHIPS = [200, 500, 1000];
 const CARD_STYLE = {
   backgroundColor: '#fefdfc',
   borderWidth: 1,
@@ -118,7 +117,8 @@ export default function MonthlyBudgetScreen() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [moreToday, setMoreToday] = useState('');
-  const [tomorrowSpend, setTomorrowSpend] = useState('');
+  // The amount the person asked about by pressing Calculate. Editing the amount clears it, so a stale answer never shows.
+  const [asked, setAsked] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     setLoadFailed(false);
@@ -242,8 +242,7 @@ export default function MonthlyBudgetScreen() {
   }
 
   const extraToday = Number(moreToday) || 0;
-  const extraTomorrow = Number(tomorrowSpend) || 0;
-  const planner = plannerCopy(numbers, whatIf(numbers, extraToday, extraTomorrow));
+  const answer = asked === null ? null : spendQuestionCopy(numbers, asked);
 
   const estimate = projection(numbers);
   const elapsed = period.todayDay - period.startDay + 1;
@@ -341,70 +340,6 @@ export default function MonthlyBudgetScreen() {
             </Text>
           </Card>
 
-          {/* Plan the next two days */}
-          <Card>
-            <Text className="font-semibold text-base text-on-surface">Plan the next two days</Text>
-            <View className="flex-row gap-3 mt-3">
-              <View className="flex-1">
-                <AmountField
-                  label="More today"
-                  value={moreToday}
-                  onChange={setMoreToday}
-                  accessibilityLabel="More spending today, in rupees"
-                />
-                <View className="flex-row flex-wrap gap-2 mt-3">
-                  {CHIPS.map((c) => {
-                    const on = extraToday === c;
-                    return (
-                      <AnimatedPressable
-                        key={c}
-                        onPress={() => setMoreToday(c > 0 ? String(c) : '')}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Set more today to ${rupees(c)}`}
-                        accessibilityState={{ selected: on }}
-                        scaleTo={0.96}
-                        style={{
-                          minHeight: 44,
-                          paddingHorizontal: 14,
-                          justifyContent: 'center',
-                          borderRadius: 999,
-                          backgroundColor: on ? '#caead6' : '#f0ede9',
-                        }}
-                      >
-                        <Text style={[{ fontSize: 13, fontWeight: '600', color: on ? GREEN : '#404940' }, tabularNums]}>
-                          {rupees(c)}
-                        </Text>
-                      </AnimatedPressable>
-                    );
-                  })}
-                </View>
-              </View>
-              <AmountField
-                label="Tomorrow"
-                value={tomorrowSpend}
-                onChange={setTomorrowSpend}
-                accessibilityLabel="Spending tomorrow, in rupees"
-              />
-            </View>
-            <View
-              className="rounded-2xl px-4 py-3 mt-4"
-              style={{ backgroundColor: planner.over ? '#fdecd3' : '#caead6' }}
-              accessibilityLiveRegion="polite"
-            >
-              <Text style={{ fontSize: 14, color: planner.over ? '#7a3e05' : GREEN }}>{planner.line}</Text>
-              {planner.strong !== null && (
-                <Text
-                  style={[
-                    { fontSize: 17, fontWeight: '700', marginTop: 4, color: planner.over ? '#7a3e05' : GREEN },
-                    tabularNums,
-                  ]}
-                >
-                  {planner.strong}
-                </Text>
-              )}
-            </View>
-          </Card>
-
           {/* At this pace */}
           <Card>
             <Text className="font-semibold text-base text-on-surface">At this pace</Text>
@@ -429,6 +364,80 @@ export default function MonthlyBudgetScreen() {
                 </Text>
               </>
             )}
+          </Card>
+
+          {/* Thinking of spending X today? One question, answered when Calculate is pressed. */}
+          <Card>
+            <Text className="font-semibold text-base text-on-surface">Thinking of spending something today?</Text>
+            <Text className="text-xs text-on-surface-variant mt-1">
+              Pick or type an amount, then press Calculate to see what it does to today and to the days after.
+            </Text>
+            <View className="mt-3">
+              <AmountField
+                label="Amount"
+                value={moreToday}
+                onChange={(v) => { setMoreToday(v); setAsked(null); }}
+                accessibilityLabel="Amount you are thinking of spending today, in rupees"
+              />
+              <View className="flex-row flex-wrap gap-2 mt-3">
+                {CHIPS.map((c) => {
+                  const on = extraToday === c;
+                  return (
+                    <AnimatedPressable
+                      key={c}
+                      onPress={() => { setMoreToday(on ? '' : String(c)); setAsked(null); }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Try spending ${rupees(c)} today`}
+                      accessibilityState={{ selected: on }}
+                      scaleTo={0.96}
+                      style={{
+                        minHeight: 44,
+                        paddingHorizontal: 14,
+                        justifyContent: 'center',
+                        borderRadius: 999,
+                        backgroundColor: on ? '#caead6' : '#f0ede9',
+                      }}
+                    >
+                      <Text style={[{ fontSize: 13, fontWeight: '600', color: on ? GREEN : '#404940' }, tabularNums]}>
+                        {rupees(c)}
+                      </Text>
+                    </AnimatedPressable>
+                  );
+                })}
+              </View>
+            </View>
+            <AnimatedPressable
+              onPress={() => setAsked(extraToday)}
+              disabled={extraToday <= 0}
+              accessibilityRole="button"
+              accessibilityLabel="Calculate"
+              accessibilityState={{ disabled: extraToday <= 0 }}
+              className="items-center justify-center rounded-2xl mt-4"
+              style={{ minHeight: 48, backgroundColor: extraToday > 0 ? GREEN : '#cfd6cd' }}
+            >
+              <Text style={{ fontSize: 14, fontWeight: '700', color: extraToday > 0 ? '#ffffff' : '#707a6f' }}>
+                Calculate now
+              </Text>
+            </AnimatedPressable>
+            {answer ? (
+              <View
+                className="rounded-2xl px-4 py-3 mt-4"
+                style={{ backgroundColor: answer.over ? '#fdecd3' : '#caead6' }}
+                accessibilityLiveRegion="polite"
+              >
+                <Text style={{ fontSize: 14, color: answer.over ? '#7a3e05' : GREEN }}>{answer.line}</Text>
+                {answer.strong !== null && (
+                  <Text
+                    style={[
+                      { fontSize: 17, fontWeight: '700', marginTop: 4, color: answer.over ? '#7a3e05' : GREEN },
+                      tabularNums,
+                    ]}
+                  >
+                    {answer.strong}
+                  </Text>
+                )}
+              </View>
+            ) : null}
           </Card>
 
           {/* Where it went */}
