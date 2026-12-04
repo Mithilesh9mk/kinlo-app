@@ -25,7 +25,7 @@ import {
   categoryTotals,
   heroCopy,
   periodLabel,
-  plannerCopy,
+  spendQuestionCopy,
 } from '../lib/budget';
 
 // IST noon on a given date, as an instant.
@@ -634,58 +634,49 @@ test('periodLabel: whole month, cross month and February', () => {
   assert.equal(periodLabel(periodFor(istDayNumber(ist(2027, 2, 10)), 1)), '1 to 28 February');
 });
 
-test('plannerCopy: normal case, worked check', () => {
-  const n = worked();
-  assert.deepEqual(plannerCopy(n, whatIf(n, 500, 800)), {
-    line: 'Tomorrow would start with ₹470',
-    strong: 'Then ₹440 a day for the last 12 days',
-    over: false,
-  });
+test('spendQuestionCopy: nothing until there is an amount', () => {
+  const n = computeBudget({ monthly: 15000, startDay: 1, now: ist(2026, 12, 18), spends: [{ at: ist(2026, 12, 10), amount: 8200 }] })!;
+  assert.equal(spendQuestionCopy(n, 0), null);
+  assert.equal(spendQuestionCopy(n, NaN), null);
+  assert.equal(spendQuestionCopy(n, -5), null);
 });
 
-test('plannerCopy: singular rest day', () => {
-  const n = computeBudget({ monthly: 10000, startDay: 1, now: ist(2026, 12, 29), spends: [] })!;
-  assert.deepEqual(plannerCopy(n, whatIf(n, 0, 0)), {
-    line: 'Tomorrow would start with ₹5,000',
-    strong: 'Then ₹10,000 a day for the last 1 day',
-    over: false,
-  });
+test('spendQuestionCopy: within today, the days after drop', () => {
+  const n = computeBudget({ monthly: 15000, startDay: 1, now: ist(2026, 12, 18), spends: [{ at: ist(2026, 12, 10), amount: 8200 }] })!;
+  const c = spendQuestionCopy(n, 200)!;
+  assert.equal(c.line, 'You would have ₹280 left today.');
+  assert.equal(c.strong, 'From tomorrow: ₹500 a day, down from ₹520');
+  assert.equal(c.over, false);
 });
 
-test('plannerCopy: month already over', () => {
-  const n = worked([{ at: ist(2026, 12, 5), amount: 15800 }]);
-  assert.deepEqual(plannerCopy(n, whatIf(n, 300, 300)), {
-    line: 'Over budget, so there is no daily amount',
-    strong: 'The month would end at least ₹1,400 over',
-    over: true,
-  });
+test('spendQuestionCopy: more than today allows is flagged, days after still shown', () => {
+  const n = computeBudget({ monthly: 15000, startDay: 1, now: ist(2026, 12, 18), spends: [{ at: ist(2026, 12, 10), amount: 8200 }] })!;
+  const c = spendQuestionCopy(n, 1000)!;
+  assert.equal(c.line, "That is ₹520 more than today's budget.");
+  assert.equal(c.over, true);
+  assert.match(c.strong ?? '', /^From tomorrow: ₹\d[\d,]* a day, down from ₹520$/);
 });
 
-test('plannerCopy: this plan would take the month over', () => {
-  const n = worked();
-  assert.deepEqual(plannerCopy(n, whatIf(n, 7000, 0)), {
-    line: 'This would put the month ₹320 over',
-    strong: null,
-    over: true,
-  });
+test('spendQuestionCopy: would take the month over', () => {
+  const n = computeBudget({ monthly: 15000, startDay: 1, now: ist(2026, 12, 18), spends: [{ at: ist(2026, 12, 10), amount: 14500 }] })!;
+  const c = spendQuestionCopy(n, 1000)!;
+  assert.equal(c.line, 'That would put the month ₹500 over budget.');
+  assert.equal(c.strong, null);
+  assert.equal(c.over, true);
 });
 
-test('plannerCopy: last day of the month', () => {
-  const n = computeBudget({ monthly: 10000, startDay: 1, now: ist(2026, 12, 31), spends: [] })!;
-  assert.deepEqual(plannerCopy(n, whatIf(n, 0, 0)), {
-    line: 'Last day of the month. Tomorrow starts fresh.',
-    strong: null,
-    over: false,
-  });
+test('spendQuestionCopy: month already over', () => {
+  const n = computeBudget({ monthly: 15000, startDay: 1, now: ist(2026, 12, 25), spends: [{ at: ist(2026, 12, 10), amount: 15800 }] })!;
+  const c = spendQuestionCopy(n, 300)!;
+  assert.equal(c.line, 'You are already over budget. This makes it ₹1,100 over.');
+  assert.equal(c.over, true);
 });
 
-test('plannerCopy: two days left has no rest-per-day line', () => {
-  const n = computeBudget({ monthly: 10000, startDay: 1, now: ist(2026, 12, 30), spends: [] })!;
-  assert.deepEqual(plannerCopy(n, whatIf(n, 0, 0)), {
-    line: 'Tomorrow would start with ₹10,000',
-    strong: null,
-    over: false,
-  });
+test('spendQuestionCopy: last day has no days after', () => {
+  const n = computeBudget({ monthly: 10000, startDay: 1, now: ist(2026, 12, 31), spends: [{ at: ist(2026, 12, 1), amount: 5000 }] })!;
+  const c = spendQuestionCopy(n, 1000)!;
+  assert.equal(c.line, 'You would have ₹4,000 left today.');
+  assert.equal(c.strong, null);
 });
 
 test('heroCopy: the daily numbers move with spending (spend more today, tomorrow drops)', () => {
