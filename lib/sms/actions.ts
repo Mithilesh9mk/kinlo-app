@@ -84,3 +84,41 @@ export async function startSplit(uid: string, id: string): Promise<void> {
   const state = await loadSmsState(uid);
   await saveSmsState(uid, setSplitAttempt(state, id, Date.now()));
 }
+
+export interface BatchResult {
+  /** Rows created now, with the tx id each one needs for Undo. */
+  created: { id: string; txId: string }[];
+  /** Payments already in Kinlo (duplicate key): marked added, nothing new saved. */
+  alreadyThere: number;
+  /** Payments that failed to save: still waiting. */
+  failed: number;
+}
+
+/** "Add all as mine": one expense per payment, same rules as the single tap. Never throws. */
+export async function addAllAsMine(uid: string, list: Suggestion[]): Promise<BatchResult> {
+  const categories = await loadPayeeCategories(uid);
+  const out: BatchResult = { created: [], alreadyThere: 0, failed: 0 };
+  for (const s of list) {
+    try {
+      const r = await addSuggestionAsMine(uid, s, categories);
+      if (r.created) out.created.push({ id: s.id, txId: r.txId });
+      else out.alreadyThere += 1;
+    } catch {
+      out.failed += 1;
+    }
+  }
+  return out;
+}
+
+/** One Undo for the whole batch: deletes each row it made and puts the payments back on the list. */
+export async function undoBatch(uid: string, created: { id: string; txId: string }[]): Promise<number> {
+  let failed = 0;
+  for (const c of created) {
+    try {
+      await undoAddedSuggestion(uid, c.id, c.txId);
+    } catch {
+      failed += 1;
+    }
+  }
+  return failed;
+}
