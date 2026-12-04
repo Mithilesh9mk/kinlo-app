@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, TextInput, ScrollView, RefreshControl } from 'react-native';
+import { View, Text, TextInput, ScrollView, RefreshControl, Keyboard, AccessibilityInfo } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -105,8 +105,8 @@ function AmountField({
 }
 
 /**
- * The monthly budget page: where the month stands, the daily numbers, a
- * planner for the next two days, the pace and where the money went. Opened
+ * The monthly budget page: where the month stands, the daily numbers, the
+ * pace, a planner for the next two days and where the money went. Opened
  * from the Personal Spending hero and from Profile.
  */
 export default function MonthlyBudgetScreen() {
@@ -119,6 +119,16 @@ export default function MonthlyBudgetScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [moreToday, setMoreToday] = useState('');
   const [tomorrowSpend, setTomorrowSpend] = useState('');
+  // The planner answers only after Calculate. Editing an amount clears the old answer.
+  const [calculated, setCalculated] = useState<{ today: number; tomorrow: number } | null>(null);
+  const editMoreToday = (v: string) => {
+    setMoreToday(v);
+    setCalculated(null);
+  };
+  const editTomorrowSpend = (v: string) => {
+    setTomorrowSpend(v);
+    setCalculated(null);
+  };
 
   const load = useCallback(async () => {
     setLoadFailed(false);
@@ -243,7 +253,8 @@ export default function MonthlyBudgetScreen() {
 
   const extraToday = Number(moreToday) || 0;
   const extraTomorrow = Number(tomorrowSpend) || 0;
-  const planner = plannerCopy(numbers, whatIf(numbers, extraToday, extraTomorrow));
+  const planner = calculated ? plannerCopy(numbers, whatIf(numbers, calculated.today, calculated.tomorrow)) : null;
+  const canCalculate = extraToday > 0 || extraTomorrow > 0;
 
   const estimate = projection(numbers);
   const elapsed = period.todayDay - period.startDay + 1;
@@ -341,70 +352,6 @@ export default function MonthlyBudgetScreen() {
             </Text>
           </Card>
 
-          {/* Plan the next two days */}
-          <Card>
-            <Text className="font-semibold text-base text-on-surface">Plan the next two days</Text>
-            <View className="flex-row gap-3 mt-3">
-              <View className="flex-1">
-                <AmountField
-                  label="More today"
-                  value={moreToday}
-                  onChange={setMoreToday}
-                  accessibilityLabel="More spending today, in rupees"
-                />
-                <View className="flex-row flex-wrap gap-2 mt-3">
-                  {CHIPS.map((c) => {
-                    const on = extraToday === c;
-                    return (
-                      <AnimatedPressable
-                        key={c}
-                        onPress={() => setMoreToday(c > 0 ? String(c) : '')}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Set more today to ${rupees(c)}`}
-                        accessibilityState={{ selected: on }}
-                        scaleTo={0.96}
-                        style={{
-                          minHeight: 44,
-                          paddingHorizontal: 14,
-                          justifyContent: 'center',
-                          borderRadius: 999,
-                          backgroundColor: on ? '#caead6' : '#f0ede9',
-                        }}
-                      >
-                        <Text style={[{ fontSize: 13, fontWeight: '600', color: on ? GREEN : '#404940' }, tabularNums]}>
-                          {rupees(c)}
-                        </Text>
-                      </AnimatedPressable>
-                    );
-                  })}
-                </View>
-              </View>
-              <AmountField
-                label="Tomorrow"
-                value={tomorrowSpend}
-                onChange={setTomorrowSpend}
-                accessibilityLabel="Spending tomorrow, in rupees"
-              />
-            </View>
-            <View
-              className="rounded-2xl px-4 py-3 mt-4"
-              style={{ backgroundColor: planner.over ? '#fdecd3' : '#caead6' }}
-              accessibilityLiveRegion="polite"
-            >
-              <Text style={{ fontSize: 14, color: planner.over ? '#7a3e05' : GREEN }}>{planner.line}</Text>
-              {planner.strong !== null && (
-                <Text
-                  style={[
-                    { fontSize: 17, fontWeight: '700', marginTop: 4, color: planner.over ? '#7a3e05' : GREEN },
-                    tabularNums,
-                  ]}
-                >
-                  {planner.strong}
-                </Text>
-              )}
-            </View>
-          </Card>
-
           {/* At this pace */}
           <Card>
             <Text className="font-semibold text-base text-on-surface">At this pace</Text>
@@ -428,6 +375,98 @@ export default function MonthlyBudgetScreen() {
                   Estimate from your first {elapsed} days.
                 </Text>
               </>
+            )}
+          </Card>
+
+          {/* Plan the next two days */}
+          <Card>
+            <Text className="font-semibold text-base text-on-surface">Plan the next two days</Text>
+            <Text className="text-xs mt-1" style={{ color: MUTED }}>
+              Enter what you might spend, then tap Calculate to see what the days after get.
+            </Text>
+            <View className="flex-row gap-3 mt-3">
+              <View className="flex-1">
+                <AmountField
+                  label="More today"
+                  value={moreToday}
+                  onChange={editMoreToday}
+                  accessibilityLabel="More spending today, in rupees"
+                />
+                <View className="flex-row flex-wrap gap-2 mt-3">
+                  {CHIPS.map((c) => {
+                    const on = extraToday === c;
+                    return (
+                      <AnimatedPressable
+                        key={c}
+                        onPress={() => editMoreToday(c > 0 ? String(c) : '')}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Set more today to ${rupees(c)}`}
+                        accessibilityState={{ selected: on }}
+                        scaleTo={0.96}
+                        style={{
+                          minHeight: 44,
+                          paddingHorizontal: 14,
+                          justifyContent: 'center',
+                          borderRadius: 999,
+                          backgroundColor: on ? '#caead6' : '#f0ede9',
+                        }}
+                      >
+                        <Text style={[{ fontSize: 13, fontWeight: '600', color: on ? GREEN : '#404940' }, tabularNums]}>
+                          {rupees(c)}
+                        </Text>
+                      </AnimatedPressable>
+                    );
+                  })}
+                </View>
+              </View>
+              <AmountField
+                label="Tomorrow"
+                value={tomorrowSpend}
+                onChange={editTomorrowSpend}
+                accessibilityLabel="Spending tomorrow, in rupees"
+              />
+            </View>
+            <AnimatedPressable
+              onPress={() => {
+                Keyboard.dismiss();
+                setCalculated({ today: extraToday, tomorrow: extraTomorrow });
+                const answer = plannerCopy(numbers, whatIf(numbers, extraToday, extraTomorrow));
+                AccessibilityInfo.announceForAccessibility([answer.line, answer.strong].filter(Boolean).join('. '));
+              }}
+              disabled={!canCalculate}
+              accessibilityRole="button"
+              accessibilityLabel="Calculate"
+              accessibilityState={{ disabled: !canCalculate }}
+              accessibilityHint={canCalculate ? undefined : 'Enter an amount first'}
+              scaleTo={0.97}
+              className="mt-4 rounded-xl items-center justify-center"
+              style={{ minHeight: 48, backgroundColor: canCalculate ? GREEN : '#d6d3ce' }}
+            >
+              <Text style={{ fontSize: 15, fontWeight: '700', color: canCalculate ? '#ffffff' : '#1c1c19' }}>Calculate</Text>
+            </AnimatedPressable>
+            {planner !== null && (
+              <View
+                className="rounded-2xl px-4 py-3 mt-4"
+                style={{ backgroundColor: planner.over ? '#fdecd3' : '#caead6' }}
+                accessibilityLiveRegion="polite"
+              >
+                <Text style={{ fontSize: 14, color: planner.over ? '#7a3e05' : GREEN }}>{planner.line}</Text>
+                {planner.strong !== null && (
+                  <Text
+                    style={[
+                      { fontSize: 17, fontWeight: '700', marginTop: 4, color: planner.over ? '#7a3e05' : GREEN },
+                      tabularNums,
+                    ]}
+                  >
+                    {planner.strong}
+                  </Text>
+                )}
+                {!isOverMonth && !numbers.isLastDay && calculated !== null && calculated.today > 0 && (
+                  <Text className="text-xs mt-2" style={[{ color: planner.over ? '#7a3e05' : GREEN }, tabularNums]}>
+                    {`Right now: ${rupees(numbers.tomorrow ?? 0)} a day from tomorrow.`}
+                  </Text>
+                )}
+              </View>
             )}
           </Card>
 
