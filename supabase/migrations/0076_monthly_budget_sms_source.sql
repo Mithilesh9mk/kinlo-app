@@ -1,6 +1,9 @@
 -- Kinlo · 0076 · monthly budget table + SMS-sourced personal expenses
 --
--- NOT APPLIED to any database yet. Idempotent: safe to run twice.
+-- APPLIED to the live Kinlo database (project eassxzvjtttgdmxfgwia) on 4 Dec 2026 after a
+-- rolled-back dry run, recorded as 0076_monthly_budget_sms_source. Verified: RLS on, 4
+-- policies, anon cannot read, source check allows sms, unique index present, 0 rows with
+-- a source_ref. Idempotent: safe to run twice.
 -- Rollback: supabase/rollback/0076_rollback.sql
 -- Plan: "Kinlo plan: SMS expense capture and monthly budget", section 4.1.
 --
