@@ -11,7 +11,7 @@ import { useSprout } from '../../lib/sprout/useSprout';
 import { markIntentionalAction } from '../../lib/sprout/intent';
 import { useToast } from '../../components/Toast';
 import { getCurrentUserId } from '../../lib/currentUser';
-import { markAddedWithoutSaving } from '../../lib/sms/actions';
+import { markAddedWithoutSaving, learnPayeeCategory } from '../../lib/sms/actions';
 import { useAlert } from '../../components/AppAlert';
 import { CATEGORIES, MAX_CATEGORY_LENGTH } from '../../lib/categories';
 import {
@@ -417,6 +417,10 @@ export default function FinanceEntryScreen() {
         editedFields: Array.from(editedFields),
       });
       // A hand-typed new personal expense is an intentional action that lifts a quiet Sprout. Scans and edits do not.
+      if (merchant.trim() && category) {
+        // Next payment to the same payee from SMS gets this category.
+        getCurrentUserId().then(async (uid) => { if (uid) await learnPayeeCategory(uid, merchant, category); }).catch(() => {});
+      }
       if (params.smsId && !params.editId) {
         // The payment is in Kinlo now: take it off the "Payments to add" list.
         getCurrentUserId().then(async (uid) => { if (uid) await markAddedWithoutSaving(uid, params.smsId!); }).catch(() => {});

@@ -165,18 +165,8 @@ function extractPayee(body: string, kind: PaymentKind): string | null {
   return null;
 }
 
-const CATEGORY_HINTS: Array<[RegExp, string]> = [
-  [/swiggy|zomato|dominos|pizza|restaurant|cafe|kitchen|bakery|food|burger|mcdonald|kfc|starbucks|chai|tea|biryani|dhaba|eatery|blinkit|zepto|bigbasket|grocery|mart\b|supermarket/i, 'food'],
-  [/uber|ola\b|rapido|irctc|redbus|metro|railway|petrol|fuel|diesel|indianoil|bharat ?petroleum|hp ?pay|fastag|makemytrip|goibibo|airlines|indigo|air ?india|cab|parking/i, 'travel'],
-  [/electric|power|water|gas|broadband|airtel|jio|vodafone|vi\b|bsnl|recharge|dth|tata ?play|rent|bill ?desk|billdesk|society|maintenance/i, 'utilities'],
-];
-
-export function suggestCategory(payee: string | null, kind: PaymentKind): string | null {
-  if (kind === 'atm') return 'Cash';
-  if (!payee) return null;
-  for (const [re, id] of CATEGORY_HINTS) if (re.test(payee)) return id;
-  return null;
-}
+export { suggestCategory } from './categorize';
+import { suggestCategory } from './categorize';
 
 /**
  * Parse one message. Returns null for anything that is not a bank or UPI

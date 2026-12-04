@@ -1,4 +1,5 @@
 import type { ParsedPayment, PaymentKind } from './types';
+import { classifyPayee } from './categorize';
 
 /**
  * Pure state logic for waiting SMS suggestions. No storage, no React: the
@@ -144,5 +145,6 @@ export function categoryFor(map: PayeeCategories, s: Pick<Suggestion, 'payee' | 
     const remembered = map[payeeKey(s.payee)];
     if (remembered) return remembered;
   }
-  return s.suggestedCategory ?? 'other';
+  // Classify again here so payments saved before the name list improved also benefit.
+  return s.suggestedCategory ?? classifyPayee(s.payee) ?? 'other';
 }

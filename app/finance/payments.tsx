@@ -1,22 +1,24 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { View, Text, ScrollView } from 'react-native';
+import { View, Text, ScrollView, Modal } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { useToast } from '../../components/Toast';
 import { useAlert } from '../../components/AppAlert';
-import { categoryMeta } from '../../lib/categories';
+import { CATEGORIES, categoryMeta } from '../../lib/categories';
+import { MEDICAL, SHOPPING } from '../../lib/sms/categorize';
 import { formatINR, tabularNums } from '../../lib/format';
 import { getCurrentUserId } from '../../lib/currentUser';
-import { loadAuto, loadSmsState } from '../../lib/sms/store';
+import { loadAuto, loadPayeeCategories, loadSmsState } from '../../lib/sms/store';
 import type { AutoItem } from '../../lib/sms/autoCore';
-import { Suggestion, setSplitAttempt, waitingSuggestions } from '../../lib/sms/storeCore';
+import { PayeeCategories, Suggestion, categoryFor, setSplitAttempt, waitingSuggestions } from '../../lib/sms/storeCore';
 import { saveSmsState } from '../../lib/sms/store';
 import { MatchRecord, findLikelyMatch, findMatchSavedSince } from '../../lib/sms/match';
 import { fetchMatchRecords } from '../../lib/sms/matchData';
 import {
   addAllAsMine,
+  setSuggestionCategory,
   removeAutoAdded,
   addSuggestionAsMine,
   undoBatch,
@@ -42,6 +44,8 @@ export default function PaymentsToAddScreen() {
   const [uid, setUid] = useState<string | null>(null);
   const [items, setItems] = useState<Suggestion[] | null>(null);
   const [records, setRecords] = useState<MatchRecord[]>([]);
+  const [payeeMap, setPayeeMap] = useState<PayeeCategories>({});
+  const [pickFor, setPickFor] = useState<Suggestion | null>(null);
   const [autoItems, setAutoItems] = useState<AutoItem[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   // True when the check for payments already in Kinlo could not run (offline).
@@ -57,6 +61,7 @@ export default function PaymentsToAddScreen() {
       return;
     }
     setAutoItems((await loadAuto(id)).items);
+    setPayeeMap(await loadPayeeCategories(id));
     let state = await loadSmsState(id);
     let waiting = waitingSuggestions(state);
     if (waiting.length > 0) {
@@ -159,7 +164,7 @@ export default function PaymentsToAddScreen() {
         smsAmount: String(s.amount),
         smsMerchant: s.payee ?? '',
         smsAt: s.occurredAt,
-        smsCategory: s.suggestedCategory ?? '',
+        smsCategory: categoryFor(payeeMap, s),
       },
     } as any);
 
@@ -268,7 +273,9 @@ export default function PaymentsToAddScreen() {
         ) : (
           items.map((s) => {
             const match = findLikelyMatch(s, records);
-            const cat = categoryMeta(s.suggestedCategory);
+            const resolved = categoryFor(payeeMap, s);
+            const cat = categoryMeta(resolved);
+            const uncategorized = resolved === 'other';
             const disabled = busy === s.id;
             return (
               <View key={s.id} className="bg-white rounded-2xl mb-3 overflow-hidden" style={{ opacity: disabled ? 0.6 : 1 }}>
@@ -302,6 +309,20 @@ export default function PaymentsToAddScreen() {
                     </Text>
                   ) : null}
                 </AnimatedPressable>
+                <View className="flex-row px-4 pb-2">
+                  <AnimatedPressable
+                    onPress={() => setPickFor(s)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Category: ${uncategorized ? 'not set' : cat.label}. Tap to change`}
+                    className="flex-row items-center px-3 py-1 rounded-full"
+                    style={{ backgroundColor: uncategorized ? '#fef3c7' : cat.bg }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '600', color: uncategorized ? '#d97706' : cat.color }}>
+                      {uncategorized ? 'Pick category' : cat.label}
+                    </Text>
+                    <MaterialIcons name="expand-more" size={14} color={uncategorized ? '#d97706' : cat.color} />
+                  </AnimatedPressable>
+                </View>
                 <View className="flex-row flex-wrap px-3 pb-3" style={{ gap: 8 }}>
                   {match ? (
                     <Chip label="Already added" onPress={() => alreadyAdded(s)} primary />
@@ -340,6 +361,39 @@ export default function PaymentsToAddScreen() {
           Read on your phone. Only payments you add are saved.
         </Text>
       </ScrollView>
+
+      <Modal visible={!!pickFor} transparent animationType="fade" onRequestClose={() => setPickFor(null)}>
+        <AnimatedPressable
+          onPress={() => setPickFor(null)}
+          className="flex-1 justify-end"
+          style={{ backgroundColor: 'rgba(0,0,0,0.35)' }}
+          accessibilityLabel="Close"
+        >
+          <View className="bg-background rounded-t-3xl px-6 pt-5 pb-8" onStartShouldSetResponder={() => true}>
+            <Text className="font-headline text-lg font-bold text-on-surface mb-1">Category</Text>
+            <Text className="text-sm text-on-surface-variant mb-4">
+              {pickFor?.payee ? `Kinlo remembers this for ${pickFor.payee}.` : 'Pick one for this payment.'}
+            </Text>
+            <View className="flex-row flex-wrap" style={{ gap: 8 }}>
+              {[...CATEGORIES.map((c) => ({ id: c.id, label: c.label })), { id: MEDICAL, label: MEDICAL }, { id: SHOPPING, label: SHOPPING }].map((c) => (
+                <AnimatedPressable
+                  key={c.id}
+                  onPress={() => {
+                    const target = pickFor;
+                    setPickFor(null);
+                    if (target && uid) setSuggestionCategory(uid, target, c.id).then(() => reload()).catch(() => showToast('Could not save the category'));
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={c.label}
+                  className="px-4 py-2 rounded-full bg-surface-container-highest"
+                >
+                  <Text className="text-sm font-semibold text-on-surface">{c.label}</Text>
+                </AnimatedPressable>
+              ))}
+            </View>
+          </View>
+        </AnimatedPressable>
+      </Modal>
 
       {undo ? (
         <View
