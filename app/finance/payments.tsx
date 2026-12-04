@@ -1,0 +1,272 @@
+import React, { useCallback, useRef, useState } from 'react';
+import { View, Text, ScrollView } from 'react-native';
+import { useRouter, useFocusEffect } from 'expo-router';
+import { MaterialIcons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { AnimatedPressable } from '../../components/AnimatedPressable';
+import { useToast } from '../../components/Toast';
+import { categoryMeta } from '../../lib/categories';
+import { formatINR, tabularNums } from '../../lib/format';
+import { getCurrentUserId } from '../../lib/currentUser';
+import { loadSmsState } from '../../lib/sms/store';
+import { Suggestion, setSplitAttempt, waitingSuggestions } from '../../lib/sms/storeCore';
+import { saveSmsState } from '../../lib/sms/store';
+import { MatchRecord, findLikelyMatch, findMatchSavedSince } from '../../lib/sms/match';
+import { fetchMatchRecords } from '../../lib/sms/matchData';
+import {
+  addSuggestionAsMine,
+  markAddedWithoutSaving,
+  skipSuggestion,
+  undoAddedSuggestion,
+  undoSkip,
+} from '../../lib/sms/actions';
+
+type Undo = { id: string; label: string; run: () => Promise<void> };
+
+function whenLabel(iso: string) {
+  const d = new Date(iso);
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) +
+    ', ' + d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+}
+
+/** Payments the phone saw that are waiting for one tap. Nothing is saved until the user taps. */
+export default function PaymentsToAddScreen() {
+  const router = useRouter();
+  const { showToast } = useToast();
+  const [uid, setUid] = useState<string | null>(null);
+  const [items, setItems] = useState<Suggestion[] | null>(null);
+  const [records, setRecords] = useState<MatchRecord[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [undo, setUndo] = useState<Undo | null>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const reload = useCallback(async () => {
+    const id = await getCurrentUserId();
+    setUid(id);
+    if (!id) {
+      setItems([]);
+      return;
+    }
+    let state = await loadSmsState(id);
+    let waiting = waitingSuggestions(state);
+    if (waiting.length > 0) {
+      const oldest = Math.min(...waiting.map((w) => new Date(w.occurredAt).getTime()));
+      const sinceIso = new Date(oldest - 3 * 86400000).toISOString();
+      let recs: MatchRecord[] = [];
+      try {
+        recs = await fetchMatchRecords(sinceIso);
+      } catch {
+        recs = [];
+      }
+      setRecords(recs);
+      // A Split started from a card and saved since: the payment is in Kinlo, so drop the card.
+      const attempt = state.splitAttempt;
+      if (attempt) {
+        const s = waiting.find((w) => w.id === attempt.id);
+        if (s && findMatchSavedSince(s, recs, attempt.at)) {
+          await markAddedWithoutSaving(id, s.id);
+          state = await loadSmsState(id);
+          waiting = waitingSuggestions(state);
+        }
+      }
+    }
+    setItems(waiting);
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      reload().catch(() => setItems((cur) => cur ?? []));
+    }, [reload]),
+  );
+
+  const showUndo = (u: Undo) => {
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    setUndo(u);
+    undoTimer.current = setTimeout(() => setUndo(null), 5000);
+  };
+
+  const guard = async (id: string, fn: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(id);
+    try {
+      await fn();
+    } catch {
+      showToast('Could not do that, try again');
+    } finally {
+      setBusy(null);
+      reload().catch(() => {});
+    }
+  };
+
+  const addMine = (s: Suggestion) =>
+    guard(s.id, async () => {
+      if (!uid) return;
+      const r = await addSuggestionAsMine(uid, s);
+      if (r.created) {
+        showUndo({
+          id: s.id,
+          label: `Added ${formatINR(s.amount)} to personal spending`,
+          run: () => undoAddedSuggestion(uid, s.id, r.txId),
+        });
+      } else {
+        showToast('Already in Kinlo');
+      }
+    });
+
+  const notSpending = (s: Suggestion) =>
+    guard(s.id, async () => {
+      if (!uid) return;
+      await skipSuggestion(uid, s.id);
+      showUndo({ id: s.id, label: 'Not counted as spending', run: () => undoSkip(uid, s.id) });
+    });
+
+  const alreadyAdded = (s: Suggestion) =>
+    guard(s.id, async () => {
+      if (!uid) return;
+      await markAddedWithoutSaving(uid, s.id);
+      showUndo({ id: s.id, label: 'Marked as already added', run: () => undoSkip(uid, s.id) });
+    });
+
+  const split = (s: Suggestion) =>
+    guard(s.id, async () => {
+      if (!uid) return;
+      const state = await loadSmsState(uid);
+      await saveSmsState(uid, setSplitAttempt(state, s.id, Date.now()));
+      router.push({
+        pathname: '/expense/amount',
+        params: { prefillAmount: String(s.amount), prefillNote: s.payee ?? '' },
+      } as any);
+    });
+
+  const edit = (s: Suggestion) =>
+    router.push({
+      pathname: '/finance/entry',
+      params: {
+        id: String(Date.now()),
+        smsId: s.id,
+        smsAmount: String(s.amount),
+        smsMerchant: s.payee ?? '',
+        smsAt: s.occurredAt,
+        smsCategory: s.suggestedCategory ?? '',
+      },
+    } as any);
+
+  const onUndo = async () => {
+    if (!undo) return;
+    const u = undo;
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    setUndo(null);
+    try {
+      await u.run();
+    } catch {
+      showToast('Could not undo, try again');
+    }
+    reload().catch(() => {});
+  };
+
+  return (
+    <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
+      <View className="flex-row items-center justify-between px-4 pt-2 pb-2">
+        <AnimatedPressable
+          onPress={() => router.back()}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          className="w-10 h-10 items-center justify-center rounded-full"
+          accessibilityLabel="Back"
+        >
+          <MaterialIcons name="arrow-back" size={22} color="#1c1c19" />
+        </AnimatedPressable>
+        <Text className="font-headline-md text-base font-semibold text-on-surface">Payments to add</Text>
+        <View className="w-10 h-10" />
+      </View>
+
+      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40 }}>
+        {items === null ? null : items.length === 0 ? (
+          <View className="items-center py-16">
+            <MaterialIcons name="check-circle" size={40} color="#004c22" />
+            <Text className="text-lg font-semibold text-on-surface mt-3">All caught up</Text>
+            <Text className="text-sm text-on-surface-variant mt-1 text-center">
+              New debit payments from your phone show up here when you open Kinlo.
+            </Text>
+          </View>
+        ) : (
+          items.map((s) => {
+            const match = findLikelyMatch(s, records);
+            const cat = categoryMeta(s.suggestedCategory);
+            const disabled = busy === s.id;
+            return (
+              <View key={s.id} className="bg-white rounded-2xl mb-3 overflow-hidden" style={{ opacity: disabled ? 0.6 : 1 }}>
+                <AnimatedPressable
+                  onPress={() => edit(s)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Edit payment of ${formatINR(s.amount)}${s.payee ? ` to ${s.payee}` : ''}`}
+                  className="px-4 pt-4 pb-3"
+                >
+                  <View className="flex-row items-center justify-between">
+                    <View className="flex-row items-center flex-1 pr-3">
+                      <View className="w-9 h-9 rounded-full items-center justify-center mr-3" style={{ backgroundColor: cat.bg }}>
+                        <MaterialIcons name={cat.icon as any} size={18} color={cat.color} />
+                      </View>
+                      <View className="flex-1">
+                        <Text numberOfLines={1} className="text-base font-semibold text-on-surface">
+                          {s.payee || 'Payment'}
+                        </Text>
+                        <Text className="text-xs text-on-surface-variant">
+                          {whenLabel(s.occurredAt)}{s.bank ? `, ${s.bank}` : ''}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text style={[{ fontSize: 18, fontWeight: '700', color: '#d97706' }, tabularNums]}>
+                      {formatINR(s.amount)}
+                    </Text>
+                  </View>
+                  {match ? (
+                    <Text className="text-xs text-on-surface-variant mt-3">
+                      Looks like {match.label}, {formatINR(match.amount)}, {new Date(match.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                    </Text>
+                  ) : null}
+                </AnimatedPressable>
+                <View className="flex-row flex-wrap px-3 pb-3" style={{ gap: 8 }}>
+                  {match ? (
+                    <Chip label="Already added" onPress={() => alreadyAdded(s)} primary />
+                  ) : null}
+                  <Chip label="Add as mine" onPress={() => addMine(s)} primary={!match} />
+                  <Chip label="Split" onPress={() => split(s)} />
+                  <Chip label="Not spending" onPress={() => notSpending(s)} />
+                </View>
+              </View>
+            );
+          })
+        )}
+        <Text className="text-xs text-on-surface-variant text-center mt-4">
+          Read on your phone. Only payments you add are saved.
+        </Text>
+      </ScrollView>
+
+      {undo ? (
+        <View
+          className="absolute left-4 right-4 flex-row items-center justify-between rounded-xl px-4 py-3"
+          style={{ bottom: 24, backgroundColor: '#1c1c19' }}
+        >
+          <Text className="text-sm text-white flex-1 pr-3" numberOfLines={2}>{undo.label}</Text>
+          <AnimatedPressable onPress={onUndo} accessibilityRole="button" accessibilityLabel="Undo" hitSlop={8}>
+            <Text style={{ color: '#caead6', fontWeight: '700' }}>Undo</Text>
+          </AnimatedPressable>
+        </View>
+      ) : null}
+    </SafeAreaView>
+  );
+}
+
+function Chip({ label, onPress, primary }: { label: string; onPress: () => void; primary?: boolean }) {
+  return (
+    <AnimatedPressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      className="px-4 py-2 rounded-full"
+      style={primary ? { backgroundColor: '#004c22' } : { backgroundColor: '#f0eee9' }}
+    >
+      <Text style={{ fontSize: 13, fontWeight: '600', color: primary ? '#fff' : '#1c1c19' }}>{label}</Text>
+    </AnimatedPressable>
+  );
+}

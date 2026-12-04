@@ -12,6 +12,7 @@ export default function FinanceLayout() {
       <Stack.Screen name="index" />
       <Stack.Screen name="entry" />
       <Stack.Screen name="share" options={{ animation: 'fade' }} />
+      <Stack.Screen name="payments" />
       <Stack.Screen name="[id]" />
     </Stack>
   );
