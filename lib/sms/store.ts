@@ -108,14 +108,18 @@ export function saveAuto(uid: string, state: AutoState): Promise<void> {
 }
 
 /**
- * Turning capture off: forgets suggestions, the checkpoint, the payee memory
+ * Turning capture off: forgets waiting suggestions, the checkpoint, the payee memory
  * and the consent. The offer-hidden marker stays so the card does not nag.
  */
 export async function clearSmsData(uid: string): Promise<void> {
   // Auto-add goes off with capture, but the list of what it added stays so the user can still review and remove those.
-  await saveAuto(uid, turnAutoOff(await loadAuto(uid)));
   try {
-    await AsyncStorage.multiRemove([key.state(uid), key.checkpoint(uid), key.payees(uid), key.consent(uid)]);
+    await saveAuto(uid, turnAutoOff(await loadAuto(uid)));
+    // Keep what was already handled (added or skipped), so payments the user
+    // removed or added do not come back as suggestions when capture is turned on again.
+    const state = await loadSmsState(uid);
+    await saveSmsState(uid, { suggestions: state.suggestions.filter((s) => s.state !== 'waiting'), splitAttempt: null });
+    await AsyncStorage.multiRemove([key.checkpoint(uid), key.payees(uid), key.consent(uid)]);
   } catch (e) {
     console.warn('SMS store clear failed', e);
   }

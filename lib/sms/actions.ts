@@ -57,7 +57,8 @@ export async function addSuggestionAsMine(uid: string, s: Suggestion, categories
     }
     throw e;
   }
-  await setState(uid, 'added', s.id);
+  // The expense is saved. If remembering that fails, a later scan finds the duplicate and marks it added.
+  await setState(uid, 'added', s.id).catch(() => {});
   return { txId, created: true };
 }
 
@@ -152,6 +153,8 @@ export async function autoAddNew(uid: string): Promise<number> {
     const categories = await loadPayeeCategories(uid);
     let added = 0;
     for (const s of picked) {
+      // Stop at once if the user turned the setting off mid-scan.
+      if (!(await loadAuto(uid)).on) break;
       try {
         const r = await addSuggestionAsMine(uid, s, categories);
         if (r.created) {

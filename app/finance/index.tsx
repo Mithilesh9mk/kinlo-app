@@ -806,7 +806,7 @@ export default function FinanceHomeScreen() {
                             </Text>
                             <Text className="text-xs text-on-surface-variant mt-0.5">
                               {new Date(row.occurredAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-                              {row.sourceRef && autoIds.has(row.sourceRef) ? '  •  Added automatically' : ''}
+                              {row.sourceRef && autoIds.has(row.sourceRef) ? ', added automatically' : ''}
                               {unverified && '  •  '}
                               {unverified && <Text className="text-amber-600 font-bold">Unverified</Text>}
                             </Text>
