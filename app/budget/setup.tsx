@@ -264,7 +264,7 @@ export default function BudgetSetupScreen() {
               )}
             </View>
 
-            <Text className="text-xs text-on-surface-variant mt-2">Counts your personal spending and your share of splits.</Text>
+            <Text className="text-xs text-on-surface-variant mt-2">Counts your personal spending. Your share of splits counts too if you turn that on in Personal Spending settings.</Text>
           </ScrollView>
 
           <View className="px-6 pb-4 pt-2">

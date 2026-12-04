@@ -39,6 +39,8 @@ import { useBudgetSummary } from '../../hooks/useBudgetSummary';
 import { useSmsCapture } from '../../hooks/useSmsCapture';
 import { getCurrentUserId } from '../../lib/currentUser';
 import { loadAuto, setAutoSeen } from '../../lib/sms/store';
+import { bumpSplitNudge, endSplitNudge, getCountSplits, getSplitNudgeShown } from '../../lib/splitPrefs';
+import { shouldShowSplitNudge } from '../../lib/splitPrefsCore';
 import {
   DEFAULT_FILTER,
   activeFilterCount,
@@ -51,6 +53,11 @@ import {
 } from '../../lib/expenseFilters';
 
 const AUTO_SCAN_KEY = 'kinlo.finance.autoScan.v1';
+
+// The split-setting nudge counts one showing per app launch, not per return to this screen,
+// and keeps the same show/hide answer for the whole launch.
+let splitNudgeCountedThisLaunch = false;
+let splitNudgeThisLaunch: boolean | null = null;
 /** Rows shown on this screen; the rest live on the "All expenses" page. */
 const MONTH_LIST_LIMIT = 10;
 
@@ -111,6 +118,34 @@ export default function FinanceHomeScreen() {
   const { showToast } = useToast();
   const { showAlert } = useAlert();
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  // A small note under the gear for the first few visits, pointing at the new
+  // "Count my share of splits" setting. Gone once it is on, closed or opened.
+  const [splitNudge, setSplitNudge] = useState(false);
+  useFocusEffect(useCallback(() => {
+    let live = true;
+    (async () => {
+      const uid = await getCurrentUserId();
+      if (!uid) return;
+      const on = await getCountSplits(uid);
+      if (splitNudgeThisLaunch === null) splitNudgeThisLaunch = shouldShowSplitNudge(await getSplitNudgeShown(uid), on);
+      const show = splitNudgeThisLaunch && !on;
+      if (live) setSplitNudge(show);
+      if (show && !splitNudgeCountedThisLaunch) {
+        splitNudgeCountedThisLaunch = true;
+        await bumpSplitNudge(uid);
+      }
+    })().catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []));
+  const closeSplitNudge = (openSettings: boolean) => {
+    setSplitNudge(false);
+    splitNudgeThisLaunch = false;
+    getCurrentUserId().then((uid) => (uid ? endSplitNudge(uid) : undefined)).catch(() => {});
+    if (openSettings) setSettingsOpen(true);
+  };
 
   const [rows, setRows] = useState<PersonalTransaction[]>([]);
   // Payment codes of expenses Kinlo added automatically, for the small label on the list.
@@ -357,7 +392,7 @@ export default function FinanceHomeScreen() {
         <Text className="font-headline-md text-lg font-semibold text-on-surface">Personal Spending</Text>
         <View className="flex-row items-center gap-2">
           <AnimatedPressable
-            onPress={() => setSettingsOpen(true)}
+            onPress={() => (splitNudge ? closeSplitNudge(true) : setSettingsOpen(true))}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel="Personal spending settings"
@@ -378,6 +413,45 @@ export default function FinanceHomeScreen() {
           </AnimatedPressable>
         </View>
       </View>
+
+      {splitNudge ? (
+        <View className="items-end px-5 mb-2">
+          {/* Little arrow pointing up at the gear. */}
+          <View
+            style={{
+              width: 0,
+              height: 0,
+              marginRight: 112,
+              borderLeftWidth: 7,
+              borderRightWidth: 7,
+              borderBottomWidth: 7,
+              borderLeftColor: 'transparent',
+              borderRightColor: 'transparent',
+              borderBottomColor: '#004c22',
+            }}
+          />
+          <View className="flex-row items-center rounded-2xl pl-3 pr-1" style={{ backgroundColor: '#004c22', maxWidth: 320, minHeight: 44 }}>
+            <AnimatedPressable
+              onPress={() => closeSplitNudge(true)}
+              accessibilityRole="button"
+              accessibilityLabel="New setting: count your share of split bills. Opens settings."
+              className="flex-1 py-2"
+            >
+              <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: '700' }}>New: count your share of splits</Text>
+              <Text style={{ color: '#ffffff', fontSize: 11, opacity: 0.85, marginTop: 1 }}>Off for now. Tap to turn it on in settings.</Text>
+            </AnimatedPressable>
+            <AnimatedPressable
+              onPress={() => closeSplitNudge(false)}
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss"
+              hitSlop={8}
+              className="w-9 h-9 items-center justify-center"
+            >
+              <MaterialIcons name="close" size={16} color="#ffffff" />
+            </AnimatedPressable>
+          </View>
+        </View>
+      ) : null}
 
       <OfflineBanner cachedAt={cachedAt} />
 
