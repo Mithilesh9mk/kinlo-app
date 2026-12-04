@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { AnimatedPressable } from './AnimatedPressable';
 import { BudgetHeroCard, type HeroPayments } from './BudgetHeroCard';
 import { Skeleton } from './Skeleton';
+import { SplitShareSheet } from './SplitShareSheet';
 import type { useBudgetSummary } from '../hooks/useBudgetSummary';
 
 /**
@@ -22,6 +23,10 @@ export function BudgetBlock({
   payments?: HeroPayments | null;
 }) {
   const router = useRouter();
+  const [shareOpen, setShareOpen] = useState(false);
+  const splitTotal = (budget.periodSpends ?? [])
+    .filter((s) => s.kind === 'split')
+    .reduce((a, s) => a + Number(s.amount), 0);
 
   if (budget.status === 'ready' && budget.numbers) {
     return (
@@ -32,6 +37,21 @@ export function BudgetBlock({
           payments={payments}
           onPress={() => router.push('/budget' as any)}
         />
+        {splitTotal > 0 ? (
+          <AnimatedPressable
+            onPress={() => setShareOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="See how your split share is counted in the budget"
+            className="flex-row items-center justify-between px-4 mt-2 rounded-xl"
+            style={{ minHeight: 44, backgroundColor: 'rgba(0,0,0,0.05)' }}
+          >
+            <Text className="flex-1 text-sm text-on-surface mr-2">
+              Includes ₹{Math.round(splitTotal).toLocaleString('en-IN')} from your share of splits
+            </Text>
+            <Text className="text-sm font-semibold text-primary">See</Text>
+          </AnimatedPressable>
+        ) : null}
+        <SplitShareSheet visible={shareOpen} onClose={() => setShareOpen(false)} spends={budget.periodSpends ?? []} />
       </View>
     );
   }

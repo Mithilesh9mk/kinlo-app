@@ -2,7 +2,8 @@ import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { BUDGET_ENABLED } from '../lib/featureFlags';
 import { BudgetCopy, BudgetNumbers, budgetCopy } from '../lib/budget';
-import { budgetNumbersFor, loadBudgetSnapshot } from '../lib/budgets';
+import { budgetNumbersFor, loadBudgetSnapshot, type CountedSpend } from '../lib/budgets';
+import { istDayNumber } from '../lib/budget';
 
 
 /**
@@ -23,6 +24,8 @@ export function useBudgetSummary() {
   const [numbers, setNumbers] = useState<BudgetNumbers | null>(null);
   const [copy, setCopy] = useState<BudgetCopy | null>(null);
   const [cachedAt, setCachedAt] = useState<string | null>(null);
+  // Counted spends inside the current period (personal and the user's split share).
+  const [periodSpends, setPeriodSpends] = useState<CountedSpend[]>([]);
   const known = useRef(false);
 
   const refresh = useCallback(async () => {
@@ -35,11 +38,18 @@ export function useBudgetSummary() {
         setNumbers(null);
         setCopy(null);
         setCachedAt(null);
+        setPeriodSpends([]);
         setStatus('none');
       } else {
         setNumbers(n);
         setCopy(budgetCopy(n));
         setCachedAt(at);
+        setPeriodSpends(
+          snapshot.spends.filter((sp) => {
+            const d = istDayNumber(sp.at);
+            return d >= n.period.startDay && d <= n.period.endDay && Number(sp.amount) > 0;
+          }),
+        );
         setStatus('ready');
       }
     } catch (e) {
@@ -61,6 +71,7 @@ export function useBudgetSummary() {
     numbers,
     copy,
     cachedAt,
+    periodSpends,
     refresh,
   };
 }
