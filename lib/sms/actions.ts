@@ -7,11 +7,11 @@ import {
   markHandled,
   restoreWaiting,
   setSplitAttempt,
+  waitingSuggestions,
 } from './storeCore';
 import { loadAuto, loadPayeeCategories, loadSmsState, saveAuto, savePayeeCategories, saveSmsState } from './store';
 import { AutoItem, recordAutoItem, removeAutoItem, selectForAuto, turnAutoOff, turnAutoOn } from './autoCore';
 import { fetchMatchRecords } from './matchData';
-import { setSplitAttempt as markSplit, waitingSuggestions } from './storeCore';
 
 /**
  * What the buttons on a suggestion do. Each one changes the on-phone state
@@ -212,9 +212,14 @@ export async function setSuggestionCategory(uid: string, s: Suggestion, category
  * simply waiting again.
  */
 export async function splitInsteadOfAuto(uid: string, a: AutoItem): Promise<void> {
-  await deletePersonalTransaction(a.txId);
-  let state = restoreWaiting(await loadSmsState(uid), a.id);
-  state = markSplit(state, a.id, Date.now());
-  await saveSmsState(uid, state);
+  // Put the payment back on the list first, so it can never be lost if a later step fails.
+  const before = await loadSmsState(uid);
+  await saveSmsState(uid, setSplitAttempt(restoreWaiting(before, a.id), a.id, Date.now()));
+  try {
+    await deletePersonalTransaction(a.txId);
+  } catch (e) {
+    await saveSmsState(uid, before);
+    throw e;
+  }
   await saveAuto(uid, removeAutoItem(await loadAuto(uid), a.id));
 }

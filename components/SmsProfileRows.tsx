@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text } from 'react-native';
+import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { AnimatedPressable } from './AnimatedPressable';
 import { SmsDeclarationSheet } from './SmsDeclarationSheet';
@@ -15,6 +16,7 @@ import { countSmsPersonalTransactions, deleteSmsPersonalTransactions } from '../
  * neighbouring "Auto-scan screenshots" switch.
  */
 export function SmsProfileRows() {
+  const router = useRouter();
   const sms = useSmsCapture();
   const { showToast } = useToast();
   const { showAlert } = useAlert();
@@ -122,7 +124,7 @@ export function SmsProfileRows() {
           setSheet(false);
           sms.refresh();
         }}
-        onEnabled={() => showToast('SMS capture is on')}
+        onEnabled={() => router.push('/finance/payments' as any)}
       />
     </>
   );

@@ -32,6 +32,8 @@ import { withOfflineFallback } from '../../lib/offlineCache';
 import { OfflineBanner } from '../../components/OfflineBanner';
 import { BudgetBlock } from '../../components/BudgetBlock';
 import { SmsPaymentsBlock } from '../../components/SmsPaymentsBlock';
+import { useBudgetSummary } from '../../hooks/useBudgetSummary';
+import { useSmsCapture } from '../../hooks/useSmsCapture';
 import { getCurrentUserId } from '../../lib/currentUser';
 import { loadAuto } from '../../lib/sms/store';
 
@@ -150,6 +152,12 @@ function scanAgeLabel(createdAt: string | number): string {
 
 export default function FinanceHomeScreen() {
   const router = useRouter();
+  const budget = useBudgetSummary();
+  const sms = useSmsCapture({ scan: true });
+  // With a budget and payments waiting, the budget card carries the waiting line
+  // and the separate "Payments to add" row stays out.
+  const waitingInBudget =
+    budget.status === 'ready' && !!budget.numbers && !!budget.copy && sms.status === 'on' && sms.waiting > 0;
   const { action } = useLocalSearchParams<{ action?: string }>();
   const { showToast } = useToast();
   const { showAlert } = useAlert();
@@ -434,8 +442,8 @@ export default function FinanceHomeScreen() {
       >
         {/* Monthly budget: today's amount, or the one-line setup card. Renders
             nothing while loading, when the flag is off, or if the read fails. */}
-        <BudgetBlock />
-        <SmsPaymentsBlock />
+        <BudgetBlock budget={budget} waiting={waitingInBudget ? { count: sms.waiting, total: sms.waitingTotal } : null} />
+        <SmsPaymentsBlock sms={sms} hideWaitingRow={waitingInBudget} />
 
         <View
           className="p-5 rounded-3xl mb-5"
