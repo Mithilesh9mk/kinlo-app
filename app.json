@@ -42,6 +42,7 @@
     },
     "plugins": [
       "./plugins/withKinloWidget",
+      "./plugins/withKinloSms",
       "expo-router",
       "expo-status-bar",
       "expo-font",
