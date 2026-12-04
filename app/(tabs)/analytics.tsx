@@ -144,7 +144,11 @@ export default function AnalyticsScreen() {
           const n = budgetNumbersFor(snapshot);
           if (active) {
             setBudgetLine(
-              n ? `${formatINR(Math.min(n.spentTotal, n.monthly), { decimals: 0 })} of ${formatINR(n.monthly, { decimals: 0 })} budget this month` : null,
+              !n
+                ? null
+                : n.spentTotal > n.monthly
+                  ? `${formatINR(n.spentTotal, { decimals: 0 })} of ${formatINR(n.monthly, { decimals: 0 })} budget, ${formatINR(n.spentTotal - n.monthly, { decimals: 0 })} over`
+                  : `${formatINR(n.spentTotal, { decimals: 0 })} of ${formatINR(n.monthly, { decimals: 0 })} budget this month`,
             );
           }
         })

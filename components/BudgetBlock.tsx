@@ -4,7 +4,8 @@ import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { AnimatedPressable } from './AnimatedPressable';
 import { BudgetCard } from './BudgetCard';
-import { useBudgetSummary } from '../hooks/useBudgetSummary';
+import { tabularNums, formatINR } from '../lib/format';
+import type { useBudgetSummary } from '../hooks/useBudgetSummary';
 
 /**
  * Top of Personal Spending. With a budget: today's amount (tap to edit) and a
@@ -12,9 +13,15 @@ import { useBudgetSummary } from '../hooks/useBudgetSummary';
  * while loading, with the flag off, or when the read failed, so this screen
  * looks as before whenever budgets are not available.
  */
-export function BudgetBlock() {
+export function BudgetBlock({
+  budget,
+  waiting,
+}: {
+  budget: ReturnType<typeof useBudgetSummary>;
+  /** SMS payments waiting to be added. Shown as one line under the card. */
+  waiting?: { count: number; total: number } | null;
+}) {
   const router = useRouter();
-  const budget = useBudgetSummary();
 
   if (budget.status === 'ready' && budget.numbers && budget.copy) {
     return (
@@ -25,6 +32,23 @@ export function BudgetBlock() {
           cachedAt={budget.cachedAt}
           onPress={() => router.push('/budget/setup' as any)}
         />
+        {waiting && waiting.count > 0 ? (
+          <AnimatedPressable
+            onPress={() => router.push('/finance/payments' as any)}
+            accessibilityRole="button"
+            accessibilityLabel={`${waiting.count} ${waiting.count === 1 ? 'payment' : 'payments'} waiting, ${formatINR(waiting.total, { decimals: 0 })}. Open payments to add`}
+            className="flex-row items-center justify-between rounded-2xl px-4 mt-2 bg-secondary-container"
+            style={{ minHeight: 44 }}
+          >
+            <View className="flex-row items-center flex-1">
+              <MaterialIcons name="sms" size={18} color="#004c22" />
+              <Text className="text-sm font-semibold text-primary ml-3" style={tabularNums}>
+                {`${waiting.count} ${waiting.count === 1 ? 'payment' : 'payments'} waiting, ${formatINR(waiting.total, { decimals: 0 })}`}
+              </Text>
+            </View>
+            <MaterialIcons name="chevron-right" size={22} color="#004c22" />
+          </AnimatedPressable>
+        ) : null}
         <Text className="text-xs text-on-surface-variant mt-2 px-1">Includes your share of splits. Tap to edit.</Text>
       </View>
     );
