@@ -35,7 +35,7 @@
 
 /** Bump when the text materially changes — DPDP expects users to be able to
  *  tell which notice they consented to. */
-export const LEGAL_VERSION = '1.0';
+export const LEGAL_VERSION = '1.1';
 export const LEGAL_LAST_UPDATED = '4 December 2026';
 /** Same date as LEGAL_LAST_UPDATED until the owner sets a different one. */
 export const LEGAL_EFFECTIVE_DATE = '18 November 2026';

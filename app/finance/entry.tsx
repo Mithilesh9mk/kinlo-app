@@ -430,6 +430,13 @@ export default function FinanceEntryScreen() {
       );
       router.back();
     } catch (e) {
+      if (params.smsId && !params.editId && (String((e as any)?.code) === '23505' || String((e as any)?.message ?? '').toLowerCase().includes('duplicate key'))) {
+        // Same payment is already in Kinlo: take it off the list instead of leaving it stuck.
+        getCurrentUserId().then(async (uid) => { if (uid) await markAddedWithoutSaving(uid, params.smsId!); }).catch(() => {});
+        showToast('Already in Kinlo');
+        router.back();
+        return;
+      }
       console.error('Failed to save personal transaction:', e);
       showToast('Could not save — try again');
     } finally {

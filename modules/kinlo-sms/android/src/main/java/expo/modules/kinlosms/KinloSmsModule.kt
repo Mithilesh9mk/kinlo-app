@@ -15,8 +15,9 @@ import expo.modules.kotlin.modules.ModuleDefinition
  *    JavaScript in memory and is parsed there.
  *  - It only returns a message when the sender looks like a bank header (TRAI
  *    style, e.g. "HD-HDFCBK"), the text has a debit word, and the text has an
- *    amount. Everything else (OTP, chats, personal messages) is dropped here
- *    and never reaches JavaScript.
+ *    amount. Chats and personal messages (non-bank senders) never leave here.
+ *    Bank OTPs that pass this filter are rejected in lib/sms/parse.ts and are
+ *    held only in memory for that moment.
  *  - It does nothing unless the user already granted READ_SMS.
  */
 class KinloSmsModule : Module() {

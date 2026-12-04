@@ -59,12 +59,19 @@ export async function captureStatus(uid: string): Promise<CaptureStatus> {
 }
 
 /** Reads new payments and adds them to the waiting list. Returns how many are new. Never throws. */
-export async function scanNow(uid: string, now: number = Date.now()): Promise<number> {
+let scanning: Promise<number> | null = null;
+export function scanNow(uid: string, now: number = Date.now()): Promise<number> {
+  // One scan at a time: overlapping scans would read and write the same stored list.
+  if (!scanning) scanning = runScan(uid, now).finally(() => { scanning = null; });
+  return scanning;
+}
+
+async function runScan(uid: string, now: number): Promise<number> {
   try {
     if ((await captureStatus(uid)) !== 'on') return 0;
     const checkpoint = await getCheckpoint(uid);
     const since = checkpoint != null ? checkpoint - SLACK_MS : now - FIRST_SCAN_DAYS * 86_400_000;
-    const raw = await readPaymentMessages(since);
+    const raw = await readPaymentMessages(since, 1000);
     const parsed = dedupePayments(parsePaymentSmsList(raw));
     const state = await loadSmsState(uid, now);
     const { state: next, added } = addScanned(state, parsed, now);

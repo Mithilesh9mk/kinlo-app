@@ -163,21 +163,23 @@ export default function AmountScreen() {
   // screen and immediately backing out holds nothing worth resuming.
   const draftChecked = React.useRef(false);
   // Arriving from "Payments to add" with the amount and payee of a phone
-  // payment: fill them in once and skip the resume prompt (there is already
-  // something in progress). Nothing else about this screen changes.
+  // payment: fill them in once. If an unfinished expense is saved, the normal
+  // resume prompt below runs instead and nothing is prefilled, so that draft is
+  // never overwritten.
   const prefillAmount = typeof params.prefillAmount === 'string' ? params.prefillAmount : '';
   const prefillNote = typeof params.prefillNote === 'string' ? params.prefillNote : '';
   const prefilled = React.useRef(false);
   useEffect(() => {
     if (prefilled.current || !prefillAmount || params.editTxId || editTransactionId) return;
     prefilled.current = true;
-    draftChecked.current = true;
-    setAmount(prefillAmount);
-    if (prefillNote) setDescription(prefillNote);
+    loadDraft().then((draft) => {
+      if (isDraftMeaningful(draft)) return;
+      setAmount(prefillAmount);
+      if (prefillNote) setDescription(prefillNote);
+    }).catch(() => {});
   }, [prefillAmount, prefillNote]);
   useEffect(() => {
     if (draftChecked.current) return;
-    if (prefillAmount) return;
     if (params.editTxId || editTransactionId) return;
     if (parseFloat(amount || '0') > 0) return;
     draftChecked.current = true;
