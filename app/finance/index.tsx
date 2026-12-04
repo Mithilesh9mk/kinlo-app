@@ -9,11 +9,12 @@ import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { AnimatedListItem } from '../../components/AnimatedListItem';
 import { SwipeableRow } from '../../components/SwipeableRow';
 import { SkeletonListRow } from '../../components/Skeleton';
-import { ParetoChart } from '../../components/ParetoChart';
+import { CategoryBars } from '../../components/CategoryBars';
 import { useToast } from '../../components/Toast';
 import { useAlert } from '../../components/AppAlert';
 import { categoryMeta } from '../../lib/categories';
 import { formatINR, tabularNums } from '../../lib/format';
+import { categoryTotals } from '../../lib/budget';
 import {
   listPersonalTransactions,
   voidPersonalTransaction,
@@ -47,98 +48,7 @@ function monthLabel(iso: string) {
   return new Date(iso).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
 }
 
-const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
 type Period = 'week' | 'month' | 'all';
-interface SeriesPoint {
-  label: string;
-  value: number;
-  /** Matches a tapped bar back to its underlying rows: for 'week' a day's
-   *  toDateString(), for 'month'/'all' a "YYYY-M" month key. */
-  key: string;
-  /** Full label for the drill-down header, e.g. "Tuesday, 9 Sep" or "August 2026". */
-  fullLabel: string;
-}
-
-/**
- * Trend bars computed client-side from the rows this screen already has —
- * no second network call, and no duplicate spend-calculation logic to keep
- * in sync with lib/analytics.ts (which does the same "confirmed only" rule
- * for the same reason: an unreviewed row is not a real number yet).
- */
-function buildSeries(rows: PersonalTransaction[], period: Period): SeriesPoint[] {
-  const confirmed = rows.filter((r) => r.status === 'confirmed');
-  const now = new Date();
-
-  if (period === 'week') {
-    const byDay: Record<string, number> = {};
-    for (const r of confirmed) {
-      byDay[new Date(r.occurredAt).toDateString()] = (byDay[new Date(r.occurredAt).toDateString()] || 0) + r.amount;
-    }
-    const points: SeriesPoint[] = [];
-    for (let back = 6; back >= 0; back--) {
-      const d = new Date(now);
-      d.setDate(now.getDate() - back);
-      const key = d.toDateString();
-      points.push({
-        label: DAY_LABELS[d.getDay()],
-        value: byDay[key] || 0,
-        key,
-        fullLabel: d.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' }),
-      });
-    }
-    return points;
-  }
-
-  const byMonth: Record<string, number> = {};
-  for (const r of confirmed) {
-    const d = new Date(r.occurredAt);
-    byMonth[`${d.getFullYear()}-${d.getMonth()}`] = (byMonth[`${d.getFullYear()}-${d.getMonth()}`] || 0) + r.amount;
-  }
-
-  if (period === 'all') {
-    // One bar per calendar month from the oldest confirmed row through this
-    // month — every month recorded, not a fixed trailing window. rows is
-    // already an unfiltered, unbounded fetch (listPersonalTransactions has
-    // no date filter), so nothing extra needs loading for this.
-    if (confirmed.length === 0) return [];
-    const oldest = confirmed.reduce(
-      (min, r) => (r.occurredAt < min ? r.occurredAt : min),
-      confirmed[0].occurredAt
-    );
-    const oldestDate = new Date(oldest);
-    const cursor = new Date(oldestDate.getFullYear(), oldestDate.getMonth(), 1);
-    const end = new Date(now.getFullYear(), now.getMonth(), 1);
-    const points: SeriesPoint[] = [];
-    while (cursor <= end) {
-      const key = `${cursor.getFullYear()}-${cursor.getMonth()}`;
-      // Year suffix since this can span multiple years, unlike the fixed
-      // 6-month window above where the year is never ambiguous.
-      points.push({
-        label: `${MONTH_LABELS[cursor.getMonth()]} '${String(cursor.getFullYear()).slice(2)}`,
-        value: byMonth[key] || 0,
-        key,
-        fullLabel: cursor.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
-      });
-      cursor.setMonth(cursor.getMonth() + 1);
-    }
-    return points;
-  }
-
-  const points: SeriesPoint[] = [];
-  for (let back = 5; back >= 0; back--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - back, 1);
-    const key = `${d.getFullYear()}-${d.getMonth()}`;
-    points.push({
-      label: MONTH_LABELS[d.getMonth()],
-      value: byMonth[key] || 0,
-      key,
-      fullLabel: d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
-    });
-  }
-  return points;
-}
 
 // Relative age for an unsaved scan; falls back to the absolute date if
 // createdAt can't be parsed.
@@ -203,10 +113,8 @@ export default function FinanceHomeScreen() {
   const [uploading, setUploading] = useState(false);
   const [drafts, setDrafts] = useState<ReceiptDraft[]>([]);
   const [period, setPeriod] = useState<Period>('month');
-  // A tapped bar's key ("week" -> a day, "month"/"all" -> a month). Cleared
-  // whenever the period switches, since a bar from one period's series has
-  // no counterpart in another's.
-  const [selectedBarKey, setSelectedBarKey] = useState<string | null>(null);
+  // Category picked in "Where it went", or null for all. Cleared on period change.
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -246,17 +154,7 @@ export default function FinanceHomeScreen() {
     }, [load])
   );
 
-  const series = useMemo(() => buildSeries(rows, period), [rows, period]);
-  const maxSeries = Math.max(...series.map((s) => s.value), 1);
-  // Headline figure: the trailing bucket (this week's 7 days summed, or this
-  // month alone) — the bars beside it are trend context, not what's summed.
-  // "All" has no single trailing bucket to isolate, so it sums every bar —
-  // a lifetime total, same idea as the week sum.
-  const periodTotal = period === 'month'
-    ? series[series.length - 1]?.value ?? 0
-    : series.reduce((sum, s) => sum + s.value, 0);
-
-  /** Rows inside the selected window — the one definition both the count and the category breakdown read from. */
+  /** Confirmed rows inside the selected window: the one definition the total, the category bars and the list all read from. */
   const periodRows = useMemo(() => {
     const now = new Date();
     const weekStart = new Date(now);
@@ -272,48 +170,27 @@ export default function FinanceHomeScreen() {
     });
   }, [rows, period]);
 
-  // Tapped bar, if any, and the rows it represents — a day's rows for
-  // 'week', a month's rows for 'month'/'all'. Drills the headline figure and
-  // category breakdown below into just that bar, same idea as Insights'
-  // month drill-down.
-  const selectedPoint = selectedBarKey ? series.find((s) => s.key === selectedBarKey) ?? null : null;
-  const selectedBarRows = useMemo(() => {
-    if (!selectedBarKey) return null;
-    return rows.filter((r) => {
-      if (r.status !== 'confirmed') return false;
-      const d = new Date(r.occurredAt);
-      const key = period === 'week' ? d.toDateString() : `${d.getFullYear()}-${d.getMonth()}`;
-      return key === selectedBarKey;
-    });
-  }, [rows, period, selectedBarKey]);
+  const periodTotal = useMemo(() => periodRows.reduce((sum, r) => sum + r.amount, 0), [periodRows]);
 
-  const displayRows = selectedBarRows ?? periodRows;
-  const displayTotal = selectedPoint ? selectedPoint.value : periodTotal;
-  const displayCount = displayRows.length;
+  // Top categories for the bars; the rest fold into one 'other' row.
+  const categoryShown = useMemo(
+    () => categoryTotals(periodRows.map((r) => ({ category: r.category || 'other', amount: r.amount }))),
+    [periodRows],
+  );
+  // Named categories the bars show. Any other category falls under the 'other' bar.
+  const topIds = useMemo(
+    () => new Set(categoryShown.filter((r) => r.category !== 'other').map((r) => r.category)),
+    [categoryShown],
+  );
 
-  const categoryBreakdown = useMemo(() => {
-    const byCategory: Record<string, number> = {};
-    for (const r of displayRows) {
+  // The expense list: every row normally, or the selected window's rows for one category.
+  const listRows = useMemo(() => {
+    if (selectedCategory === null) return rows;
+    return periodRows.filter((r) => {
       const key = r.category || 'other';
-      byCategory[key] = (byCategory[key] || 0) + r.amount;
-    }
-    const total = Object.values(byCategory).reduce((a, b) => a + b, 0);
-    return Object.entries(byCategory)
-      .map(([id, amount]) => {
-        const meta = categoryMeta(id);
-        return {
-          id,
-          label: meta.label,
-          name: meta.name,
-          icon: meta.icon,
-          color: meta.color,
-          bg: meta.bg,
-          amount,
-          percentage: total > 0 ? Math.round((amount / total) * 100) : 0,
-        };
-      })
-      .sort((a, b) => b.amount - a.amount);
-  }, [displayRows]);
+      return selectedCategory === 'other' ? !topIds.has(key) : key === selectedCategory;
+    });
+  }, [rows, periodRows, selectedCategory, topIds]);
 
   const handleVoid = async (id: string) => {
     try {
@@ -419,7 +296,7 @@ export default function FinanceHomeScreen() {
   // Group rows by month, newest first — rows already arrive sorted by
   // occurred_at desc from listPersonalTransactions.
   const groups: { label: string; items: PersonalTransaction[] }[] = [];
-  for (const row of rows) {
+  for (const row of listRows) {
     const label = monthLabel(row.occurredAt);
     const last = groups[groups.length - 1];
     if (last && last.label === label) last.items.push(row);
@@ -482,177 +359,22 @@ export default function FinanceHomeScreen() {
         <BudgetBlock budget={budget} payments={payments} />
         <SmsPaymentsBlock sms={sms} hidePaymentRows={heroShowsPayments} />
 
-        <View
-          className="p-5 rounded-3xl mb-5"
-          style={{
-            backgroundColor: '#fefdfc',
-            borderWidth: 1,
-            borderColor: 'rgba(255,255,255,0.4)',
-            shadowColor: '#1c1917',
-            shadowOffset: { width: 0, height: 4 },
-            shadowOpacity: 0.05,
-            shadowRadius: 12,
-            elevation: 2,
-          }}
-        >
-          <View className="mb-3">
-            <View className="flex-row items-center gap-2">
-              <Text className="font-label-sm text-xs text-on-surface-variant uppercase tracking-wide">
-                {selectedPoint ? selectedPoint.fullLabel : period === 'week' ? 'Last 7 days' : period === 'month' ? 'This month' : 'All time'}
-              </Text>
-              {selectedPoint && (
-                <AnimatedPressable
-                  onPress={() => setSelectedBarKey(null)}
-                  hitSlop={6}
-                  className="flex-row items-center gap-0.5 bg-primary/10 rounded-full px-2 py-0.5"
-                >
-                  <MaterialIcons name="close" size={11} color="#004c22" />
-                  <Text className="text-[10px] font-bold text-primary">
-                    {period === 'week' ? '7d' : period === 'month' ? 'month' : 'all'}
-                  </Text>
-                </AnimatedPressable>
-              )}
-            </View>
-            <Text className="font-headline-md text-3xl font-bold text-primary mt-1" style={tabularNums} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{loadState === 'error' ? '—' : money(displayTotal)}</Text>
-            <Text className="text-xs text-on-surface-variant font-medium mt-0.5">
-              {loadState === 'error'
-                ? 'Could not load'
-                : loadState === 'loading'
-                  ? 'Loading…'
-                  : displayCount === 0 ? 'No expenses' : `${displayCount} expense${displayCount === 1 ? '' : 's'}`}
-            </Text>
-          </View>
-
-          {/* Week/Month toggle — same segmented-pill treatment used for the
-              Overall/Split/Personal switch on Insights. Own row rather than
-              squeezed next to the amount above: React Native doesn't shrink
-              flex-row children by default, and crammed alongside a 3xl-bold
-              currency amount, this row could exceed the card's width on
-              narrower phones — pushing the pills (especially the last one)
-              past the tappable area even though they still render. Insights'
-              equivalent toggle already gets its own full-width row for the
-              same reason. */}
-          <View className="flex-row p-1 rounded-2xl self-start mb-1" style={{ backgroundColor: 'rgba(0,0,0,0.05)' }}>
-            {(['week', 'month', 'all'] as Period[]).map((p) => {
-              const active = period === p;
-              return (
-                <AnimatedPressable
-                  key={p}
-                  onPress={() => { setPeriod(p); setSelectedBarKey(null); }}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  style={{
-                    paddingHorizontal: 12,
-                    paddingVertical: 6,
-                    borderRadius: 12,
-                    backgroundColor: active ? '#caead6' : 'transparent',
-                    borderWidth: active ? 1 : 0,
-                    borderColor: '#004c22',
-                  }}
-                >
-                  <Text style={{ fontSize: 11, fontWeight: '700', color: active ? '#004c22' : '#707a6f' }}>
-                    {p === 'week' ? 'Week' : p === 'month' ? 'Month' : 'All'}
-                  </Text>
-                </AnimatedPressable>
-              );
-            })}
-          </View>
-
-          {/* Trend bars, same plain-View bar chart already used on Insights
-              — no chart library, consistent look across both screens.
-              "All" can be many months, so it scrolls horizontally with a
-              fixed bar width instead of squeezing flex-1 bars into
-              illegibility; week/month stay the original fixed-width row
-              since 6-7 bars always fit. nestedScrollEnabled: same Android
-              nested-ScrollView fix as Home's friends strip — this sits
-              inside the page's outer vertical ScrollView too. */}
-          {period === 'all' ? (
-            <ScrollView
-              horizontal
-              nestedScrollEnabled
-              showsHorizontalScrollIndicator={false}
-              className="mt-3"
-              contentContainerStyle={{ alignItems: 'flex-end', height: 80, paddingRight: 8 }}
-            >
-              {series.map((point, idx) => {
-                const isCurrent = idx === series.length - 1;
-                const isSelected = point.key === selectedBarKey;
-                const heightPct = Math.max((point.value / maxSeries) * 100, 2);
-                return (
-                  <AnimatedPressable
-                    key={`${point.label}-${idx}`}
-                    style={{ width: 36 }}
-                    className="items-center justify-end h-full mx-0.5"
-                    disabled={point.value === 0}
-                    onPress={() => setSelectedBarKey((prev) => (prev === point.key ? null : point.key))}
-                  >
-                    <View
-                      style={{
-                        height: `${heightPct}%`,
-                        width: '60%',
-                        backgroundColor: isSelected ? '#d97706' : isCurrent ? '#004c22' : 'rgba(0,76,34,0.25)',
-                        borderRadius: 5,
-                      }}
-                    />
-                    <Text
-                      className="text-[10px] font-medium mt-1"
-                      style={{ color: isSelected ? '#d97706' : '#707a6f', fontWeight: isSelected ? '700' : '500' }}
-                    >
-                      {point.label}
-                    </Text>
-                  </AnimatedPressable>
-                );
-              })}
-            </ScrollView>
-          ) : (
-            <View className="h-20 w-full mt-3 flex-row items-end justify-between">
-              {series.map((point, idx) => {
-                const isCurrent = idx === series.length - 1;
-                const isSelected = point.key === selectedBarKey;
-                const heightPct = Math.max((point.value / maxSeries) * 100, 2);
-                return (
-                  <AnimatedPressable
-                    key={`${point.label}-${idx}`}
-                    className="flex-1 items-center justify-end h-full mx-0.5"
-                    disabled={point.value === 0}
-                    onPress={() => setSelectedBarKey((prev) => (prev === point.key ? null : point.key))}
-                  >
-                    <View
-                      style={{
-                        height: `${heightPct}%`,
-                        width: '60%',
-                        backgroundColor: isSelected ? '#d97706' : isCurrent ? '#004c22' : 'rgba(0,76,34,0.25)',
-                        borderRadius: 5,
-                      }}
-                    />
-                    <Text
-                      className="text-[10px] font-medium mt-1"
-                      style={{ color: isSelected ? '#d97706' : '#707a6f', fontWeight: isSelected ? '700' : '500' }}
-                    >
-                      {point.label}
-                    </Text>
-                  </AnimatedPressable>
-                );
-              })}
-            </View>
-          )}
-        </View>
-
         <View className="flex-row gap-3 mb-6">
+          <AnimatedPressable
+            onPress={handleEnterManually}
+            className="flex-1 flex-row items-center justify-center gap-2 py-3.5 rounded-2xl bg-primary"
+          >
+            <MaterialIcons name="add" size={18} color="#ffffff" />
+            <Text className="text-white font-bold text-sm">Add expense</Text>
+          </AnimatedPressable>
           <AnimatedPressable
             onPress={handleAddFromScreenshot}
             disabled={uploading}
-            className="flex-1 flex-row items-center justify-center gap-2 py-3.5 rounded-2xl bg-primary"
-          >
-            <MaterialIcons name="document-scanner" size={18} color="#ffffff" />
-            <Text className="text-white font-bold text-sm">{uploading ? 'Uploading…' : 'Add from screenshot'}</Text>
-          </AnimatedPressable>
-          <AnimatedPressable
-            onPress={handleEnterManually}
             className="flex-1 flex-row items-center justify-center gap-2 py-3.5 rounded-2xl"
             style={{ backgroundColor: 'rgba(0,0,0,0.05)' }}
           >
-            <MaterialIcons name="edit" size={18} color="#404940" />
-            <Text className="text-on-surface font-bold text-sm">Enter manually</Text>
+            <MaterialIcons name="document-scanner" size={18} color="#404940" />
+            <Text className="text-on-surface font-bold text-sm">{uploading ? 'Uploading…' : 'Scan screenshot'}</Text>
           </AnimatedPressable>
         </View>
 
@@ -708,9 +430,9 @@ export default function FinanceHomeScreen() {
           </View>
         )}
 
-        {/* Category analytics — scoped to the same Week/Month window as the
-            trend chart above, so the two never describe different periods. */}
-        {loadState === 'ready' && categoryBreakdown.length > 0 && (
+        {/* Where it went: the period total split by category. Tapping a bar
+            filters the expense list below to that category, same period. */}
+        {loadState === 'ready' && rows.length > 0 && (
           <View
             className="p-5 rounded-3xl mb-5"
             style={{
@@ -724,51 +446,71 @@ export default function FinanceHomeScreen() {
               elevation: 2,
             }}
           >
-            <Text className="font-headline-md text-base font-bold text-on-surface mb-1">
-              Where it goes
-            </Text>
-            <Text className="text-xs text-on-surface-variant mb-4">
-              Categories ordered by size, with the running share across them.
-            </Text>
-
-            <ParetoChart
-              data={categoryBreakdown.map((c) => ({
-                id: c.id,
-                label: c.label,
-                amount: c.amount,
-                color: c.color,
-              }))}
-            />
-
-            <View className="mt-5 gap-2.5">
-              {categoryBreakdown.map((c, index) => (
-                <AnimatedListItem key={c.id} index={index}>
-                  <View className="flex-row items-center gap-3">
-                    <View
-                      className="w-9 h-9 rounded-xl items-center justify-center"
-                      style={{ backgroundColor: c.bg }}
+            <View className="flex-row items-center justify-between mb-3">
+              <Text className="font-headline-md text-base font-bold text-on-surface">Where it went</Text>
+              <View className="flex-row p-1 rounded-2xl self-start" style={{ backgroundColor: 'rgba(0,0,0,0.05)' }}>
+                {(['week', 'month', 'all'] as Period[]).map((p) => {
+                  const active = period === p;
+                  return (
+                    <AnimatedPressable
+                      key={p}
+                      onPress={() => { setPeriod(p); setSelectedCategory(null); }}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 6,
+                        borderRadius: 12,
+                        backgroundColor: active ? '#caead6' : 'transparent',
+                        borderWidth: active ? 1 : 0,
+                        borderColor: '#004c22',
+                      }}
                     >
-                      <MaterialIcons name={c.icon as any} size={18} color={c.color} />
-                    </View>
-                    <View className="flex-1 mr-2">
-                      <Text className="font-semibold text-sm text-on-surface" numberOfLines={1}>
-                        {c.name}
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: active ? '#004c22' : '#707a6f' }}>
+                        {p === 'week' ? 'Week' : p === 'month' ? 'Month' : 'All'}
                       </Text>
-                      <View className="w-full h-1.5 bg-outline-variant/30 rounded-full mt-1.5 overflow-hidden">
-                        <View
-                          className="h-full rounded-full"
-                          style={{ width: `${c.percentage}%`, backgroundColor: c.color }}
-                        />
-                      </View>
-                    </View>
-                    <View className="items-end">
-                      <Text className="font-bold text-sm text-on-surface" style={tabularNums}>{money(c.amount)}</Text>
-                      <Text className="text-[10px] text-on-surface-variant mt-0.5">{c.percentage}%</Text>
-                    </View>
-                  </View>
-                </AnimatedListItem>
-              ))}
+                    </AnimatedPressable>
+                  );
+                })}
+              </View>
             </View>
+
+            <View className="flex-row items-baseline gap-2 mb-4">
+              <Text
+                className="font-headline-md text-3xl font-bold text-primary"
+                style={[tabularNums, { flexShrink: 1 }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.6}
+              >
+                {money(periodTotal)}
+              </Text>
+              <Text className="text-xs text-on-surface-variant font-medium">
+                {periodRows.length === 0
+                  ? 'No expenses'
+                  : `personal, ${periodRows.length} expense${periodRows.length === 1 ? '' : 's'}`}
+              </Text>
+            </View>
+
+            {periodRows.length === 0 ? (
+              <Text className="text-sm text-on-surface-variant">No expenses in this period.</Text>
+            ) : (
+              <CategoryBars rows={categoryShown} selected={selectedCategory} onSelect={setSelectedCategory} />
+            )}
+
+            {selectedCategory !== null && (
+              <View className="flex-row mt-3">
+                <AnimatedPressable
+                  onPress={() => setSelectedCategory(null)}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear category filter"
+                  className="flex-row items-center gap-1 bg-primary/10 rounded-full px-3 py-1.5"
+                >
+                  <Text className="text-xs font-bold text-primary">{categoryMeta(selectedCategory).label}</Text>
+                  <MaterialIcons name="close" size={12} color="#004c22" />
+                </AnimatedPressable>
+              </View>
+            )}
           </View>
         )}
 
