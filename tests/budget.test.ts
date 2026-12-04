@@ -24,6 +24,8 @@ import {
   dailyTotals,
   categoryTotals,
   heroCopy,
+  periodLabel,
+  plannerCopy,
 } from '../lib/budget';
 
 // IST noon on a given date, as an instant.
@@ -616,4 +618,68 @@ test('heroCopy: a11y string contains the primary line', () => {
   const c = heroCopy(computeBudget({ monthly: 10000, startDay: 1, now: ist(2026, 12, 19), spends: [] })!);
   assert.ok(c.a11y.includes(c.primary));
   assert.ok(c.a11y.endsWith('Opens monthly budget details.'));
+});
+
+// ---------------------------------------------------------------------------
+// Monthly budget page: period label and planner copy
+// ---------------------------------------------------------------------------
+
+test('periodLabel: whole month, cross month and February', () => {
+  assert.equal(periodLabel(periodFor(istDayNumber(ist(2026, 12, 15)), 1)), '1 to 31 December');
+  assert.equal(periodLabel(periodFor(istDayNumber(ist(2026, 12, 19)), 15)), '15 Dec to 14 Jan');
+  assert.equal(periodLabel(periodFor(istDayNumber(ist(2027, 2, 10)), 1)), '1 to 28 February');
+});
+
+test('plannerCopy: normal case, worked check', () => {
+  const n = worked();
+  assert.deepEqual(plannerCopy(n, whatIf(n, 500, 800)), {
+    line: 'Tomorrow would start with ₹470',
+    strong: 'Then ₹440 a day for the last 12 days',
+    over: false,
+  });
+});
+
+test('plannerCopy: singular rest day', () => {
+  const n = computeBudget({ monthly: 10000, startDay: 1, now: ist(2026, 12, 29), spends: [] })!;
+  assert.deepEqual(plannerCopy(n, whatIf(n, 0, 0)), {
+    line: 'Tomorrow would start with ₹5,000',
+    strong: 'Then ₹10,000 a day for the last 1 day',
+    over: false,
+  });
+});
+
+test('plannerCopy: month already over', () => {
+  const n = worked([{ at: ist(2026, 12, 5), amount: 15800 }]);
+  assert.deepEqual(plannerCopy(n, whatIf(n, 300, 300)), {
+    line: 'Over budget, so there is no daily amount',
+    strong: 'The month would end at least ₹1,400 over',
+    over: true,
+  });
+});
+
+test('plannerCopy: this plan would take the month over', () => {
+  const n = worked();
+  assert.deepEqual(plannerCopy(n, whatIf(n, 7000, 0)), {
+    line: 'This would put the month ₹320 over',
+    strong: null,
+    over: true,
+  });
+});
+
+test('plannerCopy: last day of the month', () => {
+  const n = computeBudget({ monthly: 10000, startDay: 1, now: ist(2026, 12, 31), spends: [] })!;
+  assert.deepEqual(plannerCopy(n, whatIf(n, 0, 0)), {
+    line: 'Last day of the month. Tomorrow starts fresh.',
+    strong: null,
+    over: false,
+  });
+});
+
+test('plannerCopy: two days left has no rest-per-day line', () => {
+  const n = computeBudget({ monthly: 10000, startDay: 1, now: ist(2026, 12, 30), spends: [] })!;
+  assert.deepEqual(plannerCopy(n, whatIf(n, 0, 0)), {
+    line: 'Tomorrow would start with ₹10,000',
+    strong: null,
+    over: false,
+  });
 });

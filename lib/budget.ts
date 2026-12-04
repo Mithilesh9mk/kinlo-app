@@ -504,3 +504,54 @@ export function heroCopy(n: BudgetNumbers): HeroCopy {
 
   return { kicker, primary, sub, cells, caption, a11y };
 }
+
+// ---------------------------------------------------------------------------
+// Monthly budget page: the period label and the "plan the next two days" copy.
+// ---------------------------------------------------------------------------
+
+const SHORT_MONTH_NAMES = MONTH_NAMES.map((m) => m.slice(0, 3));
+
+/** "1 to 31 December" when the period sits inside one month, else "15 Dec to 14 Jan". */
+export function periodLabel(p: BudgetPeriod): string {
+  const start = new Date(p.startDay * DAY_MS);
+  const end = new Date(p.endDay * DAY_MS);
+  const startMonth = start.getUTCMonth();
+  const endMonth = end.getUTCMonth();
+  if (startMonth === endMonth) {
+    return `${start.getUTCDate()} to ${end.getUTCDate()} ${MONTH_NAMES[endMonth]}`;
+  }
+  return `${start.getUTCDate()} ${SHORT_MONTH_NAMES[startMonth]} to ${end.getUTCDate()} ${SHORT_MONTH_NAMES[endMonth]}`;
+}
+
+export interface PlannerCopy {
+  line: string;
+  strong: string | null;
+  over: boolean;
+}
+
+/** The planner's words for "what if I spend this much today and tomorrow?" */
+export function plannerCopy(n: BudgetNumbers, w: WhatIf): PlannerCopy {
+  if (n.isOverMonth) {
+    return {
+      line: 'Over budget, so there is no daily amount',
+      strong: `The month would end at least ${rupees(w.endsOverBy)} over`,
+      over: true,
+    };
+  }
+  if (w.endsOverBy > 0) {
+    return { line: `This would put the month ${rupees(w.endsOverBy)} over`, strong: null, over: true };
+  }
+  if (n.isLastDay) {
+    return { line: 'Last day of the month. Tomorrow starts fresh.', strong: null, over: false };
+  }
+  const tomorrowLine = `Tomorrow would start with ${rupees(w.tomorrow ?? 0)}`;
+  if (w.restPerDay === null) {
+    return { line: tomorrowLine, strong: null, over: false };
+  }
+  const dayWord = w.restDays === 1 ? 'day' : 'days';
+  return {
+    line: tomorrowLine,
+    strong: `Then ${rupees(w.restPerDay)} a day for the last ${w.restDays} ${dayWord}`,
+    over: false,
+  };
+}
