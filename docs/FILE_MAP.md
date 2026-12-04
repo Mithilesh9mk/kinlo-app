@@ -61,7 +61,7 @@ Read the file header before touching a policy. Full list in GRAPH_REPORT.md.
 | Groups | 0029, 0031, 0033, 0035, 0051 |
 | Activity events | 0032, 0034, 0051, 0058, 0059 |
 | Drafts / categories / cleanup | 0010, 0026, 0027 |
-| Personal finance, receipts, reminders, streak | 0036, 0037 (receipts bucket), 0053, 0060 |
+| Personal finance, receipts, reminders, streak | 0036, 0037 (receipts bucket), 0053, 0060, 0076 (user_budgets + sms source, applied 4 Dec 2026) |
 | Phone matching, placeholder merge, connections | 0011, 0038–0043 |
 | Account deletion | 0044, 0054, 0056 |
 | Rate limits | 0045, 0046, 0047, 0057 |
