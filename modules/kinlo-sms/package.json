@@ -1,0 +1,6 @@
+{
+  "name": "kinlo-sms",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Reads bank and UPI debit messages on the phone, only when the user has turned on SMS capture. Nothing leaves the phone from here."
+}
