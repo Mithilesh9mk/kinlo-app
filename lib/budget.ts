@@ -444,7 +444,8 @@ export interface HeroCopy {
   primary: string;
   /** One sentence under it. */
   sub: string;
-  cells: [{ label: string; value: string }, { label: string; value: string }];
+  /** `highlight` cells are the two dynamic daily numbers, drawn stronger. */
+  cells: { label: string; value: string; highlight?: boolean }[];
   /** Bar footer, "₹8,320 of ₹15,000 spent". */
   caption: string;
   /** Whole card read aloud. */
@@ -463,8 +464,16 @@ export function heroCopy(n: BudgetNumbers): HeroCopy {
   const leftThisMonth = Math.max(0, n.monthly - n.spentTotal);
   const daysLeft = String(n.period.daysLeft);
   // Daily budget = today's whole allowance, fixed for the day. The big line is what is left of it.
+  // Both daily numbers are recomputed from real spending: the daily budget from
+  // everything spent before today, "from tomorrow" from everything spent up to
+  // now. Spend more today and tomorrow's amount drops; spend less and it rises.
   const spentCells = (): HeroCopy['cells'] => [
-    { label: 'Daily budget', value: rupees(n.dailyAllowance) },
+    { label: 'Daily budget', value: rupees(n.dailyAllowance), highlight: true },
+    {
+      label: 'From tomorrow',
+      value: n.isLastDay ? 'Fresh month' : `${rupees(tomorrowFloor(n) ?? 0)} a day`,
+      highlight: true,
+    },
     { label: 'Left this month', value: rupees(leftThisMonth) },
   ];
   const spentCaption = `${rupees(n.spentTotal)} of ${rupees(n.monthly)} spent, ${daysLeft} ${n.period.daysLeft === 1 ? 'day' : 'days'} left`;
@@ -501,7 +510,7 @@ export function heroCopy(n: BudgetNumbers): HeroCopy {
     caption = spentCaption;
   }
 
-  const a11y = `${kicker}. ${primary}. ${sub} ${cells[0].label} ${cells[0].value}. ${cells[1].label} ${cells[1].value}. ${caption}. Opens monthly budget details.`;
+  const a11y = `${kicker}. ${primary}. ${sub} ${cells.map((c) => `${c.label} ${c.value}`).join('. ')}. ${caption}. Opens monthly budget details.`;
 
   return { kicker, primary, sub, cells, caption, a11y };
 }

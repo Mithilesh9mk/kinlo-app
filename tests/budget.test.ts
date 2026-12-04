@@ -519,13 +519,14 @@ test('heroCopy: worked check, 18 Dec with 8200 before today and 120 today', () =
   assert.equal(c.primary, '₹360 left today');
   assert.equal(c.sub, 'Keep today under ₹360 and tomorrow gets at least ₹480.');
   assert.deepEqual(c.cells, [
-    { label: 'Daily budget', value: '₹480' },
+    { label: 'Daily budget', value: '₹480', highlight: true },
+    { label: 'From tomorrow', value: '₹480 a day', highlight: true },
     { label: 'Left this month', value: '₹6,680' },
   ]);
   assert.equal(c.caption, '₹8,320 of ₹15,000 spent, 14 days left');
   assert.equal(
     c.a11y,
-    'December budget. ₹360 left today. Keep today under ₹360 and tomorrow gets at least ₹480. Daily budget ₹480. Left this month ₹6,680. ₹8,320 of ₹15,000 spent, 14 days left. Opens monthly budget details.',
+    'December budget. ₹360 left today. Keep today under ₹360 and tomorrow gets at least ₹480. Daily budget ₹480. From tomorrow ₹480 a day. Left this month ₹6,680. ₹8,320 of ₹15,000 spent, 14 days left. Opens monthly budget details.',
   );
 });
 
@@ -544,7 +545,8 @@ test('heroCopy: today is done mid-month', () => {
   assert.equal(c.primary, "Today's done");
   assert.equal(c.sub, "You used today's ₹400. Tomorrow gets ₹330.");
   assert.deepEqual(c.cells, [
-    { label: 'Daily budget', value: '₹400' },
+    { label: 'Daily budget', value: '₹400', highlight: true },
+    { label: 'From tomorrow', value: '₹330 a day', highlight: true },
     { label: 'Left this month', value: '₹7,000' },
   ]);
   assert.equal(c.caption, '₹3,000 of ₹10,000 spent, 22 days left');
@@ -578,7 +580,8 @@ test('heroCopy: normal last day of the period', () => {
   );
   assert.equal(c.primary, '₹5,000 left today');
   assert.equal(c.sub, 'Keep today under ₹5,000. Tomorrow starts a fresh month.');
-  assert.deepEqual(c.cells[0], { label: 'Daily budget', value: '₹5,000' });
+  assert.deepEqual(c.cells[0], { label: 'Daily budget', value: '₹5,000', highlight: true });
+  assert.deepEqual(c.cells[1], { label: 'From tomorrow', value: 'Fresh month', highlight: true });
   assert.equal(c.caption, '₹5,000 of ₹10,000 spent, 1 day left');
 });
 
@@ -683,4 +686,18 @@ test('plannerCopy: two days left has no rest-per-day line', () => {
     strong: null,
     over: false,
   });
+});
+
+test('heroCopy: the daily numbers move with spending (spend more today, tomorrow drops)', () => {
+  const base = { monthly: 15000, startDay: 1, now: ist(2026, 12, 18) };
+  const before = [{ at: ist(2026, 12, 10), amount: 8200 }];
+  const calm = heroCopy(computeBudget({ ...base, spends: [...before, { at: ist(2026, 12, 18, 9), amount: 100 }] })!);
+  const heavy = heroCopy(computeBudget({ ...base, spends: [...before, { at: ist(2026, 12, 18, 9), amount: 900 }] })!);
+  // Same daily budget (set by what was spent before today)...
+  assert.equal(calm.cells[0].value, heavy.cells[0].value);
+  // ...but overspending today lowers what each later day gets.
+  assert.notEqual(calm.cells[1].value, heavy.cells[1].value);
+  const earlier = heroCopy(computeBudget({ ...base, spends: [{ at: ist(2026, 12, 10), amount: 9500 }] })!);
+  // Spending more on earlier days lowers the daily budget.
+  assert.notEqual(earlier.cells[0].value, calm.cells[0].value);
 });

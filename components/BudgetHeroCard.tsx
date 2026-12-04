@@ -69,14 +69,14 @@ export function BudgetHeroCard({ numbers, cachedAt, payments, onPress }: Props) 
               key={cell.label}
               style={{
                 flex: 1,
-                backgroundColor: 'rgba(255,255,255,0.12)',
+                backgroundColor: cell.highlight ? 'rgba(255,255,255,0.24)' : 'rgba(255,255,255,0.12)',
                 borderRadius: 12,
                 paddingVertical: 8,
                 paddingHorizontal: 10,
               }}
             >
               <Text style={{ fontSize: 10, color: WHITE, opacity: 0.8 }}>{cell.label}</Text>
-              <Text style={[{ fontSize: 16, fontWeight: '800', color: WHITE, marginTop: 2 }, tabularNums]}>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[{ fontSize: cell.highlight ? 17 : 15, fontWeight: '800', color: WHITE, marginTop: 2 }, tabularNums]}>
                 {cell.value}
               </Text>
             </View>
