@@ -25,7 +25,7 @@ export interface AddedResult {
 function isDuplicateError(e: unknown): boolean {
   const code = String((e as any)?.code ?? '');
   const msg = String((e as any)?.message ?? '').toLowerCase();
-  return code === '23505' || msg.includes('duplicate key') || msg.includes('source_ref');
+  return code === '23505' || msg.includes('duplicate key');
 }
 
 async function setState(uid: string, to: 'added' | 'skipped', id: string) {
