@@ -517,16 +517,16 @@ test('heroCopy: worked check, 18 Dec with 8200 before today and 120 today', () =
   );
   assert.equal(c.kicker, 'December budget');
   assert.equal(c.primary, '₹360 left today');
-  assert.equal(c.sub, 'Keep today under ₹360 and tomorrow gets at least ₹480.');
+  assert.equal(c.sub, 'Use all ₹360 today and the days after drop to ₹480 a day.');
   assert.deepEqual(c.cells, [
     { label: 'Daily budget', value: '₹480', highlight: true },
-    { label: 'From tomorrow', value: '₹480 a day', highlight: true },
+    { label: 'From tomorrow', value: '₹510 a day', highlight: true },
     { label: 'Left this month', value: '₹6,680' },
   ]);
   assert.equal(c.caption, '₹8,320 of ₹15,000 spent, 14 days left');
   assert.equal(
     c.a11y,
-    'December budget. ₹360 left today. Keep today under ₹360 and tomorrow gets at least ₹480. Daily budget ₹480. From tomorrow ₹480 a day. Left this month ₹6,680. ₹8,320 of ₹15,000 spent, 14 days left. Opens monthly budget details.',
+    'December budget. ₹360 left today. Use all ₹360 today and the days after drop to ₹480 a day. Daily budget ₹480. From tomorrow ₹510 a day. Left this month ₹6,680. ₹8,320 of ₹15,000 spent, 14 days left. Opens monthly budget details.',
   );
 });
 
@@ -695,9 +695,38 @@ test('heroCopy: the daily numbers move with spending (spend more today, tomorrow
   const heavy = heroCopy(computeBudget({ ...base, spends: [...before, { at: ist(2026, 12, 18, 9), amount: 900 }] })!);
   // Same daily budget (set by what was spent before today)...
   assert.equal(calm.cells[0].value, heavy.cells[0].value);
-  // ...but overspending today lowers what each later day gets.
-  assert.notEqual(calm.cells[1].value, heavy.cells[1].value);
+  // ...but spending today lowers what each later day gets: (15000-8300)/13 -> 510, (15000-9100)/13 -> 450.
+  assert.equal(calm.cells[1].value, '₹510 a day');
+  assert.equal(heavy.cells[1].value, '₹450 a day');
   const earlier = heroCopy(computeBudget({ ...base, spends: [{ at: ist(2026, 12, 10), amount: 9500 }] })!);
   // Spending more on earlier days lowers the daily budget.
   assert.notEqual(earlier.cells[0].value, calm.cells[0].value);
+});
+
+test('heroCopy: from tomorrow moves with spending even while today is under budget', () => {
+  const base = { monthly: 15000, startDay: 1 };
+  const before = [{ at: ist(2026, 12, 5), amount: 8200 }];
+  const morning = heroCopy(computeBudget({ ...base, now: ist(2026, 12, 18, 8), spends: before })!);
+  const evening = heroCopy(
+    computeBudget({ ...base, now: ist(2026, 12, 18, 21), spends: [...before, { at: ist(2026, 12, 18, 13), amount: 120 }] })!,
+  );
+  // Daily budget is set by earlier days only: 6800 / 14 -> 480 both times.
+  assert.equal(morning.cells[0].value, '₹480');
+  assert.equal(evening.cells[0].value, '₹480');
+  // From tomorrow follows today's spending: 6800 / 13 -> 520, then 6680 / 13 -> 510.
+  assert.equal(morning.cells[1].value, '₹520 a day');
+  assert.equal(evening.cells[1].value, '₹510 a day');
+  // And it is not just a copy of the daily budget.
+  assert.notEqual(morning.cells[1].value, `${morning.cells[0].value} a day`);
+});
+
+test('heroCopy: sub-line says only "Keep today under" when using the rest of today would not change the days after', () => {
+  // 1 Dec, 31 days: allowance 10000/31 = 322.58 -> 320; 300 spent leaves 22.58 -> 20.
+  // From tomorrow 9700/30 = 323.3 -> 320; if all used (10000 - 322.58)/30 = 322.58 -> 320. Same figure.
+  const c = heroCopy(
+    computeBudget({ monthly: 10000, startDay: 1, now: ist(2026, 12, 1, 20), spends: [{ at: ist(2026, 12, 1, 9), amount: 300 }] })!,
+  );
+  assert.equal(c.primary, '₹20 left today');
+  assert.equal(c.sub, 'Keep today under ₹20.');
+  assert.deepEqual(c.cells[1], { label: 'From tomorrow', value: '₹320 a day', highlight: true });
 });

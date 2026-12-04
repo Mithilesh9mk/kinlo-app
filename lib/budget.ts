@@ -466,12 +466,13 @@ export function heroCopy(n: BudgetNumbers): HeroCopy {
   // Daily budget = today's whole allowance, fixed for the day. The big line is what is left of it.
   // Both daily numbers are recomputed from real spending: the daily budget from
   // everything spent before today, "from tomorrow" from everything spent up to
-  // now. Spend more today and tomorrow's amount drops; spend less and it rises.
+  // now. Every rupee spent today lowers "from tomorrow"; spending less keeps it higher.
   const spentCells = (): HeroCopy['cells'] => [
     { label: 'Daily budget', value: rupees(n.dailyAllowance), highlight: true },
     {
       label: 'From tomorrow',
-      value: n.isLastDay ? 'Fresh month' : `${rupees(tomorrowFloor(n) ?? 0)} a day`,
+      // n.tomorrow: what is left after everything spent so far, today included, per day after today.
+      value: n.isLastDay ? 'Fresh month' : `${rupees(n.tomorrow ?? 0)} a day`,
       highlight: true,
     },
     { label: 'Left this month', value: rupees(leftThisMonth) },
@@ -505,7 +506,11 @@ export function heroCopy(n: BudgetNumbers): HeroCopy {
     caption = spentCaption;
   } else {
     primary = `${rupees(n.leftToday)} left today`;
-    sub = `Keep today under ${rupees(n.leftToday)} and tomorrow gets at least ${rupees(tomorrowFloor(n) ?? 0)}.`;
+    // The cell shows tomorrow as things stand; this line says what using the rest of today does to it.
+    const ifAllUsed = tomorrowFloor(n) ?? 0;
+    sub = ifAllUsed < (n.tomorrow ?? 0)
+      ? `Use all ${rupees(n.leftToday)} today and the days after drop to ${rupees(ifAllUsed)} a day.`
+      : `Keep today under ${rupees(n.leftToday)}.`;
     cells = spentCells();
     caption = spentCaption;
   }
