@@ -6,6 +6,8 @@ import { AnimatedPressable } from './AnimatedPressable';
 import { SmsDeclarationSheet } from './SmsDeclarationSheet';
 import { useSmsCapture } from '../hooks/useSmsCapture';
 import { hideOffer } from '../lib/sms/store';
+import { setAutoAdd } from '../lib/sms/actions';
+import { useAlert } from './AppAlert';
 
 /**
  * Personal Spending, under the budget: either the one-time offer to turn on
@@ -15,31 +17,68 @@ import { hideOffer } from '../lib/sms/store';
 export function SmsPaymentsBlock() {
   const router = useRouter();
   const sms = useSmsCapture({ scan: true });
+  const { showAlert } = useAlert();
   const [sheet, setSheet] = useState(false);
 
   if (sms.status === 'unavailable') return null;
 
   const goToPayments = () => router.push('/finance/payments' as any);
 
+  const toggleAuto = () => {
+    if (!sms.uid) return;
+    const uid = sms.uid;
+    if (sms.autoOn) {
+      setAutoAdd(uid, false).then(() => sms.refresh());
+      return;
+    }
+    showAlert(
+      'Add payments automatically?',
+      'From now on, new bank payments are added to your personal spending and budget without asking. Payments already waiting stay for you to review. You can remove any of them later, and turn this off any time.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Turn on', onPress: () => setAutoAdd(uid, true).then(() => sms.refresh()) },
+      ],
+    );
+  };
+
   return (
     <>
       {sms.status === 'on' ? (
-        sms.waiting > 0 ? (
+        <>
+          {sms.waiting > 0 || sms.autoCount > 0 ? (
+            <AnimatedPressable
+              onPress={goToPayments}
+              accessibilityRole="button"
+              accessibilityLabel={`Payments to add, ${sms.waiting} waiting, ${sms.autoCount} added automatically`}
+              className="flex-row items-center justify-between rounded-2xl px-4 py-3 mb-3 bg-secondary-container"
+            >
+              <View className="flex-row items-center flex-1">
+                <MaterialIcons name="sms" size={20} color="#004c22" />
+                <Text className="text-sm font-semibold text-primary ml-3">
+                  {sms.waiting > 0 ? `Payments to add (${sms.waiting})` : `Added automatically (${sms.autoCount})`}
+                </Text>
+              </View>
+              <MaterialIcons name="chevron-right" size={22} color="#004c22" />
+            </AnimatedPressable>
+          ) : null}
           <AnimatedPressable
-            onPress={goToPayments}
-            accessibilityRole="button"
-            accessibilityLabel={`Payments to add, ${sms.waiting} waiting`}
-            className="flex-row items-center justify-between rounded-2xl px-4 py-3 mb-5 bg-secondary-container"
+            onPress={toggleAuto}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: sms.autoOn }}
+            accessibilityLabel="Add payments automatically"
+            className="flex-row items-center justify-between rounded-2xl px-4 py-3 mb-5 bg-surface-container"
           >
-            <View className="flex-row items-center flex-1">
-              <MaterialIcons name="sms" size={20} color="#004c22" />
-              <Text className="text-sm font-semibold text-primary ml-3">
-                Payments to add ({sms.waiting})
+            <View className="flex-1 pr-3">
+              <Text className="text-sm font-semibold text-on-surface">Add payments automatically</Text>
+              <Text className="text-xs text-on-surface-variant mt-0.5">
+                {sms.autoOn ? 'New payments are added for you. Remove any you do not want.' : 'Off: you confirm each payment with a tap.'}
               </Text>
             </View>
-            <MaterialIcons name="chevron-right" size={22} color="#004c22" />
+            <View className={`w-12 h-6 rounded-full p-1 flex-row items-center ${sms.autoOn ? 'bg-primary justify-end' : 'bg-outline-variant/60 justify-start'}`}>
+              <View className="w-4 h-4 bg-white rounded-full shadow-sm" />
+            </View>
           </AnimatedPressable>
-        ) : null
+        </>
       ) : sms.status === 'needs_permission' || !sms.offerHidden ? (
         <View className="rounded-2xl p-4 mb-5 bg-surface-container">
           <Text className="text-base font-semibold text-on-surface">Catch UPI payments automatically</Text>

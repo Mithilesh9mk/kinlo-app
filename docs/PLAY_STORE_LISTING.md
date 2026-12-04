@@ -72,7 +72,7 @@ Kinlo helps you stay inside a monthly budget and share costs with friends.
 STAY INSIDE YOUR BUDGET
 • Set a monthly budget and see what you can spend today and tomorrow.
 • Your share of split bills counts too, so the number is honest.
-• Optional on Android: Kinlo reads your bank debit messages on your phone and suggests expenses. You confirm each one with a tap. Messages never leave your phone; only payments you add are saved. Turn it off any time in Profile.
+• Optional on Android: Kinlo reads your bank debit messages on your phone and suggests expenses. You confirm each one with a tap, or choose to add them automatically. Messages never leave your phone; only payments you add are saved. Turn it off any time in Profile.
 
 (Then the existing SPLIT WITH PEOPLE, TRACK YOUR OWN SPENDING and STAY ON TOP OF IT blocks.)
 

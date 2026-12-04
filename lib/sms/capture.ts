@@ -3,6 +3,7 @@ import { isSmsCaptureAvailable, readPaymentMessages, revokeSmsPermissionOnClose 
 import { parsePaymentSmsList } from './parse';
 import { dedupePayments } from './dedupe';
 import { addScanned } from './storeCore';
+import { autoAddNew } from './actions';
 import {
   clearSmsData,
   getCheckpoint,
@@ -77,6 +78,7 @@ async function runScan(uid: string, now: number): Promise<number> {
     const { state: next, added } = addScanned(state, parsed, now);
     await saveSmsState(uid, next);
     await setCheckpoint(uid, now);
+    await autoAddNew(uid);
     return added;
   } catch {
     return 0;

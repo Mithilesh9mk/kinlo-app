@@ -32,6 +32,8 @@ import { withOfflineFallback } from '../../lib/offlineCache';
 import { OfflineBanner } from '../../components/OfflineBanner';
 import { BudgetBlock } from '../../components/BudgetBlock';
 import { SmsPaymentsBlock } from '../../components/SmsPaymentsBlock';
+import { getCurrentUserId } from '../../lib/currentUser';
+import { loadAuto } from '../../lib/sms/store';
 
 const AUTO_SCAN_KEY = 'kinlo.finance.autoScan.v1';
 
@@ -153,6 +155,11 @@ export default function FinanceHomeScreen() {
   const { showAlert } = useAlert();
 
   const [rows, setRows] = useState<PersonalTransaction[]>([]);
+  // Payment codes of expenses Kinlo added automatically, for the small label on the list.
+  const [autoIds, setAutoIds] = useState<Set<string>>(new Set());
+  useFocusEffect(useCallback(() => {
+    getCurrentUserId().then((id) => (id ? loadAuto(id) : null)).then((a) => setAutoIds(new Set((a?.items ?? []).map((i) => i.id)))).catch(() => {});
+  }, []));
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [cachedAt, setCachedAt] = useState<string | null>(null);
   // True once any load has succeeded; a later failure then keeps the rows.
@@ -799,6 +806,7 @@ export default function FinanceHomeScreen() {
                             </Text>
                             <Text className="text-xs text-on-surface-variant mt-0.5">
                               {new Date(row.occurredAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                              {row.sourceRef && autoIds.has(row.sourceRef) ? '  •  Added automatically' : ''}
                               {unverified && '  •  '}
                               {unverified && <Text className="text-amber-600 font-bold">Unverified</Text>}
                             </Text>

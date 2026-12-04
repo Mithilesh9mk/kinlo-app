@@ -9,13 +9,15 @@ import { useAlert } from '../../components/AppAlert';
 import { categoryMeta } from '../../lib/categories';
 import { formatINR, tabularNums } from '../../lib/format';
 import { getCurrentUserId } from '../../lib/currentUser';
-import { loadSmsState } from '../../lib/sms/store';
+import { loadAuto, loadSmsState } from '../../lib/sms/store';
+import type { AutoItem } from '../../lib/sms/autoCore';
 import { Suggestion, setSplitAttempt, waitingSuggestions } from '../../lib/sms/storeCore';
 import { saveSmsState } from '../../lib/sms/store';
 import { MatchRecord, findLikelyMatch, findMatchSavedSince } from '../../lib/sms/match';
 import { fetchMatchRecords } from '../../lib/sms/matchData';
 import {
   addAllAsMine,
+  removeAutoAdded,
   addSuggestionAsMine,
   undoBatch,
   markAddedWithoutSaving,
@@ -40,6 +42,7 @@ export default function PaymentsToAddScreen() {
   const [uid, setUid] = useState<string | null>(null);
   const [items, setItems] = useState<Suggestion[] | null>(null);
   const [records, setRecords] = useState<MatchRecord[]>([]);
+  const [autoItems, setAutoItems] = useState<AutoItem[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   // True when the check for payments already in Kinlo could not run (offline).
   const [matchUnknown, setMatchUnknown] = useState(false);
@@ -53,6 +56,7 @@ export default function PaymentsToAddScreen() {
       setItems([]);
       return;
     }
+    setAutoItems((await loadAuto(id)).items);
     let state = await loadSmsState(id);
     let waiting = waitingSuggestions(state);
     if (waiting.length > 0) {
@@ -200,6 +204,18 @@ export default function PaymentsToAddScreen() {
     );
   };
 
+  const removeAuto = (a: AutoItem) => {
+    if (!uid || busy) return;
+    showAlert(
+      'Remove this expense?',
+      `${formatINR(a.amount)}${a.payee ? ` to ${a.payee}` : ''} is taken out of your personal spending and budget, and Kinlo will not suggest it again.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Remove', style: 'destructive', onPress: () => guard(a.id, async () => { await removeAutoAdded(uid, a.id, a.txId); showToast('Removed'); }) },
+      ],
+    );
+  };
+
   const onUndo = async () => {
     if (!undo) return;
     const u = undo;
@@ -241,7 +257,7 @@ export default function PaymentsToAddScreen() {
             <Text className="text-white text-sm font-semibold" style={tabularNums}>{formatINR(eligibleTotal)}</Text>
           </AnimatedPressable>
         ) : null}
-        {items === null ? null : items.length === 0 ? (
+        {items === null ? null : items.length === 0 && autoItems.length === 0 ? (
           <View className="items-center py-16">
             <MaterialIcons name="check-circle" size={40} color="#004c22" />
             <Text className="text-lg font-semibold text-on-surface mt-3">All caught up</Text>
@@ -298,6 +314,28 @@ export default function PaymentsToAddScreen() {
             );
           })
         )}
+        {autoItems.length > 0 ? (
+          <View className="mt-4">
+            <Text className="text-base font-semibold text-on-surface mb-2">Added automatically ({autoItems.length})</Text>
+            {autoItems.map((a) => (
+              <View key={a.id} className="bg-white rounded-2xl mb-2 px-4 py-3 flex-row items-center justify-between" style={{ opacity: busy === a.id ? 0.6 : 1 }}>
+                <View className="flex-1 pr-3">
+                  <Text numberOfLines={1} className="text-sm font-semibold text-on-surface">{a.payee || 'Payment'}</Text>
+                  <Text className="text-xs text-on-surface-variant">{whenLabel(a.occurredAt)}, {formatINR(a.amount)}</Text>
+                </View>
+                <AnimatedPressable
+                  onPress={() => removeAuto(a)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove ${formatINR(a.amount)} expense`}
+                  className="px-4 py-2 rounded-full"
+                  style={{ backgroundColor: '#f0eee9' }}
+                >
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#1c1c19' }}>Remove</Text>
+                </AnimatedPressable>
+              </View>
+            ))}
+          </View>
+        ) : null}
         <Text className="text-xs text-on-surface-variant text-center mt-4">
           Read on your phone. Only payments you add are saved.
         </Text>

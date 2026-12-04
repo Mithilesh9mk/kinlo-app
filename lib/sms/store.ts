@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AutoState, emptyAuto, pruneAuto, turnAutoOff } from './autoCore';
 import {
   PayeeCategories,
   SmsState,
@@ -20,6 +21,7 @@ const key = {
   state: (uid: string) => `kinlo.sms.suggestions.v1.${uid}`,
   payees: (uid: string) => `kinlo.sms.payeeCategory.${uid}`,
   offerHiddenUntil: (uid: string) => `kinlo.sms.offerHiddenUntil.${uid}`,
+  auto: (uid: string) => `kinlo.sms.autoAdd.v1.${uid}`,
 };
 
 export interface ConsentRecord {
@@ -95,11 +97,23 @@ export function hideOffer(uid: string, now: number = Date.now()): Promise<void> 
   return writeJson(key.offerHiddenUntil(uid), { until: now + 30 * 86_400_000 });
 }
 
+export async function loadAuto(uid: string, now: number = Date.now()): Promise<AutoState> {
+  const stored = await readJson<AutoState>(key.auto(uid));
+  if (!stored || !Array.isArray(stored.items)) return emptyAuto();
+  return pruneAuto(stored, now);
+}
+
+export function saveAuto(uid: string, state: AutoState): Promise<void> {
+  return writeJson(key.auto(uid), state);
+}
+
 /**
  * Turning capture off: forgets suggestions, the checkpoint, the payee memory
  * and the consent. The offer-hidden marker stays so the card does not nag.
  */
 export async function clearSmsData(uid: string): Promise<void> {
+  // Auto-add goes off with capture, but the list of what it added stays so the user can still review and remove those.
+  await saveAuto(uid, turnAutoOff(await loadAuto(uid)));
   try {
     await AsyncStorage.multiRemove([key.state(uid), key.checkpoint(uid), key.payees(uid), key.consent(uid)]);
   } catch (e) {
