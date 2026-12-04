@@ -270,7 +270,7 @@ export default function MonthlyBudgetScreen() {
 
         <View className="px-5 pt-3">
           {/* Where the month stands */}
-          <Text className="text-xs font-semibold text-on-surface-variant">{periodLabel(period)}</Text>
+          <Text className="text-xs font-semibold text-on-surface-variant">{`${periodLabel(period)}, ${period.daysLeft} ${dayWord(period.daysLeft)} left`}</Text>
           <View className="flex-row items-baseline flex-wrap mt-1">
             <Text style={[{ fontSize: 26, fontWeight: '800', color: '#1c1c19' }, tabularNums]}>{rupees(spentTotal)}</Text>
             <Text style={{ fontSize: 13, color: '#404940', marginLeft: 6 }}>of {rupees(monthly)}</Text>
@@ -306,12 +306,12 @@ export default function MonthlyBudgetScreen() {
 
           {!isOverMonth && (
             <View className="flex-row gap-2 mt-5 mb-5">
+              <KpiCard label="Daily budget" value={rupees(numbers.dailyAllowance)} />
               <KpiCard label="Left today" value={rupees(numbers.leftToday)} />
               <KpiCard
                 label="Tomorrow"
                 value={numbers.isLastDay ? 'Fresh month' : `${rupees(tomorrowFloor(numbers) ?? 0)}+`}
               />
-              <KpiCard label="Days left" value={String(period.daysLeft)} />
             </View>
           )}
 
