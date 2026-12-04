@@ -3,6 +3,18 @@
 Preview updates published with EAS Update. Newest first. Production has never received one of these.
 
 
+## 2026-12-04: "Thinking of spending something today?" card with Calculate, below At this pace (PR #63)
+
+- Update group: `eab54411-7159-4009-bd53-c5c8302b61fc`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/eab54411-7159-4009-bd53-c5c8302b61fc))
+- Channel/branch: `preview`, platform android, runtime `2e1dcc0aaeee21cd07d3ac0df696b1ac835808ac` (SMS preview APK; fingerprint checked before publish).
+- Built from master commit `f416db2` in a temporary LF clone (deleted after), with `KINLO_SMS=1` and the full `app.json`. 305 tests passed (7 todo) and `tsc` was clean.
+- Rollback target: `0b2a3ff1-85aa-45b9-b6d4-51698a518c71` (PRs #60, #62 live From tomorrow).
+
+```powershell
+npx eas-cli update:republish --group 0b2a3ff1-85aa-45b9-b6d4-51698a518c71 --destination-branch preview --non-interactive
+```
+
 ## 2026-12-04: Live daily budget and From tomorrow on the card and budget page (PRs #60, #62)
 
 - Update group: `0b2a3ff1-85aa-45b9-b6d4-51698a518c71`
