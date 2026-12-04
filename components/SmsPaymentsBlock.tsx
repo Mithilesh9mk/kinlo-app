@@ -15,11 +15,11 @@ import { formatINR } from '../lib/format';
  */
 export function SmsPaymentsBlock({
   sms,
-  hideWaitingRow = false,
+  hidePaymentRows = false,
 }: {
   sms: ReturnType<typeof useSmsCapture>;
-  /** True when the budget card already shows the waiting payments. */
-  hideWaitingRow?: boolean;
+  /** True when the budget hero card already shows the payments (banner and row both hidden). */
+  hidePaymentRows?: boolean;
 }) {
   const router = useRouter();
   const [sheet, setSheet] = useState(false);
@@ -32,7 +32,7 @@ export function SmsPaymentsBlock({
     <>
       {sms.status === 'on' ? (
         <>
-          {sms.unseen.count > 0 ? (
+          {!hidePaymentRows && sms.unseen.count > 0 ? (
             <View className="flex-row items-center rounded-2xl px-4 py-3 mb-3 bg-secondary-container">
               <AnimatedPressable
                 onPress={() => {
@@ -61,7 +61,7 @@ export function SmsPaymentsBlock({
               </AnimatedPressable>
             </View>
           ) : null}
-          {!hideWaitingRow && (sms.waiting > 0 || sms.autoCount > 0) ? (
+          {!hidePaymentRows && (sms.waiting > 0 || sms.autoCount > 0) ? (
             <AnimatedPressable
               onPress={goToPayments}
               accessibilityRole="button"

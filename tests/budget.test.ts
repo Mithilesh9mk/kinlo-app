@@ -23,6 +23,7 @@ import {
   projection,
   dailyTotals,
   categoryTotals,
+  heroCopy,
 } from '../lib/budget';
 
 // IST noon on a given date, as an instant.
@@ -494,4 +495,125 @@ test('categoryTotals: empty input, bad amounts ignored, input not mutated', () =
   const before = structuredClone(input);
   assert.deepEqual(categoryTotals(input), [{ category: 'food', total: 120, count: 1 }]);
   assert.deepEqual(input, before);
+});
+
+// ---------------------------------------------------------------------------
+// heroCopy: the Home hero card's words
+// ---------------------------------------------------------------------------
+
+test('heroCopy: worked check, 18 Dec with 8200 before today and 120 today', () => {
+  const c = heroCopy(
+    computeBudget({
+      monthly: 15000,
+      startDay: 1,
+      now: ist(2026, 12, 18),
+      spends: [
+        { at: ist(2026, 12, 5), amount: 8200 },
+        { at: ist(2026, 12, 18, 9), amount: 120 },
+      ],
+    })!,
+  );
+  assert.equal(c.kicker, 'December budget');
+  assert.equal(c.primary, '₹360 left today');
+  assert.equal(c.sub, 'Keep today under ₹360 and tomorrow gets at least ₹480.');
+  assert.deepEqual(c.cells, [
+    { label: 'Left this month', value: '₹6,680' },
+    { label: 'Days left', value: '14' },
+  ]);
+  assert.equal(c.caption, '₹8,320 of ₹15,000 spent');
+  assert.equal(
+    c.a11y,
+    'December budget. ₹360 left today. Keep today under ₹360 and tomorrow gets at least ₹480. Left this month ₹6,680. Days left 14. ₹8,320 of ₹15,000 spent. Opens monthly budget details.',
+  );
+});
+
+test('heroCopy: today is done mid-month', () => {
+  const c = heroCopy(
+    computeBudget({
+      monthly: 10000,
+      startDay: 1,
+      now: ist(2026, 12, 10),
+      spends: [
+        { at: ist(2026, 12, 2), amount: 1000 },
+        { at: ist(2026, 12, 10, 9), amount: 2000 },
+      ],
+    })!,
+  );
+  assert.equal(c.primary, "Today's done");
+  assert.equal(c.sub, "You used today's ₹400. Tomorrow gets ₹330.");
+  assert.deepEqual(c.cells, [
+    { label: 'Left this month', value: '₹7,000' },
+    { label: 'Days left', value: '22' },
+  ]);
+  assert.equal(c.caption, '₹3,000 of ₹10,000 spent');
+});
+
+test('heroCopy: today is done on the last day', () => {
+  const c = heroCopy(
+    computeBudget({
+      monthly: 10000,
+      startDay: 1,
+      now: ist(2026, 12, 31),
+      spends: [
+        { at: ist(2026, 12, 1), amount: 9000 },
+        { at: ist(2026, 12, 31, 9), amount: 1000 },
+      ],
+    })!,
+  );
+  assert.equal(c.primary, "Today's done");
+  assert.equal(c.sub, "You used today's ₹1,000. Tomorrow starts a fresh month.");
+  assert.equal(c.caption, '₹10,000 of ₹10,000 spent');
+});
+
+test('heroCopy: normal last day of the period', () => {
+  const c = heroCopy(
+    computeBudget({
+      monthly: 10000,
+      startDay: 1,
+      now: ist(2026, 12, 31),
+      spends: [{ at: ist(2026, 12, 1), amount: 5000 }],
+    })!,
+  );
+  assert.equal(c.primary, '₹5,000 left today');
+  assert.equal(c.sub, 'Keep today under ₹5,000. Tomorrow starts a fresh month.');
+  assert.deepEqual(c.cells[1], { label: 'Days left', value: '1' });
+});
+
+test('heroCopy: over the monthly budget', () => {
+  const c = heroCopy(
+    computeBudget({
+      monthly: 10000,
+      startDay: 1,
+      now: ist(2026, 12, 20),
+      spends: [{ at: ist(2026, 12, 3), amount: 10750 }],
+    })!,
+  );
+  assert.equal(c.primary, '₹750 over this month');
+  assert.equal(c.sub, 'Resets on the 1st.');
+  assert.deepEqual(c.cells, [
+    { label: 'Spent', value: '₹10,750' },
+    { label: 'Days left', value: '12' },
+  ]);
+  assert.equal(c.caption, '₹10,000 budget');
+});
+
+test('heroCopy: start day 15 names the month the period starts in', () => {
+  // Period 15 Dec 2026 to 14 Jan 2027: the kicker follows the start, not 5 Jan.
+  const c = heroCopy(
+    computeBudget({
+      monthly: 10000,
+      startDay: 15,
+      now: ist(2027, 1, 5),
+      spends: [{ at: ist(2026, 12, 20), amount: 10500 }],
+    })!,
+  );
+  assert.equal(c.kicker, 'December budget');
+  assert.equal(c.primary, '₹500 over this month');
+  assert.equal(c.sub, 'Resets on the 15th.');
+});
+
+test('heroCopy: a11y string contains the primary line', () => {
+  const c = heroCopy(computeBudget({ monthly: 10000, startDay: 1, now: ist(2026, 12, 19), spends: [] })!);
+  assert.ok(c.a11y.includes(c.primary));
+  assert.ok(c.a11y.endsWith('Opens monthly budget details.'));
 });
