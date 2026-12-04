@@ -4,6 +4,7 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
+import { SkeletonCard } from '../../components/Skeleton';
 import { useToast } from '../../components/Toast';
 import { useAlert } from '../../components/AppAlert';
 import { categoryMeta } from '../../lib/categories';
@@ -46,6 +47,8 @@ export default function PaymentsToAddScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   // True when the check for payments already in Kinlo could not run (offline).
   const [matchUnknown, setMatchUnknown] = useState(false);
+  // True when the list could not be read, so we never say "All caught up" by mistake.
+  const [loadFailed, setLoadFailed] = useState(false);
   const [undo, setUndo] = useState<Undo | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -83,12 +86,20 @@ export default function PaymentsToAddScreen() {
       }
     }
     setItems(waiting);
+    setLoadFailed(false);
   }, []);
+
+  const load = useCallback(() => {
+    reload().catch(() => {
+      setLoadFailed(true);
+      setItems((cur) => cur ?? []);
+    });
+  }, [reload]);
 
   useFocusEffect(
     useCallback(() => {
-      reload().catch(() => setItems((cur) => cur ?? []));
-    }, [reload]),
+      load();
+    }, [load]),
   );
 
   const showUndo = (u: Undo) => {
@@ -245,19 +256,28 @@ export default function PaymentsToAddScreen() {
       </View>
 
       <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40 }}>
-        {items !== null && eligible.length >= 2 ? (
-          <AnimatedPressable
-            onPress={addAll}
-            accessibilityRole="button"
-            accessibilityLabel={`Add all ${eligible.length} as mine`}
-            className="flex-row items-center justify-between rounded-2xl px-4 py-3 mb-4 bg-primary"
-            style={{ opacity: busy ? 0.6 : 1 }}
-          >
-            <Text className="text-white text-base font-semibold">Add all as mine ({eligible.length})</Text>
-            <Text className="text-white text-sm font-semibold" style={tabularNums}>{formatINR(eligibleTotal)}</Text>
-          </AnimatedPressable>
-        ) : null}
-        {items === null ? null : items.length === 0 && autoItems.length === 0 ? (
+        {items === null ? (
+          <View>
+            <SkeletonCard height={120} style={{ marginBottom: 12 }} />
+            <SkeletonCard height={120} style={{ marginBottom: 12 }} />
+            <SkeletonCard height={120} />
+          </View>
+        ) : loadFailed && items.length === 0 ? (
+          <View className="items-center py-16">
+            <MaterialIcons name="error-outline" size={40} color="#d97706" />
+            <Text className="text-lg font-semibold text-on-surface mt-3">Couldn't load payments</Text>
+            <Text className="text-sm text-on-surface-variant mt-1 text-center">Check your connection and try again.</Text>
+            <AnimatedPressable
+              onPress={load}
+              accessibilityRole="button"
+              accessibilityLabel="Retry"
+              className="items-center justify-center rounded-full px-6 mt-4 bg-primary"
+              style={{ minHeight: 44 }}
+            >
+              <Text className="text-white text-sm font-semibold">Retry</Text>
+            </AnimatedPressable>
+          </View>
+        ) : items.length === 0 && autoItems.length === 0 ? (
           <View className="items-center py-16">
             <MaterialIcons name="check-circle" size={40} color="#004c22" />
             <Text className="text-lg font-semibold text-on-surface mt-3">All caught up</Text>
@@ -288,7 +308,7 @@ export default function PaymentsToAddScreen() {
                           {s.payee || 'Payment'}
                         </Text>
                         <Text className="text-xs text-on-surface-variant">
-                          {whenLabel(s.occurredAt)}{s.bank ? `, ${s.bank}` : ''}
+                          {s.suggestedCategory ? `${cat.label}, ` : ''}{whenLabel(s.occurredAt)}{s.bank ? `, ${s.bank}` : ''}
                         </Text>
                       </View>
                     </View>
@@ -302,18 +322,31 @@ export default function PaymentsToAddScreen() {
                     </Text>
                   ) : null}
                 </AnimatedPressable>
-                <View className="flex-row flex-wrap px-3 pb-3" style={{ gap: 8 }}>
+                <View className="flex-row flex-wrap items-center px-3 pb-3" style={{ gap: 8 }}>
                   {match ? (
-                    <Chip label="Already added" onPress={() => alreadyAdded(s)} primary />
+                    <Chip label="Already added" onPress={() => alreadyAdded(s)} kind="primary" />
                   ) : null}
-                  <Chip label="Add as mine" onPress={() => addMine(s)} primary={!match} />
-                  <Chip label="Split" onPress={() => split(s)} />
-                  <Chip label="Not spending" onPress={() => notSpending(s)} />
+                  <Chip label="Add as mine" onPress={() => addMine(s)} kind={match ? 'outline' : 'primary'} />
+                  <Chip label="Split" onPress={() => split(s)} kind="outline" />
+                  <Chip label="Not spending" onPress={() => notSpending(s)} kind="link" />
                 </View>
               </View>
             );
           })
         )}
+        {items !== null && eligible.length >= 2 ? (
+          <AnimatedPressable
+            onPress={addAll}
+            accessibilityRole="button"
+            accessibilityLabel={`Add remaining ${eligible.length} as mine, ${formatINR(eligibleTotal)}`}
+            className="items-center justify-center rounded-full px-4 mt-1 mb-3 border border-primary"
+            style={{ minHeight: 44, opacity: busy ? 0.6 : 1 }}
+          >
+            <Text className="text-primary text-sm font-semibold" style={tabularNums}>
+              {`Add remaining ${eligible.length} as mine, ${formatINR(eligibleTotal)}`}
+            </Text>
+          </AnimatedPressable>
+        ) : null}
         {autoItems.length > 0 ? (
           <View className="mt-4">
             <Text className="text-base font-semibold text-on-surface mb-2">Added automatically ({autoItems.length})</Text>
@@ -356,16 +389,25 @@ export default function PaymentsToAddScreen() {
   );
 }
 
-function Chip({ label, onPress, primary }: { label: string; onPress: () => void; primary?: boolean }) {
+type ChipKind = 'primary' | 'outline' | 'link';
+
+function Chip({ label, onPress, kind }: { label: string; onPress: () => void; kind: ChipKind }) {
+  const pill = kind !== 'link';
   return (
     <AnimatedPressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      className="px-4 py-2 rounded-full"
-      style={primary ? { backgroundColor: '#004c22' } : { backgroundColor: '#f0eee9' }}
+      className={`items-center justify-center ${pill ? 'px-4 rounded-full' : 'px-2'}`}
+      style={[
+        { minHeight: 44 },
+        kind === 'primary' ? { backgroundColor: '#004c22' } : null,
+        kind === 'outline' ? { borderWidth: 1, borderColor: '#004c22' } : null,
+      ]}
     >
-      <Text style={{ fontSize: 13, fontWeight: '600', color: primary ? '#fff' : '#1c1c19' }}>{label}</Text>
+      <Text style={{ fontSize: 13, fontWeight: '600', color: kind === 'primary' ? '#fff' : kind === 'outline' ? '#004c22' : '#40493f' }}>
+        {label}
+      </Text>
     </AnimatedPressable>
   );
 }
