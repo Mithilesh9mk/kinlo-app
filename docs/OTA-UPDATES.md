@@ -3,6 +3,19 @@
 Preview updates published with EAS Update. Newest first. Production has never received one of these.
 
 
+## 2026-12-04: Monthly budget in Personal Spending (PRs #37, #38, #39, #41)
+
+- Update group: `137c92c1-ffbf-4c3a-9686-0cdf48f0cf85`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/137c92c1-ffbf-4c3a-9686-0cdf48f0cf85))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0` (fingerprint checked). JS only, no native changes.
+- Built from master commit `4042f12` in a temporary LF clone (deleted after), with the usual publish-only `app.json` omission. 185 tests passed (7 todo) and `tsc` was clean.
+- Database: migration 0076 was already applied to the live Kinlo database before this publish.
+- Rollback target: `a8a7ff86-2c13-4865-9058-22d23298cb2f` (PR #33 tab bar above the navigation bar).
+
+```powershell
+npx eas-cli update:republish --group a8a7ff86-2c13-4865-9058-22d23298cb2f --destination-branch preview --non-interactive
+```
+
 ## 2026-12-02: Tab bar lifted above the phone's navigation bar (PR #33)
 
 - Update group: `a8a7ff86-2c13-4865-9058-22d23298cb2f`
