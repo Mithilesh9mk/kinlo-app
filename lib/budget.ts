@@ -1,0 +1,320 @@
+import { formatINR } from './format';
+
+/**
+ * Monthly budget maths. Pure functions only: no network, no storage, no React.
+ * The data layer (lib/budgets.ts) and every screen read their numbers from
+ * here, so Home, the Budget screen and Insights can never disagree.
+ *
+ * WHAT COUNTS
+ *
+ * The caller passes the "counted" spends: confirmed personal expenses plus the
+ * user's OWN share of split expenses (the Insights "Overall" scope in
+ * lib/analytics.ts). Settlements, voided rows and waiting SMS suggestions are
+ * never passed in.
+ *
+ * DAYS ARE INDIAN DAYS
+ *
+ * A budget day runs midnight to midnight in Asia/Kolkata (UTC+5:30, no daylight
+ * saving), whatever the phone's own time zone says, so a 11:50 PM payment never
+ * lands on tomorrow's number. All the date work below is on whole IST days.
+ *
+ * THE DAILY NUMBER
+ *
+ * B = monthly budget, S = start day (1 to 28), today's IST day inside the
+ * period [start, end] where start is the latest day-S on or before today and
+ * end is the day before the next day-S.
+ *
+ *   daysLeft       = days from today to end, today included
+ *   spentBefore    = counted spend in the period on days before today
+ *   spentToday     = counted spend today
+ *   allowance      = max(0, (B - spentBefore) / daysLeft)
+ *   leftToday      = floor10(allowance - spentToday), never below 0
+ *   tomorrow       = floor10(max(0, (B - spent so far) / (daysLeft - 1)))
+ *
+ * The number is recomputed from what is really left, so one big day spreads
+ * over the rest of the month and overspending today simply lowers tomorrow.
+ */
+
+const DAY_MS = 86_400_000;
+const IST_OFFSET_MS = 19_800_000; // 5h30m
+
+/** A counted spend. `at` is the moment of the expense (ISO string, Date or ms). */
+export interface BudgetSpend {
+  at: string | number | Date;
+  amount: number;
+}
+
+export interface BudgetPeriod {
+  /** Whole IST day numbers (days since 1970-01-01 IST). `end` is the last day, inclusive. */
+  startDay: number;
+  endDay: number;
+  todayDay: number;
+  /** Days from today to the end of the period, today included. Always >= 1. */
+  daysLeft: number;
+  /** Total days in the period. */
+  daysTotal: number;
+  /** The IST day the next period begins, as a day of month (1 to 28). */
+  nextStartDayOfMonth: number;
+}
+
+export interface BudgetNumbers {
+  monthly: number;
+  period: BudgetPeriod;
+  spentBefore: number;
+  spentToday: number;
+  /** Spend dated after today but still inside the period. */
+  spentLater: number;
+  /** Everything counted in the period. */
+  spentTotal: number;
+  /** Today's whole allowance, rounded down to Rs 10 (before today's spend is taken off). */
+  dailyAllowance: number;
+  /** What is still free to spend today, rounded down to Rs 10. 0 when today is done. */
+  leftToday: number;
+  /** True when today's allowance is used up (or the month is). */
+  todayDone: boolean;
+  /** Tomorrow's allowance, rounded down to Rs 10. null on the last day of the period. */
+  tomorrow: number | null;
+  isLastDay: boolean;
+  /** Amount over the monthly budget, 0 when within it. */
+  overBy: number;
+  isOverMonth: boolean;
+  /** 0 to 1, share of the budget used (capped at 1). */
+  usedFraction: number;
+  /** True from 90% used, the bar turns amber (never red). */
+  nearLimit: boolean;
+  /** True on the first day of a period: Home shows the one-day "New month" line. */
+  isFirstDayOfPeriod: boolean;
+}
+
+export const BUDGET_MAX = 10_000_000;
+export const BUDGET_START_DAYS = 28;
+
+// ---------------------------------------------------------------------------
+// Dates
+// ---------------------------------------------------------------------------
+
+/** Whole IST day number for an instant. */
+export function istDayNumber(at: string | number | Date): number {
+  const ms = at instanceof Date ? at.getTime() : new Date(at).getTime();
+  return Math.floor((ms + IST_OFFSET_MS) / DAY_MS);
+}
+
+function civil(dayNumber: number): { y: number; m: number; d: number } {
+  const dt = new Date(dayNumber * DAY_MS);
+  return { y: dt.getUTCFullYear(), m: dt.getUTCMonth(), d: dt.getUTCDate() };
+}
+
+function dayNumberOf(y: number, m: number, d: number): number {
+  return Math.round(Date.UTC(y, m, d) / DAY_MS);
+}
+
+export function clampStartDay(startDay: number): number {
+  if (!Number.isFinite(startDay)) return 1;
+  return Math.min(BUDGET_START_DAYS, Math.max(1, Math.floor(startDay)));
+}
+
+/** The period that contains `todayDay` for a given start day. */
+export function periodFor(todayDay: number, startDay: number): BudgetPeriod {
+  const s = clampStartDay(startDay);
+  const t = civil(todayDay);
+  const startMonth = t.d >= s ? t.m : t.m - 1;
+  const start = dayNumberOf(t.y, startMonth, s);
+  const nextStart = dayNumberOf(t.y, startMonth + 1, s);
+  return {
+    startDay: start,
+    endDay: nextStart - 1,
+    todayDay,
+    daysLeft: nextStart - todayDay,
+    daysTotal: nextStart - start,
+    nextStartDayOfMonth: s,
+  };
+}
+
+/** The period just before the one containing `todayDay`. */
+export function previousPeriodFor(todayDay: number, startDay: number): BudgetPeriod {
+  const cur = periodFor(todayDay, startDay);
+  return periodFor(cur.startDay - 1, startDay);
+}
+
+/** "1st", "2nd", "3rd", "4th", "11th", "22nd"... */
+export function ordinal(n: number): string {
+  const v = n % 100;
+  if (v >= 11 && v <= 13) return `${n}th`;
+  switch (n % 10) {
+    case 1: return `${n}st`;
+    case 2: return `${n}nd`;
+    case 3: return `${n}rd`;
+    default: return `${n}th`;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Numbers
+// ---------------------------------------------------------------------------
+
+/** Round down to a multiple of 10, tolerating float dust (299.99999 reads as 300). */
+export function floor10(n: number): number {
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.floor((n + 1e-6) / 10) * 10;
+}
+
+/** Round to the nearest 500, used for the "last month you spent" pre-fill. */
+export function roundToNearest500(n: number): number {
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.round(n / 500) * 500;
+}
+
+export function isValidBudgetAmount(n: number): boolean {
+  return Number.isFinite(n) && n > 0 && n <= BUDGET_MAX;
+}
+
+function sumWhere(spends: BudgetSpend[], from: number, to: number): number {
+  let total = 0;
+  for (const s of spends) {
+    const amount = Number(s.amount);
+    if (!Number.isFinite(amount) || amount <= 0) continue;
+    const day = istDayNumber(s.at);
+    if (Number.isNaN(day) || day < from || day > to) continue;
+    total += amount;
+  }
+  return total;
+}
+
+/** Counted spend inside one period (all of it, past and future days). */
+export function spentInPeriod(spends: BudgetSpend[], period: BudgetPeriod): number {
+  return sumWhere(spends, period.startDay, period.endDay);
+}
+
+/**
+ * Everything the Home card, the Budget screen and the setup preview show.
+ * Returns null when there is no usable budget (zero, negative, not a number),
+ * so a bad row can never produce a "NaN left today".
+ */
+export function computeBudget(input: {
+  monthly: number;
+  startDay: number;
+  now: Date | number;
+  spends: BudgetSpend[];
+}): BudgetNumbers | null {
+  const monthly = Number(input.monthly);
+  if (!isValidBudgetAmount(monthly)) return null;
+
+  const todayDay = istDayNumber(input.now);
+  if (Number.isNaN(todayDay)) return null;
+  const period = periodFor(todayDay, input.startDay);
+
+  const spentBefore = sumWhere(input.spends, period.startDay, todayDay - 1);
+  const spentToday = sumWhere(input.spends, todayDay, todayDay);
+  const spentLater = sumWhere(input.spends, todayDay + 1, period.endDay);
+  const spentTotal = spentBefore + spentToday + spentLater;
+
+  const allowance = Math.max(0, (monthly - spentBefore) / period.daysLeft);
+  const leftToday = floor10(allowance - spentToday);
+  const isLastDay = period.daysLeft <= 1;
+  const tomorrow = isLastDay
+    ? null
+    : floor10(Math.max(0, (monthly - spentBefore - spentToday - spentLater) / (period.daysLeft - 1)));
+
+  const overBy = Math.max(0, spentTotal - monthly);
+  const usedFraction = Math.min(1, spentTotal / monthly);
+
+  return {
+    monthly,
+    period,
+    spentBefore,
+    spentToday,
+    spentLater,
+    spentTotal,
+    dailyAllowance: floor10(allowance),
+    leftToday,
+    todayDone: leftToday <= 0,
+    tomorrow,
+    isLastDay,
+    overBy,
+    isOverMonth: spentTotal > monthly,
+    usedFraction,
+    nearLimit: usedFraction >= 0.9,
+    isFirstDayOfPeriod: todayDay === period.startDay,
+  };
+}
+
+/**
+ * Setup preview: "About Rs 330 a day for the 18 days left this month."
+ * `spentSoFar` is what is already counted in the current period, so setting a
+ * budget mid-month uses the same formula as everywhere else.
+ */
+export function perDayPreview(input: {
+  monthly: number;
+  startDay: number;
+  now: Date | number;
+  spentSoFar: number;
+}): { perDay: number; daysLeft: number } | null {
+  const monthly = Number(input.monthly);
+  if (!isValidBudgetAmount(monthly)) return null;
+  const todayDay = istDayNumber(input.now);
+  if (Number.isNaN(todayDay)) return null;
+  const period = periodFor(todayDay, input.startDay);
+  const spent = Number.isFinite(input.spentSoFar) ? Math.max(0, input.spentSoFar) : 0;
+  return {
+    perDay: floor10(Math.max(0, monthly - spent) / period.daysLeft),
+    daysLeft: period.daysLeft,
+  };
+}
+
+/** Total counted spend in the period before the current one (for "Last month you spent"). */
+export function lastPeriodSpend(input: {
+  startDay: number;
+  now: Date | number;
+  spends: BudgetSpend[];
+}): number {
+  const todayDay = istDayNumber(input.now);
+  if (Number.isNaN(todayDay)) return 0;
+  return spentInPeriod(input.spends, previousPeriodFor(todayDay, input.startDay));
+}
+
+// ---------------------------------------------------------------------------
+// Words. One place, so Home, Budget and the screen-reader label say the same.
+// ---------------------------------------------------------------------------
+
+export interface BudgetCopy {
+  /** Big line, "Rs 420 left today". */
+  primary: string;
+  /** Quiet line under it, "Tomorrow about Rs 455". */
+  secondary: string;
+  /** Bar caption, "Rs 6,300 of Rs 10,000, 12 days left". */
+  bar: string;
+  /** Whole card read aloud as one sentence. */
+  a11y: string;
+}
+
+const rupees = (n: number) => formatINR(n, { decimals: 0 });
+
+export function budgetCopy(n: BudgetNumbers): BudgetCopy {
+  const used = `${rupees(Math.min(n.spentTotal, n.monthly))} of ${rupees(n.monthly)}`;
+  const days = `${n.period.daysLeft} ${n.period.daysLeft === 1 ? 'day' : 'days'} left`;
+  const bar = n.isOverMonth ? `${rupees(n.monthly)} budget, ${days}` : `${used}, ${days}`;
+
+  let primary: string;
+  let secondary: string;
+
+  if (n.isOverMonth) {
+    primary = `${rupees(n.overBy)} over this month`;
+    secondary = `Resets on the ${ordinal(n.period.nextStartDayOfMonth)}.`;
+  } else if (n.todayDone) {
+    primary = "Today's done";
+    secondary = n.isLastDay
+      ? `Tomorrow: fresh ${rupees(n.monthly)} month`
+      : `Tomorrow about ${rupees(n.tomorrow ?? 0)}`;
+  } else {
+    primary = `${rupees(n.leftToday)} left today`;
+    secondary = n.isLastDay
+      ? `Tomorrow: fresh ${rupees(n.monthly)} month`
+      : `Tomorrow about ${rupees(n.tomorrow ?? 0)}`;
+  }
+
+  const a11y = n.isOverMonth
+    ? `${primary}. ${secondary} ${bar}.`
+    : `${primary.replace(' left today', ' left to spend today')}. ${secondary}. ${bar}.`;
+
+  return { primary, secondary, bar, a11y };
+}
