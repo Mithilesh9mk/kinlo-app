@@ -462,11 +462,12 @@ export function heroCopy(n: BudgetNumbers): HeroCopy {
   const kicker = `${month} budget`;
   const leftThisMonth = Math.max(0, n.monthly - n.spentTotal);
   const daysLeft = String(n.period.daysLeft);
+  // Daily budget = today's whole allowance, fixed for the day. The big line is what is left of it.
   const spentCells = (): HeroCopy['cells'] => [
+    { label: 'Daily budget', value: rupees(n.dailyAllowance) },
     { label: 'Left this month', value: rupees(leftThisMonth) },
-    { label: 'Days left', value: daysLeft },
   ];
-  const spentCaption = `${rupees(n.spentTotal)} of ${rupees(n.monthly)} spent`;
+  const spentCaption = `${rupees(n.spentTotal)} of ${rupees(n.monthly)} spent, ${daysLeft} ${n.period.daysLeft === 1 ? 'day' : 'days'} left`;
 
   let primary: string;
   let sub: string;
