@@ -194,6 +194,18 @@ npx eas-cli update:republish --group 3f121e7b-ce2a-458b-a41f-cf619a7e1458 --dest
 npx eas-cli update:republish --group 652b100c-92a7-489b-a801-e609c26f6347 --destination-branch preview --non-interactive
 ```
 
+## 2026-12-01: Audit batch A: checklist, Gold coupon path, empty circle, invite dead end, calm milestones (PR #20)
+
+- Update group: `652b100c-92a7-489b-a801-e609c26f6347`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/652b100c-92a7-489b-a801-e609c26f6347))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0`.
+- Built from commit `14e7089` in a temporary worktree (deleted after), with the usual publish-only `app.json` omission. The worktree must have LF line endings: a CRLF checkout changed the fingerprint to `895338de` and would not reach installed phones.
+- Rollback target: `5de2a6c2-d347-402b-b07b-0ac54c0e309d` (PR #16 cumulative).
+
+```powershell
+npx eas-cli update:republish --group 5de2a6c2-d347-402b-b07b-0ac54c0e309d --destination-branch preview --non-interactive
+```
+
 ## 2026-12-01: PR #16 cumulative: Add expense, first run, success actions, Home order, Sprout moods
 
 - Update group: `5de2a6c2-d347-402b-b07b-0ac54c0e309d`
@@ -213,18 +225,6 @@ npx eas-cli update:republish --group 5db4fcc8-9f4f-47eb-a6e5-a8ca33718167 --dest
 - Channel/branch: `preview`, platform android, runtime `95dea4fc...`, which does not match the installed preview APK (`be3b6cf6...`), so no phone loads it.
 - Same commit `0274ecf`, published 1 Dec 12:06 UTC. Republished 7 minutes later with the right runtime as `5de2a6c2` (entry above).
 - No rollback needed.
-
-## 2026-12-01: Audit batch A: checklist, Gold coupon path, empty circle, invite dead end, calm milestones (PR #20)
-
-- Update group: `652b100c-92a7-489b-a801-e609c26f6347`
-  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/652b100c-92a7-489b-a801-e609c26f6347))
-- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0`.
-- Built from commit `14e7089` in a temporary worktree (deleted after), with the usual publish-only `app.json` omission. The worktree must have LF line endings: a CRLF checkout changed the fingerprint to `895338de` and would not reach installed phones.
-- Rollback target: `5de2a6c2-d347-402b-b07b-0ac54c0e309d` (PR #16 cumulative).
-
-```powershell
-npx eas-cli update:republish --group 5de2a6c2-d347-402b-b07b-0ac54c0e309d --destination-branch preview --non-interactive
-```
 
 ## 2026-12-01: Home card order: friends strip, balance, Sprout (PR #17, stacked on #15)
 
