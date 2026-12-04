@@ -11,6 +11,8 @@ import { fetchAnalytics, AnalyticsData, SpendScope, WindowPreset } from '../../l
 import { categoryMeta } from '../../lib/categories';
 import { formatINR, tabularNums } from '../../lib/format';
 import { friendlyError, logError } from '../../lib/friendlyError';
+import { BUDGET_ENABLED } from '../../lib/featureFlags';
+import { budgetNumbersFor, loadBudgetSnapshot } from '../../lib/budgets';
 
 // Premium HSL Tailored Kinlo Theme Colors
 const COLORS = {
@@ -128,6 +130,31 @@ export default function AnalyticsScreen() {
     useCallback(() => {
       load();
     }, [load])
+  );
+
+  // "₹6,300 of ₹10,000 budget" under the Overall total. Quiet extra: a failed
+  // read (no budget, offline, migration missing) simply leaves the line out.
+  const [budgetLine, setBudgetLine] = useState<string | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      if (!BUDGET_ENABLED) return;
+      let active = true;
+      loadBudgetSnapshot()
+        .then(({ snapshot }) => {
+          const n = budgetNumbersFor(snapshot);
+          if (active) {
+            setBudgetLine(
+              n ? `${formatINR(Math.min(n.spentTotal, n.monthly), { decimals: 0 })} of ${formatINR(n.monthly, { decimals: 0 })} budget this month` : null,
+            );
+          }
+        })
+        .catch(() => {
+          if (active) setBudgetLine(null);
+        });
+      return () => {
+        active = false;
+      };
+    }, [])
   );
 
   // Also refetch immediately when the window toggle changes while already
@@ -447,6 +474,18 @@ export default function AnalyticsScreen() {
                     ? `${displayCount} personal expense${displayCount === 1 ? '' : 's'}`
                     : `${displayCount} expense${displayCount === 1 ? '' : 's'} ${periodPhrase}`}
                 </Text>
+                {scope === 'overall' && !monthDetail && budgetLine && (
+                  <AnimatedPressable
+                    onPress={() => router.push('/finance')}
+                    hitSlop={8}
+                    className="flex-row items-center mt-1"
+                    accessibilityRole="button"
+                    accessibilityLabel={`${budgetLine}. Open budget`}
+                  >
+                    <Text className="text-xs font-semibold text-primary" style={tabularNums}>{budgetLine}</Text>
+                    <MaterialIcons name="chevron-right" size={14} color={COLORS.primary} />
+                  </AnimatedPressable>
+                )}
               </View>
 
               {changeLabel && (
