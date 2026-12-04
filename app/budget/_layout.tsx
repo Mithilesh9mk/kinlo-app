@@ -9,7 +9,6 @@ export default function BudgetLayout() {
         animationDuration: 220,
       }}
     >
-      <Stack.Screen name="index" />
       <Stack.Screen name="setup" />
     </Stack>
   );

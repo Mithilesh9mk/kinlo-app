@@ -957,11 +957,11 @@ export default function ProfileScreen() {
               </AnimatedPressable>
               )}
 
-              {/* Menu Row: Monthly budget. Opens the Budget screen, which
-                  has its own "Set budget" state when none exists yet. */}
+              {/* Menu Row: Monthly budget. Opens setup (set, edit or remove);
+                  the numbers live at the top of Personal Spending. */}
               {BUDGET_ENABLED && (
                 <AnimatedPressable
-                  onPress={() => router.push('/budget' as any)}
+                  onPress={() => router.push('/budget/setup' as any)}
                   activeOpacity={0.8}
                   className="flex-row items-center justify-between py-3.5 border-b border-outline-variant/30"
                 >

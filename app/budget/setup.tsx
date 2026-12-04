@@ -5,6 +5,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { useToast } from '../../components/Toast';
+import { useAlert } from '../../components/AppAlert';
 import { formatINR, tabularNums } from '../../lib/format';
 import { friendlyError, logError } from '../../lib/friendlyError';
 import {
@@ -20,6 +21,7 @@ import {
   lastPeriodSpendFor,
   loadCurrentBudget,
   loadSpendsForSetup,
+  removeBudget,
   saveBudget,
   spentSoFarFor,
 } from '../../lib/budgets';
@@ -38,6 +40,7 @@ const grouped = (digits: string) => (digits ? Number(digits).toLocaleString('en-
 export default function BudgetSetupScreen() {
   const router = useRouter();
   const { showToast } = useToast();
+  const { showAlert } = useAlert();
 
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -101,7 +104,7 @@ export default function BudgetSetupScreen() {
         showToast('Budget updated');
         router.back();
       } else {
-        router.replace('/budget' as any);
+        router.dismissTo('/finance');
       }
     } catch (e) {
       logError('save budget', e);
@@ -109,6 +112,30 @@ export default function BudgetSetupScreen() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const confirmRemove = () => {
+    showAlert(
+      `Remove your ${formatINR(amount, { decimals: 0 })} budget?`,
+      'Your expenses stay.',
+      [
+        { text: 'Keep it', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await removeBudget();
+              showToast('Budget removed');
+              router.back();
+            } catch (e) {
+              logError('remove budget', e);
+              showToast(friendlyError(e, "Couldn't remove the budget. Try again."));
+            }
+          },
+        },
+      ],
+    );
   };
 
   const buttonLabel = valid
@@ -252,6 +279,11 @@ export default function BudgetSetupScreen() {
                 <Text className="text-white font-semibold text-base" style={tabularNums}>{buttonLabel}</Text>
               )}
             </AnimatedPressable>
+            {editing && (
+              <AnimatedPressable onPress={confirmRemove} accessibilityRole="button" className="py-3 items-center mt-1">
+                <Text className="font-semibold text-sm" style={{ color: '#b91c1c' }}>Remove budget</Text>
+              </AnimatedPressable>
+            )}
           </View>
         </KeyboardAvoidingView>
       )}

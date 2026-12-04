@@ -30,6 +30,7 @@ import { prepareReceiptImage } from '../../lib/imagePrep';
 import { File } from 'expo-file-system';
 import { withOfflineFallback } from '../../lib/offlineCache';
 import { OfflineBanner } from '../../components/OfflineBanner';
+import { BudgetBlock } from '../../components/BudgetBlock';
 
 const AUTO_SCAN_KEY = 'kinlo.finance.autoScan.v1';
 
@@ -423,6 +424,10 @@ export default function FinanceHomeScreen() {
         contentContainerStyle={{ paddingBottom: 40 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} />}
       >
+        {/* Monthly budget: today's amount, or the one-line setup card. Renders
+            nothing while loading, when the flag is off, or if the read fails. */}
+        <BudgetBlock />
+
         <View
           className="p-5 rounded-3xl mb-5"
           style={{
