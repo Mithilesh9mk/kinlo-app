@@ -26,7 +26,8 @@ const FULL: { title: string; body: string }[] = [
   { title: 'What Kinlo reads', body: 'Only bank and UPI messages that say money was debited from your account. OTPs, chats and personal messages are ignored.' },
   { title: 'When', body: 'When you open Kinlo, while SMS capture is on.' },
   { title: 'Where it stays', body: 'Messages are read and understood on your phone. Message text is never uploaded, stored or shared.' },
-  { title: 'What is saved', body: 'Only payments you choose to add: the amount, who was paid, the date and the category. Nothing else leaves your phone.' },
+  { title: 'What is saved', body: 'Only payments you add, or that you let Kinlo add automatically if you turn that on: the amount, who was paid, the date and the category. Nothing else leaves your phone.' },
+  { title: 'Automatic adding (optional)', body: 'Off by default. If you turn it on in Personal Spending, new payments are added without a tap. You can remove any of them later, and turn it off any time.' },
   { title: 'Why', body: 'To suggest expenses for your personal spending and monthly budget. Never for ads, and never sold.' },
   { title: 'Your control', body: 'Turn it off any time in Profile. You can delete every expense added this way. You can also take the permission back in Android settings.' },
 ];
@@ -105,7 +106,7 @@ export function SmsDeclarationSheet({ visible, onClose, onEnabled }: Props) {
               <Text className="font-headline text-lg font-bold text-on-surface mb-1">Catch UPI payments automatically</Text>
               {view === 'short' ? (
                 <Text className="text-sm text-on-surface-variant mb-5">
-                  Kinlo can read your bank and UPI debit messages on this phone and suggest them as expenses. You confirm each one with a tap. Messages stay on your phone, and only payments you add are saved.
+                  Kinlo can read your bank and UPI debit messages on this phone and suggest them as expenses. You confirm each one with a tap. Messages stay on your phone, and only payments you add are saved. Adding them automatically is a separate setting that stays off unless you turn it on.
                 </Text>
               ) : (
                 <ScrollView className="mb-4" style={{ flexGrow: 0 }}>

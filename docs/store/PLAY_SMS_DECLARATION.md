@@ -9,17 +9,17 @@ For the Permissions Declaration Form (Policy, App content, Sensitive permissions
 Core functionality: **SMS-based money management** (budgeting). Pick the closest exception shown in the form for financial/budget apps. If the form offers no exact match, choose "Other" and use the text below.
 
 ## Why the app cannot do this without READ_SMS (form text)
-Kinlo is a personal budgeting and expense-splitting app. A user sets a monthly budget and Kinlo shows how much they can spend today and tomorrow. Most of a user's spending happens in other UPI and banking apps, so Kinlo can only keep the budget accurate by reading the bank's debit alert messages on the phone. The user confirms every suggested expense with one tap. Without READ_SMS the user must type every payment by hand, which is the problem the feature solves.
+Kinlo is a personal budgeting and expense-splitting app. A user sets a monthly budget and Kinlo shows how much they can spend today and tomorrow. Most of a user's spending happens in other UPI and banking apps, so Kinlo can only keep the budget accurate by reading the bank's debit alert messages on the phone. By default the user confirms every suggested expense with one tap. An optional setting, off until the user turns it on in Personal Spending with its own explanation, adds new payments automatically; each is labelled "Added automatically", appears in a review list, and can be removed. Without READ_SMS the user must type every payment by hand, which is the problem the feature solves.
 
 ## How the data is handled (form text)
 - Read only when the user opens Kinlo and only after the user taps "Agree and continue" on an in-app disclosure that appears before Android's permission dialog.
 - Only messages from bank sender headers that contain a debit word and an amount are used. OTPs, chats and personal messages are dropped on the device.
 - Messages are parsed on the device. Message text is never uploaded, logged, stored or shared, and is not used for advertising.
-- Only payments the user confirms are saved (amount, payee, date, category, source "sms", a one-way hash used to prevent duplicates).
+- Only payments the user confirms (or, if the user turns on the optional automatic setting, new payments added automatically) are saved (amount, payee, date, category, source "sms", a one-way hash used to prevent duplicates).
 - Off switch in Profile; "Delete expenses added from SMS" removes them; Android 13+: the permission is asked to be revoked when the app closes.
 
 ## Demo video (required, to record on the SMS build)
-Show in order: 1. Budget set (Profile or Personal Spending). 2. Offer card, "Read all", "Agree and continue". 3. Android permission dialog, Allow. 4. "Payments to add" with a suggestion. 5. "Add as mine", then the budget number changes. 6. Profile switch off and "Delete expenses added from SMS". Voice-over or captions in English.
+Show in order: 1. Budget set (Profile or Personal Spending). 2. Offer card, "Read all", "Agree and continue". 3. Android permission dialog, Allow. 4. "Payments to add" with a suggestion. 5. "Add as mine", then the budget number changes. Then turn on "Add payments automatically" and show the explanation, an auto-added item labelled "Added automatically", and Remove. 6. Profile switch off and "Delete expenses added from SMS". Voice-over or captions in English.
 
 ## Also needed before submission
 - Privacy policy live at the public URL with the "Bank and UPI messages" section (text is in `lib/legal.ts`, website copy to follow on Domain day).

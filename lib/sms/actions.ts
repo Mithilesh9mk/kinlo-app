@@ -7,7 +7,10 @@ import {
   restoreWaiting,
   setSplitAttempt,
 } from './storeCore';
-import { loadPayeeCategories, loadSmsState, saveSmsState } from './store';
+import { loadAuto, loadPayeeCategories, loadSmsState, saveAuto, saveSmsState } from './store';
+import { recordAutoItem, removeAutoItem, selectForAuto, turnAutoOff, turnAutoOn } from './autoCore';
+import { fetchMatchRecords } from './matchData';
+import { waitingSuggestions } from './storeCore';
 
 /**
  * What the buttons on a suggestion do. Each one changes the on-phone state
@@ -54,7 +57,8 @@ export async function addSuggestionAsMine(uid: string, s: Suggestion, categories
     }
     throw e;
   }
-  await setState(uid, 'added', s.id);
+  // The expense is saved. If remembering that fails, a later scan finds the duplicate and marks it added.
+  await setState(uid, 'added', s.id).catch(() => {});
   return { txId, created: true };
 }
 
@@ -121,4 +125,58 @@ export async function undoBatch(uid: string, created: { id: string; txId: string
     }
   }
   return failed;
+}
+
+/** The setting. Turning on only affects payments from now on. */
+export async function setAutoAdd(uid: string, on: boolean): Promise<void> {
+  const st = await loadAuto(uid);
+  await saveAuto(uid, on ? turnAutoOn(st, Date.now()) : turnAutoOff(st));
+}
+
+/**
+ * After a scan: add the new payments the user asked to be added automatically.
+ * Skips anything that looks already added. If the duplicate check cannot run
+ * (offline), adds nothing this time and tries again at the next scan. Never throws.
+ */
+export async function autoAddNew(uid: string): Promise<number> {
+  try {
+    const auto = await loadAuto(uid);
+    if (!auto.on) return 0;
+    const waiting = waitingSuggestions(await loadSmsState(uid)).filter(
+      (s) => new Date(s.occurredAt).getTime() >= auto.since,
+    );
+    if (waiting.length === 0) return 0;
+    const oldest = Math.min(...waiting.map((w) => new Date(w.occurredAt).getTime()));
+    const records = await fetchMatchRecords(new Date(oldest - 3 * 86_400_000).toISOString());
+    const picked = selectForAuto(auto, waiting, records);
+    if (picked.length === 0) return 0;
+    const categories = await loadPayeeCategories(uid);
+    let added = 0;
+    for (const s of picked) {
+      // Stop at once if the user turned the setting off mid-scan.
+      if (!(await loadAuto(uid)).on) break;
+      try {
+        const r = await addSuggestionAsMine(uid, s, categories);
+        if (r.created) {
+          const cur = await loadAuto(uid);
+          await saveAuto(uid, recordAutoItem(cur, {
+            id: s.id, txId: r.txId, amount: s.amount, payee: s.payee, occurredAt: s.occurredAt, addedAt: Date.now(),
+          }));
+          added += 1;
+        }
+      } catch {
+        /* stays waiting, tried again at the next scan */
+      }
+    }
+    return added;
+  } catch {
+    return 0;
+  }
+}
+
+/** Remove one auto-added expense: delete it and keep the payment from coming back. */
+export async function removeAutoAdded(uid: string, id: string, txId: string): Promise<void> {
+  await deletePersonalTransaction(txId);
+  await setState(uid, 'skipped', id);
+  await saveAuto(uid, removeAutoItem(await loadAuto(uid), id));
 }

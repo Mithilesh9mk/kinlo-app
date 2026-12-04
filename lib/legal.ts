@@ -35,7 +35,7 @@
 
 /** Bump when the text materially changes — DPDP expects users to be able to
  *  tell which notice they consented to. */
-export const LEGAL_VERSION = '1.1';
+export const LEGAL_VERSION = '1.2';
 export const LEGAL_LAST_UPDATED = '4 December 2026';
 /** Same date as LEGAL_LAST_UPDATED until the owner sets a different one. */
 export const LEGAL_EFFECTIVE_DATE = '18 November 2026';
@@ -118,7 +118,7 @@ export const DATA_PRACTICES = [
   'Phone numbers from your contacts, only if you turn on contact sync. They are sent to Kinlo servers to find matches',
   'Payment screenshots and receipt photos you choose to scan. They are stored in your private area and sent to AI services (Anthropic Claude or Google Gemini) to read the amount, merchant and date',
   'Personal expenses and reminders you log privately, which are never shared with anyone',
-  'Bank and UPI debit messages, only if you turn on SMS capture (Android). They are read and understood on your phone and the message text is never uploaded or stored. Only payments you choose to add are saved: amount, payee, date, category and a one-way code that stops the same payment being added twice',
+  'Bank and UPI debit messages, only if you turn on SMS capture (Android). They are read and understood on your phone and the message text is never uploaded or stored. Only payments you add (or let Kinlo add automatically, if you turn that on) are saved: amount, payee, date, category and a one-way code that stops the same payment being added twice',
   'Your monthly budget amount and start day, if you set a budget',
   'A device token used to deliver push notifications, if you allow them',
   'A random identifier for your app install (not your hardware ID), used only to limit abuse of free-plan limits',
@@ -173,8 +173,8 @@ export const PRIVACY_POLICY: LegalDocument = {
       body: [
         'SMS capture is off until you turn it on. Before Android asks for the Read SMS permission, Kinlo shows you what it will do and you choose Agree. Closing that screen does not turn anything on.',
         'When it is on, Kinlo reads your messages when you open the app. It looks only at messages from bank senders that say money was debited, and ignores one-time codes, chats and personal messages. The messages are read and understood on your phone. The message text is not uploaded, saved or shared, and is not used for advertising.',
-        'Each payment is only a suggestion. It becomes an expense only when you tap to add it. Then Kinlo saves the amount, who was paid, the date, the category, that it came from SMS, and a one-way code made from the payment details so the same payment is not added twice.',
-        'You can turn SMS capture off in your Profile, delete every expense added this way, and take the permission back in Android settings at any time.',
+        'Each payment is only a suggestion. By default it becomes an expense only when you tap to add it. If you turn on the separate setting \u201cAdd payments automatically\u201d (off until you do), new payments are added without a tap, marked as added automatically, and you can remove any of them later. When a payment is added, Kinlo saves the amount, who was paid, the date, the category, that it came from SMS, and a one-way code made from the payment details so the same payment is not added twice.',
+        'You can turn automatic adding or SMS capture off, remove expenses added this way, and take the permission back in Android settings at any time.',
       ],
     },
     {
