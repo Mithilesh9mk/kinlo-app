@@ -2,6 +2,8 @@
 
 Preview updates published with EAS Update. Newest first. Production has never received one of these.
 
+Entries for 1 to 2 Dec marked "Test and `tsc` results were not recorded" were added on 4 Dec from the EAS dashboard (group id, commit, time, runtime) and git history. Expo marks each of their commits as built from a working tree with local changes, consistent with the usual publish-only `app.json` omission. Rollback targets are the update published just before on the `preview` branch.
+
 
 ## 2026-12-02: Tab bar lifted above the phone's navigation bar (PR #33)
 
@@ -25,6 +27,126 @@ npx eas-cli update:republish --group b59cb5b3-b998-4706-8522-c25bf84f9cf1 --dest
 
 ```powershell
 npx eas-cli update:republish --group c810716f-d1ec-4ba9-91e1-c01f92e2aba1 --destination-branch preview --non-interactive
+```
+
+## 2026-12-02: Add expense save edge cases (PR #30)
+
+- Update group: `c810716f-d1ec-4ba9-91e1-c01f92e2aba1`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/c810716f-d1ec-4ba9-91e1-c01f92e2aba1))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0`.
+- Built from master commit `e0ed094`. Published 2 Dec 06:51 UTC. Test and `tsc` results were not recorded.
+- Rollback target: `fcc294ea-5373-4148-a8b8-11ccd157ceca` (PR #28 + #29).
+
+```powershell
+npx eas-cli update:republish --group fcc294ea-5373-4148-a8b8-11ccd157ceca --destination-branch preview --non-interactive
+```
+
+## 2026-12-02: Blank screen after Save fix plus refined Add expense look (PR #28 + #29)
+
+- Update group: `fcc294ea-5373-4148-a8b8-11ccd157ceca`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/fcc294ea-5373-4148-a8b8-11ccd157ceca))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0`.
+- Built from master commit `56bfcc1`. Published 2 Dec 06:48 UTC. Test and `tsc` results were not recorded.
+- Rollback target: `bd954598-07ad-43bf-b62a-1f8090b6d37a` (PR #28 alone).
+
+```powershell
+npx eas-cli update:republish --group bd954598-07ad-43bf-b62a-1f8090b6d37a --destination-branch preview --non-interactive
+```
+
+## 2026-12-02: Blank screen after Save fix (PR #28)
+
+- Update group: `bd954598-07ad-43bf-b62a-1f8090b6d37a`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/bd954598-07ad-43bf-b62a-1f8090b6d37a))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0`.
+- Built from master commit `4310f2f`. Published 2 Dec 06:45 UTC. Test and `tsc` results were not recorded.
+- Rollback target: `3a9969e0-9503-41d3-8d5e-beebc2e15e9e` (PR #27 one-screen Add expense).
+
+```powershell
+npx eas-cli update:republish --group 3a9969e0-9503-41d3-8d5e-beebc2e15e9e --destination-branch preview --non-interactive
+```
+
+## 2026-12-01: One-screen Add expense (PR #27)
+
+- Update group: `3a9969e0-9503-41d3-8d5e-beebc2e15e9e`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/3a9969e0-9503-41d3-8d5e-beebc2e15e9e))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0`.
+- Built from master commit `0a0c892`. Published 1 Dec 18:30 UTC. Test and `tsc` results were not recorded.
+- Rollback target: `6fdd6637-df29-48a3-a9c3-2091fe73b03e` (PR #25 friendly errors).
+
+```powershell
+npx eas-cli update:republish --group 6fdd6637-df29-48a3-a9c3-2091fe73b03e --destination-branch preview --non-interactive
+```
+
+## 2026-12-01: Friendly themed errors, never raw server text (PR #25)
+
+- Update group: `6fdd6637-df29-48a3-a9c3-2091fe73b03e`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/6fdd6637-df29-48a3-a9c3-2091fe73b03e))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0`.
+- Built from master commit `51dd288` (includes PR #26). Published 1 Dec 18:21 UTC. Test and `tsc` results were not recorded.
+- Rollback target: `80e88628-94d1-42c8-8b0a-f760eb86ec11` (PR #26 press squish).
+
+```powershell
+npx eas-cli update:republish --group 80e88628-94d1-42c8-8b0a-f760eb86ec11 --destination-branch preview --non-interactive
+```
+
+## 2026-12-01: Tab bar: RT-style press squish and pill fade-in (PR #26)
+
+- Update group: `80e88628-94d1-42c8-8b0a-f760eb86ec11`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/80e88628-94d1-42c8-8b0a-f760eb86ec11))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0`.
+- Built from master commit `6dffa22`. Published 1 Dec 18:16 UTC. Test and `tsc` results were not recorded.
+- Rollback target: `f2983510-6e71-4ce2-89f9-3306c1639753` (PR #24 instant tabs).
+
+```powershell
+npx eas-cli update:republish --group f2983510-6e71-4ce2-89f9-3306c1639753 --destination-branch preview --non-interactive
+```
+
+## 2026-12-01: Instant tab switching, no skeleton flash, RT-style tab icon bounce and sliding pill (PR #24)
+
+- Update group: `f2983510-6e71-4ce2-89f9-3306c1639753`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/f2983510-6e71-4ce2-89f9-3306c1639753))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0`.
+- Built from master commit `468451e`. Published 1 Dec 18:01 UTC. Test and `tsc` results were not recorded.
+- Rollback target: `0459e737-64b3-4ee2-897c-be1eb1d92473` (PR #23 smoother tab slide).
+
+```powershell
+npx eas-cli update:republish --group 0459e737-64b3-4ee2-897c-be1eb1d92473 --destination-branch preview --non-interactive
+```
+
+## 2026-12-01: Smoother tab slide, active-icon pill, opening animation (PR #23)
+
+- Update group: `0459e737-64b3-4ee2-897c-be1eb1d92473`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/0459e737-64b3-4ee2-897c-be1eb1d92473))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0`.
+- Built from master commit `234ea0b`. Published 1 Dec 17:38 UTC. Test and `tsc` results were not recorded.
+- Rollback target: `cdf1d98d-8f16-4d9f-9cdd-7117c9f0f325` (PR #22 tab icon animation).
+
+```powershell
+npx eas-cli update:republish --group cdf1d98d-8f16-4d9f-9cdd-7117c9f0f325 --destination-branch preview --non-interactive
+```
+
+## 2026-12-01: Tab bar icon animation and fade between tabs (PR #22)
+
+- Update group: `cdf1d98d-8f16-4d9f-9cdd-7117c9f0f325`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/cdf1d98d-8f16-4d9f-9cdd-7117c9f0f325))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0`.
+- Built from master commit `45e44af`. Published 1 Dec 17:23 UTC. Test and `tsc` results were not recorded.
+- Rollback target: `06793d78-8b1e-4640-b4a5-54007cadc0b2` (master after PRs #14, #15, #16, #20, #21).
+
+```powershell
+npx eas-cli update:republish --group 06793d78-8b1e-4640-b4a5-54007cadc0b2 --destination-branch preview --non-interactive
+```
+
+## 2026-12-01: Master after PRs #14, #15, #16, #20, #21 merged
+
+- Update group: `06793d78-8b1e-4640-b4a5-54007cadc0b2`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/06793d78-8b1e-4640-b4a5-54007cadc0b2))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0`.
+- Built from master commit `b48a595`. Published 1 Dec 17:21 UTC. Test and `tsc` results were not recorded.
+- Rollback target: `7b6c7481-596e-414b-bf6e-f3b2d3fe674a` (PR #20 + #21 translucent tab bar).
+
+```powershell
+npx eas-cli update:republish --group 7b6c7481-596e-414b-bf6e-f3b2d3fe674a --destination-branch preview --non-interactive
 ```
 
 ## 2026-12-01: Tab bar back to translucent look, includes Sprout page (PR #20 + #21)
@@ -71,6 +193,26 @@ npx eas-cli update:republish --group 3f121e7b-ce2a-458b-a41f-cf619a7e1458 --dest
 ```powershell
 npx eas-cli update:republish --group 652b100c-92a7-489b-a801-e609c26f6347 --destination-branch preview --non-interactive
 ```
+
+## 2026-12-01: PR #16 cumulative: Add expense, first run, success actions, Home order, Sprout moods
+
+- Update group: `5de2a6c2-d347-402b-b07b-0ac54c0e309d`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/5de2a6c2-d347-402b-b07b-0ac54c0e309d))
+- Channel/branch: `preview`, platform android, runtime `be3b6cf6b59a7e9cda32282114075e26b88bafb0`.
+- Built from master commit `0274ecf` (branch `claude/project-thread-wjvu7q`, later merged to master). Published 1 Dec 12:13 UTC. Test and `tsc` results were not recorded.
+- Rollback target: `5db4fcc8-9f4f-47eb-a6e5-a8ca33718167` (PR #17 Home order).
+
+```powershell
+npx eas-cli update:republish --group 5db4fcc8-9f4f-47eb-a6e5-a8ca33718167 --destination-branch preview --non-interactive
+```
+
+## 2026-12-01: PR #16 cumulative, wrong runtime (did not reach phones)
+
+- Update group: `66b04510-ca6f-4dbf-b69d-adf8a77f45dd`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/66b04510-ca6f-4dbf-b69d-adf8a77f45dd))
+- Channel/branch: `preview`, platform android, runtime `95dea4fc...`, which does not match the installed preview APK (`be3b6cf6...`), so no phone loads it.
+- Same commit `0274ecf`, published 1 Dec 12:06 UTC. Republished 7 minutes later with the right runtime as `5de2a6c2` (entry above).
+- No rollback needed.
 
 ## 2026-12-01: Audit batch A: checklist, Gold coupon path, empty circle, invite dead end, calm milestones (PR #20)
 
@@ -134,16 +276,10 @@ Push itself still needs the Firebase rebuild (`docs/PUSH_SETUP.md`).
 - Channel/branch: `preview`, platform android, `fingerprint` runtime (matches the preview APK on the owner's phone).
 - Built from commit `0acf34d` (head of PR #12, branch `claude/project-thread-mpiafz`) in a clean worktree on the
   owner's laptop (`Kinlo/kinlo-ota`), not the main clone. 120 tests passed and `npx tsc --noEmit` was clean before publishing.
-- Rollback target: the previous preview update, published 24 Nov 2026. Its group id is not recorded in the repo; get it with:
+- Rollback target: `0adaa627-32c8-45a0-999b-b84d06582a6b`, the previous preview update ("Share QR now offers the invite link too", 24 Nov 2026 07:02 UTC, commit `f2f58c8`, which is not in this repo's history).
 
 ```powershell
-npx eas-cli update:list --branch preview --non-interactive
-```
-
-Roll back (from the repo root), using that 24 Nov group id:
-
-```powershell
-npx eas-cli update:republish --group <24-Nov-group-id> --destination-branch preview --non-interactive
+npx eas-cli update:republish --group 0adaa627-32c8-45a0-999b-b84d06582a6b --destination-branch preview --non-interactive
 ```
 
 (`--branch` cannot be combined with `--group`; use `--destination-branch`.)
