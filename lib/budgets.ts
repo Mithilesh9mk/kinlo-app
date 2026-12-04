@@ -3,6 +3,8 @@ import { getCurrentUserId } from './currentUser';
 import { markDataChanged } from './dataFreshness';
 import { withOfflineFallback } from './offlineCache';
 import { categoryMeta } from './categories';
+import { getCountSplits } from './splitPrefs';
+import { applySplitSetting } from './splitPrefsCore';
 import {
   BudgetNumbers,
   BudgetSpend,
@@ -20,9 +22,11 @@ import {
  * in lib/budget.ts; this file only reads and writes rows and gathers the
  * spends that count.
  *
- * What counts matches the Insights "Overall" scope (lib/analytics.ts): the
- * user's confirmed personal expenses plus the user's OWN share of split
- * expenses. Settlements and voided rows never count.
+ * What counts: the user's confirmed personal expenses, plus the user's OWN
+ * share of split expenses only when "Count my share of splits" is on in
+ * Personal Spending settings (off by default, lib/splitPrefs.ts). Settlements
+ * and voided rows never count. The offline copy keeps every row; the setting is
+ * applied on the way out, so turning it on or off shows at once.
  */
 
 export interface UserBudget {
@@ -197,7 +201,8 @@ export async function loadBudgetSnapshot(): Promise<{ snapshot: BudgetSnapshot; 
     const spends = await fetchCountedSpends(userId, sinceForPrevious(budget.startDay, new Date()));
     return { budget, spends };
   });
-  return { snapshot: data, cachedAt };
+  const countSplits = await getCountSplits(userId);
+  return { snapshot: { ...data, spends: applySplitSetting(data.spends, countSplits) }, cachedAt };
 }
 
 /** The saved budget row only (no spends), or null. Throws when the read fails. */
@@ -214,5 +219,9 @@ export async function loadCurrentBudget(): Promise<UserBudget | null> {
 export async function loadSpendsForSetup(): Promise<CountedSpend[]> {
   const userId = await getCurrentUserId();
   if (!userId) return [];
-  return fetchCountedSpends(userId, new Date(Date.now() - 65 * 86_400_000).toISOString());
+  const [spends, countSplits] = await Promise.all([
+    fetchCountedSpends(userId, new Date(Date.now() - 65 * 86_400_000).toISOString()),
+    getCountSplits(userId),
+  ]);
+  return applySplitSetting(spends, countSplits);
 }

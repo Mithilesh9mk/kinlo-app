@@ -1,5 +1,7 @@
-import React from 'react';
-import { Modal, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { getCurrentUserId } from '../lib/currentUser';
+import { endSplitNudge, getCountSplits, setCountSplits } from '../lib/splitPrefs';
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { AnimatedPressable } from './AnimatedPressable';
@@ -33,7 +35,46 @@ export function PersonalSettingsSheet({
 
   const smsOn = sms.status === 'on';
   const budgetReady = budget.status === 'ready' && !!budget.numbers;
-  const nothingToSetUp = !smsOn && !budgetReady;
+
+  // "Count my share of splits": off unless the person turns it on. Read each time the sheet opens.
+  const [countSplits, setCountSplitsState] = useState(false);
+  useEffect(() => {
+    if (!visible) return;
+    getCurrentUserId().then((uid) => getCountSplits(uid)).then(setCountSplitsState).catch(() => {});
+  }, [visible]);
+  const toggleCountSplits = async () => {
+    const next = !countSplits;
+    setCountSplitsState(next);
+    try {
+      const uid = await getCurrentUserId();
+      if (!uid) throw new Error('Not signed in');
+      await setCountSplits(uid, next);
+      await endSplitNudge(uid);
+      budget.refresh();
+      showToast(next ? 'Your share of splits now counts' : 'Only personal expenses count now');
+    } catch {
+      setCountSplitsState((cur) => (cur === next ? !next : cur));
+      showToast("Couldn't save, try again");
+    }
+  };
+
+  // Slide up and fade in on open; slide down and fade out before closing.
+  const [mounted, setMounted] = useState(visible);
+  const anim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (visible) {
+      setMounted(true);
+      Animated.timing(anim, { toValue: 1, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    } else {
+      Animated.timing(anim, { toValue: 0, duration: 180, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(
+        ({ finished }) => {
+          if (finished) setMounted(false);
+        },
+      );
+    }
+  }, [visible, anim]);
+  const sheetHeight = useWindowDimensions().height;
+  const translateY = anim.interpolate({ inputRange: [0, 1], outputRange: [sheetHeight, 0] });
 
   const saveFailed = () => {
     sms.refresh();
@@ -67,20 +108,19 @@ export function PersonalSettingsSheet({
     : 'Watching for bank payments.';
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <AnimatedPressable
-        onPress={onClose}
-        className="flex-1 justify-end"
-        style={{ backgroundColor: 'rgba(0,0,0,0.35)' }}
-        accessibilityLabel="Close"
-      >
+    <Modal visible={mounted} transparent statusBarTranslucent animationType="none" onRequestClose={onClose}>
+      <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.35)', opacity: anim }]}>
+          <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
+        </Animated.View>
+        <Animated.View style={{ transform: [{ translateY }] }}>
         <View
           className="bg-background rounded-t-3xl px-6 pt-5 pb-8"
-          style={{ maxHeight: '88%' }}
-          onStartShouldSetResponder={() => true}
+          style={{ maxHeight: sheetHeight * 0.88 }}
         >
           <View className="self-center w-10 h-1 rounded-full bg-outline-variant/60 mb-4" />
           <Text className="font-headline text-lg font-bold text-on-surface mb-3">Personal spending settings</Text>
+          <ScrollView style={{ flexGrow: 0 }} showsVerticalScrollIndicator={false}>
 
           {smsOn ? (
             <AnimatedPressable
@@ -156,11 +196,30 @@ export function PersonalSettingsSheet({
             </AnimatedPressable>
           ) : null}
 
-          {nothingToSetUp ? (
-            <Text className="text-sm text-on-surface-variant py-2">Nothing to set up here yet.</Text>
-          ) : null}
+          <AnimatedPressable
+            onPress={toggleCountSplits}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: countSplits }}
+            accessibilityLabel="Count my share of splits"
+            className="flex-row items-center justify-between rounded-2xl px-4 py-3 mb-2 bg-surface-container"
+            style={{ minHeight: 44 }}
+          >
+            <View className="flex-1 pr-3">
+              <Text className="text-sm font-semibold text-on-surface">Count my share of splits</Text>
+              <Text className="text-xs text-on-surface-variant mt-0.5">
+                {countSplits
+                  ? 'On: your share of split bills counts in your budget, next to personal expenses.'
+                  : 'Off: only personal expenses count. Split bills stay in Split.'}
+              </Text>
+            </View>
+            <View className={`w-12 h-6 rounded-full p-1 flex-row items-center ${countSplits ? 'bg-primary justify-end' : 'bg-outline-variant/60 justify-start'}`}>
+              <View className="w-4 h-4 bg-white rounded-full shadow-sm" />
+            </View>
+          </AnimatedPressable>
+          </ScrollView>
         </View>
-      </AnimatedPressable>
+        </Animated.View>
+      </View>
     </Modal>
   );
 }
