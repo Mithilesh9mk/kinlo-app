@@ -128,7 +128,8 @@ export default function BudgetSetupScreen() {
             try {
               await removeBudget();
               showToast('Budget removed');
-              router.back();
+              // Not back(): that could land on the budget page, which sends people with no budget straight back here.
+              router.dismissTo('/finance');
             } catch (e) {
               logError('remove budget', e);
               showToast(friendlyError(e, "Couldn't remove the budget. Try again."));

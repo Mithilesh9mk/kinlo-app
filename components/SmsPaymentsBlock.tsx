@@ -32,7 +32,8 @@ export function SmsPaymentsBlock({
     <>
       {sms.status === 'on' ? (
         <>
-          {!hidePaymentRows && sms.unseen.count > 0 ? (
+          {/* The hero card shows the waiting line, or the added line when nothing waits. With both, the added banner stays here so Review and Dismiss stay reachable. */}
+          {(!hidePaymentRows || sms.waiting > 0) && sms.unseen.count > 0 ? (
             <View className="flex-row items-center rounded-2xl px-4 py-3 mb-3 bg-secondary-container">
               <AnimatedPressable
                 onPress={() => {
