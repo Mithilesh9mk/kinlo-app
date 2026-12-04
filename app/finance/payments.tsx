@@ -5,6 +5,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { useToast } from '../../components/Toast';
+import { useAlert } from '../../components/AppAlert';
 import { categoryMeta } from '../../lib/categories';
 import { formatINR, tabularNums } from '../../lib/format';
 import { getCurrentUserId } from '../../lib/currentUser';
@@ -14,7 +15,9 @@ import { saveSmsState } from '../../lib/sms/store';
 import { MatchRecord, findLikelyMatch, findMatchSavedSince } from '../../lib/sms/match';
 import { fetchMatchRecords } from '../../lib/sms/matchData';
 import {
+  addAllAsMine,
   addSuggestionAsMine,
+  undoBatch,
   markAddedWithoutSaving,
   skipSuggestion,
   undoAddedSuggestion,
@@ -33,6 +36,7 @@ function whenLabel(iso: string) {
 export default function PaymentsToAddScreen() {
   const router = useRouter();
   const { showToast } = useToast();
+  const { showAlert } = useAlert();
   const [uid, setUid] = useState<string | null>(null);
   const [items, setItems] = useState<Suggestion[] | null>(null);
   const [records, setRecords] = useState<MatchRecord[]>([]);
@@ -151,6 +155,46 @@ export default function PaymentsToAddScreen() {
       },
     } as any);
 
+  // Payments that look already added (a "Looks like" match) are left out of "Add all".
+  const eligible = (items ?? []).filter((s) => !findLikelyMatch(s, records));
+  const eligibleTotal = eligible.reduce((sum, s) => sum + s.amount, 0);
+
+  const addAll = () => {
+    if (busy || !uid || eligible.length === 0) return;
+    const skipped = (items?.length ?? 0) - eligible.length;
+    showAlert(
+      `Add ${eligible.length} payment${eligible.length === 1 ? '' : 's'} as yours?`,
+      `${formatINR(eligibleTotal)} in total goes to your personal spending and monthly budget.` +
+        (skipped > 0 ? ` ${skipped} that look already added stay on the list.` : '') +
+        ' You can undo right after.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Add all',
+          onPress: () =>
+            guard('all', async () => {
+              const r = await addAllAsMine(uid, eligible);
+              if (r.created.length > 0) {
+                const total = eligible
+                  .filter((s) => r.created.some((c) => c.id === s.id))
+                  .reduce((sum, s) => sum + s.amount, 0);
+                showUndo({
+                  id: 'all',
+                  label: `Added ${r.created.length} payment${r.created.length === 1 ? '' : 's'}, ${formatINR(total)}`,
+                  run: async () => {
+                    const failed = await undoBatch(uid, r.created);
+                    if (failed > 0) showToast(`${failed} could not be undone`);
+                  },
+                });
+              }
+              if (r.failed > 0) showToast(`${r.failed} could not be added, they are still on the list`);
+              else if (r.created.length === 0) showToast('Already in Kinlo');
+            }),
+        },
+      ],
+    );
+  };
+
   const onUndo = async () => {
     if (!undo) return;
     const u = undo;
@@ -180,6 +224,18 @@ export default function PaymentsToAddScreen() {
       </View>
 
       <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40 }}>
+        {items !== null && eligible.length >= 2 ? (
+          <AnimatedPressable
+            onPress={addAll}
+            accessibilityRole="button"
+            accessibilityLabel={`Add all ${eligible.length} as mine`}
+            className="flex-row items-center justify-between rounded-2xl px-4 py-3 mb-4 bg-primary"
+            style={{ opacity: busy ? 0.6 : 1 }}
+          >
+            <Text className="text-white text-base font-semibold">Add all as mine ({eligible.length})</Text>
+            <Text className="text-white text-sm font-semibold" style={tabularNums}>{formatINR(eligibleTotal)}</Text>
+          </AnimatedPressable>
+        ) : null}
         {items === null ? null : items.length === 0 ? (
           <View className="items-center py-16">
             <MaterialIcons name="check-circle" size={40} color="#004c22" />
