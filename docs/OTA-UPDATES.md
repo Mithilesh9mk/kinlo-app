@@ -3,6 +3,19 @@
 Preview updates published with EAS Update. Newest first. Production has never received one of these.
 
 
+## 2026-12-04: Auto-add, payee categories, UX review fixes (PRs #49, #50, #51, #52)
+
+- Update group: `1fd39b42-5cee-4e1f-ad95-0e926df84ea1`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/1fd39b42-5cee-4e1f-ad95-0e926df84ea1))
+- Channel/branch: `preview`, platform android, runtime `2e1dcc0aaeee21cd07d3ac0df696b1ac835808ac` (the SMS capture APK). JS only.
+- Built from master commit `5b7fd56` in a temporary LF clone (deleted after), `app.json` exactly as committed. 266 tests passed (7 todo) and `tsc` was clean.
+- Contents: optional "Add payments automatically" (off by default, review list, Remove, Split instead, one-time "Kinlo added N payments" line), payee-name categories with learning and a one-tap picker, Budget and SMS screen fixes from the UX review, retitled "Let Kinlo suggest your UPI payments".
+- Rollback target: `56e8c03c-324f-42f9-ad71-29438ad9d7bd` (Add all as mine).
+
+```powershell
+npx eas-cli update:republish --group 56e8c03c-324f-42f9-ad71-29438ad9d7bd --destination-branch preview --non-interactive
+```
+
 ## 2026-12-04: Add all as mine on Payments to add (PR #48)
 
 - Update group: `56e8c03c-324f-42f9-ad71-29438ad9d7bd`
