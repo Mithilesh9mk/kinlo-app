@@ -238,6 +238,124 @@ export function computeBudget(input: {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Insights numbers: what-ifs, pace, projection, charts. Pure, same inputs.
+// ---------------------------------------------------------------------------
+
+/** Non-finite or negative becomes 0 (for amounts the user types into a what-if). */
+function nonNegative(n: number): number {
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/** Tomorrow's allowance if today stops exactly at what is left today. null on the last day. */
+export function tomorrowFloor(n: BudgetNumbers): number | null {
+  if (n.isLastDay) return null;
+  const { daysLeft } = n.period;
+  const allowance = Math.max(0, (n.monthly - n.spentBefore) / daysLeft);
+  const rawLeft = Math.max(0, allowance - n.spentToday);
+  return floor10(Math.max(0, (n.monthly - n.spentTotal - rawLeft) / (daysLeft - 1)));
+}
+
+export interface WhatIf {
+  tomorrow: number | null;
+  restPerDay: number | null;
+  restDays: number;
+  endsOverBy: number;
+}
+
+/**
+ * "What if I spend moreToday now, and tomorrowSpend tomorrow?"
+ * Inputs are clamped to 0 when non-finite or negative.
+ */
+export function whatIf(n: BudgetNumbers, moreToday: number, tomorrowSpend: number): WhatIf {
+  const extraToday = nonNegative(moreToday);
+  const extraTomorrow = nonNegative(tomorrowSpend);
+  const total = n.spentTotal + extraToday + extraTomorrow;
+  const { daysLeft } = n.period;
+  const restDays = Math.max(0, daysLeft - 2);
+  return {
+    tomorrow: n.isLastDay ? null : floor10(Math.max(0, (n.monthly - n.spentTotal - extraToday) / (daysLeft - 1))),
+    restPerDay: restDays > 0 ? floor10(Math.max(0, (n.monthly - total) / restDays)) : null,
+    restDays,
+    endsOverBy: Math.max(0, total - n.monthly),
+  };
+}
+
+/**
+ * Spend against an even pace through the period. aheadBy is positive when under
+ * pace and negative when over. It is rounded to the nearest Rs 10 (Math.round,
+ * not floor), so it sits close to the real gap. The "+ 0" turns -0 into 0.
+ */
+export function pace(n: BudgetNumbers): { evenByToday: number; aheadBy: number } {
+  const daysElapsed = n.period.todayDay - n.period.startDay + 1;
+  const evenByToday = (n.monthly * daysElapsed) / n.period.daysTotal;
+  const gap = evenByToday - n.spentTotal;
+  return { evenByToday, aheadBy: Math.sign(gap) * Math.round(Math.abs(gap) / 10) * 10 + 0 };
+}
+
+/** Where the month lands at today's average daily spend, to the nearest Rs 10. null for the first 3 days. */
+export function projection(n: BudgetNumbers): number | null {
+  const daysElapsed = n.period.todayDay - n.period.startDay + 1;
+  if (daysElapsed < 4) return null;
+  return Math.round(((n.spentTotal / daysElapsed) * n.period.daysTotal) / 10) * 10;
+}
+
+/** Counted spend per IST day of the period. Index 0 is period.startDay. Length is period.daysTotal. */
+export function dailyTotals(spends: BudgetSpend[], period: BudgetPeriod): number[] {
+  const totals = new Array<number>(period.daysTotal).fill(0);
+  for (const s of spends) {
+    const amount = Number(s.amount);
+    if (!Number.isFinite(amount) || amount <= 0) continue;
+    const day = istDayNumber(s.at);
+    if (Number.isNaN(day) || day < period.startDay || day > period.endDay) continue;
+    totals[day - period.startDay] += amount;
+  }
+  return totals;
+}
+
+export interface CategoryTotal {
+  category: string;
+  total: number;
+  count: number;
+}
+
+/**
+ * Spend by category, biggest first (ties: name A to Z). Keeps the first `top`
+ * and folds the rest into one 'other' row, always last. An existing 'other'
+ * in the top is folded in too. With `top` or fewer categories, nothing folds.
+ * Bad amounts are skipped. The input is not changed.
+ */
+export function categoryTotals(spends: { category: string; amount: number }[], top = 5): CategoryTotal[] {
+  const byCategory = new Map<string, CategoryTotal>();
+  for (const s of spends) {
+    const amount = Number(s.amount);
+    if (!Number.isFinite(amount) || amount <= 0) continue;
+    const category = s.category || 'other';
+    const row = byCategory.get(category) ?? { category, total: 0, count: 0 };
+    row.total += amount;
+    row.count += 1;
+    byCategory.set(category, row);
+  }
+
+  const ranked = [...byCategory.values()].sort((a, b) => {
+    if (b.total !== a.total) return b.total - a.total;
+    return a.category < b.category ? -1 : a.category > b.category ? 1 : 0;
+  });
+  if (ranked.length <= top) return ranked;
+
+  const head = ranked.slice(0, top);
+  const otherInTop = head.find((r) => r.category === 'other');
+  const folded = [...ranked.slice(top), ...(otherInTop ? [otherInTop] : [])];
+  return [
+    ...head.filter((r) => r.category !== 'other'),
+    {
+      category: 'other',
+      total: folded.reduce((sum, r) => sum + r.total, 0),
+      count: folded.reduce((sum, r) => sum + r.count, 0),
+    },
+  ];
+}
+
 /**
  * Setup preview: "About Rs 330 a day for the 18 days left this month."
  * `spentSoFar` is what is already counted in the current period, so setting a

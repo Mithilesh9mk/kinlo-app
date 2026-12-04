@@ -35,6 +35,8 @@ export interface CountedSpend extends BudgetSpend {
   id: string;
   label: string;
   kind: 'personal' | 'split';
+  /** Category key ('other' when the row has none). Feeds categoryTotals(). */
+  category: string;
 }
 
 export interface BudgetSnapshot {
@@ -151,6 +153,7 @@ async function fetchCountedSpends(userId: string, sinceIso: string): Promise<Cou
       amount: share,
       label: (t as any).description || categoryMeta((t as any).category || 'other').name,
       kind: 'split',
+      category: (t as any).category || 'other',
     });
   }
 
@@ -163,6 +166,7 @@ async function fetchCountedSpends(userId: string, sinceIso: string): Promise<Cou
       amount,
       label: (r as any).merchant || (r as any).description || categoryMeta((r as any).category || 'other').name,
       kind: 'personal',
+      category: (r as any).category || 'other',
     });
   }
 

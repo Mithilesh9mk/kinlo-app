@@ -17,6 +17,12 @@ import {
   ordinal,
   isValidBudgetAmount,
   clampStartDay,
+  tomorrowFloor,
+  whatIf,
+  pace,
+  projection,
+  dailyTotals,
+  categoryTotals,
 } from '../lib/budget';
 
 // IST noon on a given date, as an instant.
@@ -259,4 +265,233 @@ test('copy: normal day and singular day', () => {
   assert.match(c.a11y, /^₹280 left to spend today\. Tomorrow about ₹300\. ₹6,300 of ₹10,000, 13 days left\.$/);
   const last = computeBudget({ monthly: 10000, startDay: 1, now: ist(2026, 12, 31), spends: [] })!;
   assert.match(budgetCopy(last).bar, /1 day left$/);
+});
+
+// ---------------------------------------------------------------------------
+// Insights numbers
+// ---------------------------------------------------------------------------
+
+// Worked example: 15000 monthly, 14 days left (18 Dec), 8200 before today, 120 today.
+const worked = (spends = [
+  { at: ist(2026, 12, 5), amount: 8200 },
+  { at: ist(2026, 12, 18, 9), amount: 120 },
+]) => computeBudget({ monthly: 15000, startDay: 1, now: ist(2026, 12, 18), spends })!;
+
+test('tomorrowFloor: worked check gives 480', () => {
+  const n = worked();
+  assert.equal(n.period.daysLeft, 14);
+  assert.equal(tomorrowFloor(n), 480);
+});
+
+test('tomorrowFloor: null on the last day', () => {
+  const n = computeBudget({ monthly: 10000, startDay: 1, now: ist(2026, 12, 31), spends: [] })!;
+  assert.equal(tomorrowFloor(n), null);
+});
+
+test('tomorrowFloor: overspent today counts as nothing left today, never negative', () => {
+  // 12 days left; 6000 before today, 700 today: allowance 333, so rawLeft is 0.
+  const n = computeBudget({
+    monthly: 10000,
+    startDay: 1,
+    now: ist(2026, 12, 20),
+    spends: [
+      { at: ist(2026, 12, 4), amount: 6000 },
+      { at: ist(2026, 12, 20, 8), amount: 700 },
+    ],
+  })!;
+  assert.equal(tomorrowFloor(n), 300); // 3300 / 11
+  // Month already gone: still never negative.
+  const over = computeBudget({
+    monthly: 10000,
+    startDay: 1,
+    now: ist(2026, 12, 25),
+    spends: [{ at: ist(2026, 12, 10), amount: 11200 }],
+  })!;
+  assert.equal(tomorrowFloor(over), 0);
+});
+
+test('whatIf: normal case, 500 more today and 800 tomorrow', () => {
+  assert.deepEqual(whatIf(worked(), 500, 800), { tomorrow: 470, restPerDay: 440, restDays: 12, endsOverBy: 0 });
+});
+
+test('whatIf: over the month reports how far over', () => {
+  const n = worked([{ at: ist(2026, 12, 5), amount: 15800 }]);
+  assert.equal(n.spentTotal, 15800);
+  const r = whatIf(n, 300, 300);
+  assert.equal(r.endsOverBy, 1400);
+  assert.equal(r.tomorrow, 0);
+  assert.equal(r.restPerDay, 0);
+});
+
+test('whatIf: last day has no tomorrow and no rest days', () => {
+  const n = computeBudget({ monthly: 10000, startDay: 1, now: ist(2026, 12, 31), spends: [] })!;
+  const r = whatIf(n, 0, 0);
+  assert.equal(r.tomorrow, null);
+  assert.equal(r.restDays, 0);
+  assert.equal(r.restPerDay, null);
+});
+
+test('whatIf: two days left has no rest-per-day figure', () => {
+  const n = computeBudget({ monthly: 10000, startDay: 1, now: ist(2026, 12, 30), spends: [] })!;
+  const r = whatIf(n, 0, 0);
+  assert.equal(r.restDays, 0);
+  assert.equal(r.restPerDay, null);
+  assert.equal(r.tomorrow, 10000);
+});
+
+test('whatIf: negative, NaN and infinite inputs clamp to 0', () => {
+  const n = worked();
+  const zero = whatIf(n, 0, 0);
+  assert.deepEqual(whatIf(n, -500, NaN), zero);
+  assert.deepEqual(whatIf(n, Infinity, -Infinity), zero);
+  assert.deepEqual(whatIf(n, -1, 0), zero);
+});
+
+test('pace: day 1 is an even share of the month', () => {
+  const n = computeBudget({ monthly: 15000, startDay: 1, now: ist(2026, 12, 1), spends: [] })!;
+  const p = pace(n);
+  assert.ok(Math.abs(p.evenByToday - 15000 / 31) < 1e-9);
+  assert.equal(p.aheadBy, 480); // 483.9 is 484, to the nearest 10
+});
+
+test('pace: mid-month under pace, nearest Rs 10 (18 Dec, 390)', () => {
+  // 15000 x 18/31 = 8709.7; spent 8320 -> 389.7 -> 390
+  assert.equal(pace(worked()).aheadBy, 390);
+});
+
+test('pace: over pace is negative', () => {
+  const n = worked([{ at: ist(2026, 12, 5), amount: 9000 }]);
+  assert.equal(pace(n).aheadBy, -290); // 8709.7 - 9000 = -290.3
+});
+
+test('projection: null on days 1 to 3', () => {
+  for (const day of [1, 2, 3]) {
+    const n = computeBudget({ monthly: 15000, startDay: 1, now: ist(2026, 12, day), spends: [] })!;
+    assert.equal(projection(n), null, `day ${day}`);
+  }
+});
+
+test('projection: worked check gives 14330', () => {
+  assert.equal(projection(worked()), 14330); // 8320 / 18 x 31 = 14328.9
+});
+
+test('dailyTotals: length of a 31-day and a 28-day period', () => {
+  const dec = periodFor(istDayNumber(ist(2026, 12, 15)), 1);
+  assert.equal(dailyTotals([], dec).length, 31);
+  const feb = periodFor(istDayNumber(ist(2027, 2, 10)), 1);
+  assert.equal(feb.daysTotal, 28);
+  assert.equal(dailyTotals([], feb).length, 28);
+});
+
+test('dailyTotals: 23:50 IST and 00:10 IST land on different days', () => {
+  const dec = periodFor(istDayNumber(ist(2026, 12, 15)), 1);
+  const t = dailyTotals(
+    [
+      { at: ist(2026, 12, 19, 23, 50), amount: 100 },
+      { at: ist(2026, 12, 20, 0, 10), amount: 200 },
+    ],
+    dec,
+  );
+  assert.equal(t[18], 100); // 19 Dec
+  assert.equal(t[19], 200); // 20 Dec
+  assert.equal(t.reduce((a, b) => a + b, 0), 300);
+});
+
+test('dailyTotals: spends outside the period are ignored, bad amounts skipped', () => {
+  const dec = periodFor(istDayNumber(ist(2026, 12, 15)), 1);
+  const t = dailyTotals(
+    [
+      { at: ist(2026, 11, 30), amount: 999 },
+      { at: ist(2027, 1, 1), amount: 999 },
+      { at: ist(2026, 12, 5), amount: 50 },
+      { at: ist(2026, 12, 5), amount: NaN },
+      { at: ist(2026, 12, 5), amount: -10 },
+      { at: ist(2026, 12, 5), amount: 0 },
+    ],
+    dec,
+  );
+  assert.equal(t[4], 50);
+  assert.equal(t.reduce((a, b) => a + b, 0), 50);
+});
+
+test('dailyTotals: start day 28 indexes from the 28th of the previous month', () => {
+  // 10 Dec with start day 28: period 28 Nov to 27 Dec, 30 days.
+  const p = periodFor(istDayNumber(ist(2026, 12, 10)), 28);
+  assert.equal(p.daysTotal, 30);
+  const t = dailyTotals(
+    [
+      { at: ist(2026, 11, 28), amount: 50 },
+      { at: ist(2026, 12, 27), amount: 70 },
+      { at: ist(2026, 12, 28), amount: 999 }, // next period
+    ],
+    p,
+  );
+  assert.equal(t.length, 30);
+  assert.equal(t[0], 50);
+  assert.equal(t[29], 70);
+  assert.equal(t.reduce((a, b) => a + b, 0), 120);
+});
+
+test('categoryTotals: top 5 and Other for the rest', () => {
+  const spends = [
+    { category: 'a', amount: 700 },
+    { category: 'b', amount: 600 },
+    { category: 'c', amount: 500 },
+    { category: 'd', amount: 400 },
+    { category: 'e', amount: 300 },
+    { category: 'f', amount: 200 },
+    { category: 'g', amount: 100 },
+  ];
+  const r = categoryTotals(spends);
+  assert.equal(r.length, 6);
+  assert.deepEqual(r.map((x) => x.category), ['a', 'b', 'c', 'd', 'e', 'other']);
+  assert.deepEqual(r[5], { category: 'other', total: 300, count: 2 });
+});
+
+test('categoryTotals: five or fewer categories, no Other row', () => {
+  const r = categoryTotals([
+    { category: 'rent', amount: 100 },
+    { category: 'food', amount: 300 },
+    { category: 'travel', amount: 200 },
+  ]);
+  assert.deepEqual(r.map((x) => x.category), ['food', 'travel', 'rent']);
+  assert.ok(!r.some((x) => x.category === 'other'));
+});
+
+test('categoryTotals: ties sort by name A to Z', () => {
+  const r = categoryTotals([
+    { category: 'zeta', amount: 100 },
+    { category: 'mid', amount: 50 },
+    { category: 'alpha', amount: 100 },
+  ]);
+  assert.deepEqual(r.map((x) => x.category), ['alpha', 'zeta', 'mid']);
+});
+
+test('categoryTotals: an existing other in the top is folded into the last Other row', () => {
+  const spends = [
+    { category: 'a', amount: 700 },
+    { category: 'other', amount: 600 },
+    { category: 'b', amount: 500 },
+    { category: 'c', amount: 400 },
+    { category: 'd', amount: 300 },
+    { category: 'e', amount: 200 },
+    { category: 'f', amount: 100 },
+  ];
+  const r = categoryTotals(spends);
+  assert.deepEqual(r.map((x) => x.category), ['a', 'b', 'c', 'd', 'other']);
+  assert.deepEqual(r[4], { category: 'other', total: 900, count: 3 }); // 600 + 200 + 100
+});
+
+test('categoryTotals: empty input, bad amounts ignored, input not mutated', () => {
+  assert.deepEqual(categoryTotals([]), []);
+  const input = [
+    { category: 'food', amount: NaN },
+    { category: 'food', amount: -5 },
+    { category: 'rent', amount: 0 },
+    { category: 'food', amount: 120 },
+    { category: 'rent', amount: Infinity },
+  ];
+  const before = structuredClone(input);
+  assert.deepEqual(categoryTotals(input), [{ category: 'food', total: 120, count: 1 }]);
+  assert.deepEqual(input, before);
 });
