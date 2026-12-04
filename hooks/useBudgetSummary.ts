@@ -2,7 +2,16 @@ import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { BUDGET_ENABLED } from '../lib/featureFlags';
 import { BudgetCopy, BudgetNumbers, budgetCopy } from '../lib/budget';
-import { budgetNumbersFor, loadBudgetSnapshot } from '../lib/budgets';
+import { budgetNumbersFor, loadBudgetSnapshot, type CountedSpend } from '../lib/budgets';
+import { istDayNumber } from '../lib/budget';
+import {
+  getIncludeSplits,
+  getSplitHintShown,
+  setIncludeSplits,
+  setSplitHintShown,
+  shouldShowSplitHint,
+  SPLIT_HINT_MAX_SHOWS,
+} from '../lib/budgetPrefs';
 
 
 /**
@@ -23,23 +32,48 @@ export function useBudgetSummary() {
   const [numbers, setNumbers] = useState<BudgetNumbers | null>(null);
   const [copy, setCopy] = useState<BudgetCopy | null>(null);
   const [cachedAt, setCachedAt] = useState<string | null>(null);
+  // Counted spends inside the current period (personal and the user's split share).
+  const [periodSpends, setPeriodSpends] = useState<CountedSpend[]>([]);
+  const [includeSplits, setIncludeSplitsState] = useState(false);
+  const [splitHint, setSplitHint] = useState(false);
   const known = useRef(false);
 
   const refresh = useCallback(async () => {
     if (!BUDGET_ENABLED) return;
     try {
       const { snapshot, cachedAt: at } = await loadBudgetSnapshot();
+      const inc = await getIncludeSplits();
+      setIncludeSplitsState(inc);
+      // The hint counts one show per visit with a budget on screen, up to a few times.
+      if (!inc && snapshot.budget) {
+        const shown = await getSplitHintShown();
+        if (shouldShowSplitHint(shown, inc)) {
+          setSplitHint(true);
+          setSplitHintShown(shown + 1);
+        } else {
+          setSplitHint(false);
+        }
+      } else {
+        setSplitHint(false);
+      }
       const n = budgetNumbersFor(snapshot);
       known.current = true;
       if (!n) {
         setNumbers(null);
         setCopy(null);
         setCachedAt(null);
+        setPeriodSpends([]);
         setStatus('none');
       } else {
         setNumbers(n);
         setCopy(budgetCopy(n));
         setCachedAt(at);
+        setPeriodSpends(
+          snapshot.spends.filter((sp) => {
+            const d = istDayNumber(sp.at);
+            return d >= n.period.startDay && d <= n.period.endDay && Number(sp.amount) > 0;
+          }),
+        );
         setStatus('ready');
       }
     } catch (e) {
@@ -56,11 +90,34 @@ export function useBudgetSummary() {
     }, [refresh]),
   );
 
+  /** Turn the split-share setting on or off, then re-read so every number follows. */
+  const changeIncludeSplits = useCallback(
+    async (on: boolean) => {
+      setIncludeSplitsState(on);
+      setSplitHint(false);
+      await setIncludeSplits(on);
+      await setSplitHintShown(SPLIT_HINT_MAX_SHOWS);
+      await refresh();
+    },
+    [refresh],
+  );
+
+  /** "Not now" on the hint: it will not come back; the switch stays in settings. */
+  const dismissSplitHint = useCallback(async () => {
+    setSplitHint(false);
+    await setSplitHintShown(SPLIT_HINT_MAX_SHOWS);
+  }, []);
+
   return {
     status,
+    includeSplits,
+    splitHint,
+    changeIncludeSplits,
+    dismissSplitHint,
     numbers,
     copy,
     cachedAt,
+    periodSpends,
     refresh,
   };
 }

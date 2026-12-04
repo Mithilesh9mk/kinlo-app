@@ -6,10 +6,10 @@ import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
-import { AnimatedListItem } from '../../components/AnimatedListItem';
-import { SwipeableRow } from '../../components/SwipeableRow';
 import { SkeletonListRow } from '../../components/Skeleton';
 import { CategoryBars } from '../../components/CategoryBars';
+import { PersonalExpenseRow } from '../../components/PersonalExpenseRow';
+import { ExpenseFilterSheet } from '../../components/ExpenseFilterSheet';
 import { useToast } from '../../components/Toast';
 import { useAlert } from '../../components/AppAlert';
 import { categoryMeta } from '../../lib/categories';
@@ -39,14 +39,28 @@ import { useBudgetSummary } from '../../hooks/useBudgetSummary';
 import { useSmsCapture } from '../../hooks/useSmsCapture';
 import { getCurrentUserId } from '../../lib/currentUser';
 import { loadAuto, setAutoSeen } from '../../lib/sms/store';
+import {
+  DEFAULT_FILTER,
+  activeFilterCount,
+  categoryCounts,
+  describeFilter,
+  filterRows,
+  sortRows,
+  type ExpenseFilter,
+  type RowFacts,
+} from '../../lib/expenseFilters';
 
 const AUTO_SCAN_KEY = 'kinlo.finance.autoScan.v1';
+/** Rows shown on this screen; the rest live on the "All expenses" page. */
+const MONTH_LIST_LIMIT = 10;
 
 const money = (n: number) => formatINR(n);
 
-function monthLabel(iso: string) {
-  return new Date(iso).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
-}
+const factsOf = (r: PersonalTransaction): RowFacts => ({
+  category: r.category || 'other',
+  amount: r.amount,
+  at: new Date(r.occurredAt).getTime(),
+});
 
 type Period = 'week' | 'month' | 'all';
 
@@ -113,8 +127,10 @@ export default function FinanceHomeScreen() {
   const [uploading, setUploading] = useState(false);
   const [drafts, setDrafts] = useState<ReceiptDraft[]>([]);
   const [period, setPeriod] = useState<Period>('month');
-  // Category picked in "Where it went", or null for all. Cleared on period change.
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  // Category filter (from "Where it went" or the filter sheet) and sort for the
+  // list. Only categories and sort are used here; the list is always this month.
+  const [filter, setFilter] = useState<ExpenseFilter>(DEFAULT_FILTER);
+  const [filterOpen, setFilterOpen] = useState(false);
 
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -183,14 +199,49 @@ export default function FinanceHomeScreen() {
     [categoryShown],
   );
 
-  // The expense list: every row normally, or the selected window's rows for one category.
-  const listRows = useMemo(() => {
-    if (selectedCategory === null) return rows;
-    return periodRows.filter((r) => {
+  // This month's rows, then the filter, then the sort. The list shows the first few.
+  const monthRows = useMemo(
+    () => filterRows(rows, factsOf, { categories: [], date: 'this_month' }, new Date()),
+    [rows],
+  );
+  const matchingRows = useMemo(
+    () => sortRows(filterRows(monthRows, factsOf, { categories: filter.categories, date: 'all' }, new Date()), factsOf, filter.sort),
+    [monthRows, filter],
+  );
+  const shownRows = matchingRows.slice(0, MONTH_LIST_LIMIT);
+
+  // Ids behind the folded "Other" bar: every category in the chart that is not a named bar, plus 'other'.
+  const foldedIds = useMemo(() => {
+    const ids = new Set<string>(['other']);
+    for (const r of periodRows) {
       const key = r.category || 'other';
-      return selectedCategory === 'other' ? !topIds.has(key) : key === selectedCategory;
-    });
-  }, [rows, periodRows, selectedCategory, topIds]);
+      if (!topIds.has(key)) ids.add(key);
+    }
+    return ids;
+  }, [periodRows, topIds]);
+
+  // The bar the filter matches: a named bar, the folded "Other" bar, or none.
+  const barSelected = useMemo<string | null>(() => {
+    const cats = filter.categories;
+    if (cats.length === 0) return null;
+    if (cats.length === 1 && topIds.has(cats[0])) return cats[0];
+    if (cats.length === foldedIds.size && cats.every((c) => foldedIds.has(c))) return 'other';
+    return null;
+  }, [filter.categories, topIds, foldedIds]);
+
+  const onBarSelect = (category: string | null) => {
+    if (category === null) setFilter((f) => ({ ...f, categories: [] }));
+    else if (category === 'other') setFilter((f) => ({ ...f, categories: Array.from(foldedIds) }));
+    else setFilter((f) => ({ ...f, categories: [category] }));
+  };
+
+  const filterCount = activeFilterCount(filter, { ignoreDate: true });
+  const filterText = describeFilter(filter, (c) => categoryMeta(c).label, { ignoreDate: true });
+  const clearFilter = () => setFilter(DEFAULT_FILTER);
+  const monthCategoryOptions = useMemo(
+    () => categoryCounts(monthRows, (r) => r.category || 'other'),
+    [monthRows],
+  );
 
   const handleVoid = async (id: string) => {
     try {
@@ -292,16 +343,6 @@ export default function FinanceHomeScreen() {
     else handleEnterManually();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [action]);
-
-  // Group rows by month, newest first — rows already arrive sorted by
-  // occurred_at desc from listPersonalTransactions.
-  const groups: { label: string; items: PersonalTransaction[] }[] = [];
-  for (const row of listRows) {
-    const label = monthLabel(row.occurredAt);
-    const last = groups[groups.length - 1];
-    if (last && last.label === label) last.items.push(row);
-    else groups.push({ label, items: [row] });
-  }
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
@@ -431,7 +472,7 @@ export default function FinanceHomeScreen() {
         )}
 
         {/* Where it went: the period total split by category. Tapping a bar
-            filters the expense list below to that category, same period. */}
+            filters the expense list below by that category. */}
         {loadState === 'ready' && rows.length > 0 && (
           <View
             className="p-5 rounded-3xl mb-5"
@@ -447,14 +488,17 @@ export default function FinanceHomeScreen() {
             }}
           >
             <View className="flex-row items-center justify-between mb-3">
-              <Text className="font-headline-md text-base font-bold text-on-surface">Where it went</Text>
-              <View className="flex-row p-1 rounded-2xl self-start" style={{ backgroundColor: 'rgba(0,0,0,0.05)' }}>
+              <View style={{ flex: 1, paddingRight: 12 }}>
+                <Text className="font-headline-md text-base font-bold text-on-surface" numberOfLines={1}>Where it went</Text>
+                <Text className="text-xs text-on-surface-variant mt-0.5" numberOfLines={1}>Your own spending only</Text>
+              </View>
+              <View className="flex-row p-1 rounded-2xl self-start" style={{ backgroundColor: 'rgba(0,0,0,0.05)', flexShrink: 0 }}>
                 {(['week', 'month', 'all'] as Period[]).map((p) => {
                   const active = period === p;
                   return (
                     <AnimatedPressable
                       key={p}
-                      onPress={() => { setPeriod(p); setSelectedCategory(null); }}
+                      onPress={() => { setPeriod(p); setFilter((f) => ({ ...f, categories: [] })); }}
                       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                       style={{
                         paddingHorizontal: 12,
@@ -494,19 +538,19 @@ export default function FinanceHomeScreen() {
             {periodRows.length === 0 ? (
               <Text className="text-sm text-on-surface-variant">No expenses in this period.</Text>
             ) : (
-              <CategoryBars rows={categoryShown} selected={selectedCategory} onSelect={setSelectedCategory} />
+              <CategoryBars rows={categoryShown} selected={barSelected} onSelect={onBarSelect} />
             )}
 
-            {selectedCategory !== null && (
+            {barSelected !== null && (
               <View className="flex-row mt-3">
                 <AnimatedPressable
-                  onPress={() => setSelectedCategory(null)}
+                  onPress={() => onBarSelect(null)}
                   hitSlop={6}
                   accessibilityRole="button"
                   accessibilityLabel="Clear category filter"
                   className="flex-row items-center gap-1 bg-primary/10 rounded-full px-3 py-1.5"
                 >
-                  <Text className="text-xs font-bold text-primary">{categoryMeta(selectedCategory).label}</Text>
+                  <Text className="text-xs font-bold text-primary">{categoryMeta(barSelected).label}</Text>
                   <MaterialIcons name="close" size={12} color="#004c22" />
                 </AnimatedPressable>
               </View>
@@ -557,56 +601,107 @@ export default function FinanceHomeScreen() {
           </View>
         )}
 
-        {loadState === 'ready' &&
-          groups.map((group) => (
-            <View key={group.label} className="mb-5">
-              <Text className="text-xs font-bold text-on-surface-variant uppercase tracking-wide mb-2 pl-1">
-                {group.label}
-              </Text>
-              {group.items.map((row, index) => {
-                const meta = categoryMeta(row.category);
-                const unverified = row.confidence !== null && row.confidence < 0.75 && row.editedFields.length === 0;
-                return (
-                  <AnimatedListItem key={row.id} index={index}>
-                    <SwipeableRow
-                      onDelete={() => handleVoid(row.id)}
-                      confirmTitle="Remove this expense?"
-                      confirmMessage="This removes it from your personal spending and Insights. The receipt image stays as a record."
-                      confirmLabel="Remove"
-                    >
-                      <AnimatedPressable
-                        onPress={() => router.push(`/finance/${row.id}`)}
-                        className="p-4 rounded-2xl flex-row items-center justify-between mb-2"
-                        style={{
-                          backgroundColor: '#fefdfc',
-                          borderWidth: 1,
-                          borderColor: 'rgba(255,255,255,0.35)',
-                        }}
-                      >
-                        <View className="flex-row items-center gap-3 flex-1">
-                          <View className="w-11 h-11 rounded-xl items-center justify-center" style={{ backgroundColor: meta.bg }}>
-                            <MaterialIcons name={meta.icon as any} size={20} color={meta.color} />
-                          </View>
-                          <View className="flex-1 mr-2">
-                            <Text className="font-semibold text-base text-on-surface" numberOfLines={1}>
-                              {row.merchant || row.description || 'Untitled'}
-                            </Text>
-                            <Text className="text-xs text-on-surface-variant mt-0.5">
-                              {new Date(row.occurredAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-                              {row.sourceRef && autoIds.has(row.sourceRef) ? ', added automatically' : ''}
-                              {unverified && '  •  '}
-                              {unverified && <Text className="text-amber-600 font-bold">Unverified</Text>}
-                            </Text>
-                          </View>
-                        </View>
-                        <Text className="font-bold text-base text-on-surface" style={tabularNums}>{money(row.amount)}</Text>
-                      </AnimatedPressable>
-                    </SwipeableRow>
-                  </AnimatedListItem>
-                );
-              })}
+        {loadState === 'ready' && rows.length > 0 && (
+          <View className="mb-5">
+            <View className="flex-row items-center justify-between mb-2 pl-1">
+              <View className="flex-1 flex-row items-baseline gap-2 pr-2">
+                <Text className="font-bold text-base text-on-surface">This month</Text>
+                <Text className="text-xs text-on-surface-variant">
+                  {`${matchingRows.length} expense${matchingRows.length === 1 ? '' : 's'}`}
+                </Text>
+              </View>
+              <AnimatedPressable
+                onPress={() => setFilterOpen(true)}
+                hitSlop={4}
+                accessibilityRole="button"
+                accessibilityLabel="Filter and sort"
+                className="w-11 h-11 items-center justify-center rounded-full"
+              >
+                <MaterialIcons name="tune" size={22} color="#1c1c19" />
+                {filterCount > 0 && (
+                  <View
+                    style={{
+                      position: 'absolute',
+                      top: 4,
+                      right: 2,
+                      minWidth: 16,
+                      height: 16,
+                      borderRadius: 8,
+                      paddingHorizontal: 3,
+                      backgroundColor: '#004c22',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Text style={{ color: '#ffffff', fontSize: 10, fontWeight: '700' }}>{filterCount}</Text>
+                  </View>
+                )}
+              </AnimatedPressable>
             </View>
-          ))}
+
+            {filterCount > 0 && (
+              <View className="flex-row items-center justify-between mb-2 pl-1">
+                <Text className="flex-1 text-xs text-on-surface-variant mr-2" numberOfLines={2}>
+                  {filterText}
+                </Text>
+                <AnimatedPressable
+                  onPress={clearFilter}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear filters"
+                  className="px-2 py-1"
+                >
+                  <Text className="text-xs font-bold text-primary">Clear</Text>
+                </AnimatedPressable>
+              </View>
+            )}
+
+            {monthRows.length === 0 ? (
+              <View className="p-4 rounded-2xl bg-surface-container border border-outline-variant/30">
+                <Text className="text-sm text-on-surface-variant">No expenses this month yet.</Text>
+              </View>
+            ) : matchingRows.length === 0 ? (
+              <View className="p-4 rounded-2xl bg-surface-container border border-outline-variant/30 items-start gap-3">
+                <Text className="text-sm text-on-surface-variant">Nothing matches this filter.</Text>
+                <AnimatedPressable
+                  onPress={clearFilter}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear filters"
+                  className="px-4 py-2 rounded-xl bg-primary"
+                >
+                  <Text className="text-white font-bold text-xs">Clear</Text>
+                </AnimatedPressable>
+              </View>
+            ) : (
+              shownRows.map((row, index) => (
+                <PersonalExpenseRow
+                  key={row.id}
+                  row={row}
+                  index={index}
+                  autoIds={autoIds}
+                  onOpen={(id) => router.push(`/finance/${id}`)}
+                  onVoid={handleVoid}
+                />
+              ))
+            )}
+
+            {matchingRows.length > shownRows.length && (
+              <Text className="text-xs text-on-surface-variant mt-1 mb-2 pl-1">
+                {`Showing ${shownRows.length} of ${matchingRows.length} this month`}
+              </Text>
+            )}
+
+            <AnimatedPressable
+              onPress={() => router.push('/finance/history' as any)}
+              accessibilityRole="button"
+              accessibilityLabel="See all expenses"
+              className="flex-row items-center justify-center py-3.5 rounded-2xl mt-2"
+              style={{ backgroundColor: 'rgba(0,0,0,0.05)' }}
+            >
+              <Text className="text-on-surface font-bold text-sm">See all expenses</Text>
+            </AnimatedPressable>
+          </View>
+        )}
       </ScrollView>
 
       <PersonalSettingsSheet
@@ -614,6 +709,16 @@ export default function FinanceHomeScreen() {
         onClose={() => setSettingsOpen(false)}
         sms={sms}
         budget={budget}
+      />
+
+      <ExpenseFilterSheet
+        visible={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        value={filter}
+        onApply={setFilter}
+        showDate={false}
+        title="Filter and sort this month"
+        categoryOptions={monthCategoryOptions}
       />
     </SafeAreaView>
   );

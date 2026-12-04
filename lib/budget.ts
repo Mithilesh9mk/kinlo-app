@@ -444,7 +444,8 @@ export interface HeroCopy {
   primary: string;
   /** One sentence under it. */
   sub: string;
-  cells: [{ label: string; value: string }, { label: string; value: string }];
+  /** `highlight` cells are the two dynamic daily numbers, drawn stronger. */
+  cells: { label: string; value: string; highlight?: boolean }[];
   /** Bar footer, "₹8,320 of ₹15,000 spent". */
   caption: string;
   /** Whole card read aloud. */
@@ -462,11 +463,21 @@ export function heroCopy(n: BudgetNumbers): HeroCopy {
   const kicker = `${month} budget`;
   const leftThisMonth = Math.max(0, n.monthly - n.spentTotal);
   const daysLeft = String(n.period.daysLeft);
+  // Daily budget = today's whole allowance, fixed for the day. The big line is what is left of it.
+  // Both daily numbers are recomputed from real spending: the daily budget from
+  // everything spent before today, "from tomorrow" from everything spent up to
+  // now. Every rupee spent today lowers "from tomorrow"; spending less keeps it higher.
   const spentCells = (): HeroCopy['cells'] => [
+    { label: 'Daily budget', value: rupees(n.dailyAllowance), highlight: true },
+    {
+      label: 'From tomorrow',
+      // n.tomorrow: what is left after everything spent so far, today included, per day after today.
+      value: n.isLastDay ? 'Fresh month' : `${rupees(n.tomorrow ?? 0)} a day`,
+      highlight: true,
+    },
     { label: 'Left this month', value: rupees(leftThisMonth) },
-    { label: 'Days left', value: daysLeft },
   ];
-  const spentCaption = `${rupees(n.spentTotal)} of ${rupees(n.monthly)} spent`;
+  const spentCaption = `${rupees(n.spentTotal)} of ${rupees(n.monthly)} spent, ${daysLeft} ${n.period.daysLeft === 1 ? 'day' : 'days'} left`;
 
   let primary: string;
   let sub: string;
@@ -495,12 +506,16 @@ export function heroCopy(n: BudgetNumbers): HeroCopy {
     caption = spentCaption;
   } else {
     primary = `${rupees(n.leftToday)} left today`;
-    sub = `Keep today under ${rupees(n.leftToday)} and tomorrow gets at least ${rupees(tomorrowFloor(n) ?? 0)}.`;
+    // The cell shows tomorrow as things stand; this line says what using the rest of today does to it.
+    const ifAllUsed = tomorrowFloor(n) ?? 0;
+    sub = ifAllUsed < (n.tomorrow ?? 0)
+      ? `Use all ${rupees(n.leftToday)} today and the days after drop to ${rupees(ifAllUsed)} a day.`
+      : `Keep today under ${rupees(n.leftToday)}.`;
     cells = spentCells();
     caption = spentCaption;
   }
 
-  const a11y = `${kicker}. ${primary}. ${sub} ${cells[0].label} ${cells[0].value}. ${cells[1].label} ${cells[1].value}. ${caption}. Opens monthly budget details.`;
+  const a11y = `${kicker}. ${primary}. ${sub} ${cells.map((c) => `${c.label} ${c.value}`).join('. ')}. ${caption}. Opens monthly budget details.`;
 
   return { kicker, primary, sub, cells, caption, a11y };
 }
@@ -523,35 +538,50 @@ export function periodLabel(p: BudgetPeriod): string {
   return `${start.getUTCDate()} ${SHORT_MONTH_NAMES[startMonth]} to ${end.getUTCDate()} ${SHORT_MONTH_NAMES[endMonth]}`;
 }
 
-export interface PlannerCopy {
+export interface SpendQuestionCopy {
+  /** First line: what the spend does to today. */
   line: string;
+  /** Second line, bold: what it does to the days after. null when there is nothing to say. */
   strong: string | null;
+  /** True when the answer is bad news (amber, never red). */
   over: boolean;
 }
 
-/** The planner's words for "what if I spend this much today and tomorrow?" */
-export function plannerCopy(n: BudgetNumbers, w: WhatIf): PlannerCopy {
+/**
+ * "Thinking of spending X today?" What it does to today and to the days after.
+ * null until there is an amount to talk about. Uses the same numbers as the
+ * card: `n.tomorrow` is what each later day gets right now.
+ */
+export function spendQuestionCopy(n: BudgetNumbers, amount: number): SpendQuestionCopy | null {
+  const x = nonNegative(amount);
+  if (x <= 0) return null;
+  const w = whatIf(n, x, 0);
+
   if (n.isOverMonth) {
     return {
-      line: 'Over budget, so there is no daily amount',
-      strong: `The month would end at least ${rupees(w.endsOverBy)} over`,
+      line: `You are already over budget. This makes it ${rupees(n.overBy + x)} over.`,
+      strong: null,
       over: true,
     };
   }
   if (w.endsOverBy > 0) {
-    return { line: `This would put the month ${rupees(w.endsOverBy)} over`, strong: null, over: true };
+    return { line: `That would put the month ${rupees(w.endsOverBy)} over budget.`, strong: null, over: true };
   }
-  if (n.isLastDay) {
-    return { line: 'Last day of the month. Tomorrow starts fresh.', strong: null, over: false };
+
+  const overToday = x - n.leftToday;
+  const line =
+    overToday > 0
+      ? `That is ${rupees(overToday)} more than today's budget.`
+      : `You would have ${rupees(n.leftToday - x)} left today.`;
+
+  if (n.isLastDay || n.tomorrow === null || w.tomorrow === null) {
+    return { line, strong: null, over: overToday > 0 };
   }
-  const tomorrowLine = `Tomorrow would start with ${rupees(w.tomorrow ?? 0)}`;
-  if (w.restPerDay === null) {
-    return { line: tomorrowLine, strong: null, over: false };
-  }
-  const dayWord = w.restDays === 1 ? 'day' : 'days';
-  return {
-    line: tomorrowLine,
-    strong: `Then ${rupees(w.restPerDay)} a day for the last ${w.restDays} ${dayWord}`,
-    over: false,
-  };
+  const now = n.tomorrow;
+  const after = w.tomorrow;
+  const strong =
+    after < now
+      ? `From tomorrow: ${rupees(after)} a day, down from ${rupees(now)}`
+      : `From tomorrow: ${rupees(after)} a day, no change`;
+  return { line, strong, over: overToday > 0 };
 }

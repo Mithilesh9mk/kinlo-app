@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { AnimatedPressable } from './AnimatedPressable';
 import { BudgetHeroCard, type HeroPayments } from './BudgetHeroCard';
 import { Skeleton } from './Skeleton';
+import { SplitShareSheet } from './SplitShareSheet';
 import type { useBudgetSummary } from '../hooks/useBudgetSummary';
 
 /**
@@ -22,6 +23,10 @@ export function BudgetBlock({
   payments?: HeroPayments | null;
 }) {
   const router = useRouter();
+  const [shareOpen, setShareOpen] = useState(false);
+  const splitTotal = (budget.periodSpends ?? [])
+    .filter((s) => s.kind === 'split')
+    .reduce((a, s) => a + Number(s.amount), 0);
 
   if (budget.status === 'ready' && budget.numbers) {
     return (
@@ -32,6 +37,48 @@ export function BudgetBlock({
           payments={payments}
           onPress={() => router.push('/budget' as any)}
         />
+        {budget.splitHint ? (
+          <View className="mt-2 rounded-xl px-4 py-3" style={{ backgroundColor: 'rgba(139,215,155,0.2)' }}>
+            <Text className="text-sm text-on-surface">
+              Count your share of split expenses in this budget? You can change this any time in settings.
+            </Text>
+            <View className="flex-row justify-end mt-1">
+              <AnimatedPressable
+                onPress={() => budget.dismissSplitHint()}
+                accessibilityRole="button"
+                accessibilityLabel="Not now"
+                className="px-3 items-center justify-center"
+                style={{ minHeight: 44 }}
+              >
+                <Text className="text-sm font-semibold text-on-surface-variant">Not now</Text>
+              </AnimatedPressable>
+              <AnimatedPressable
+                onPress={() => budget.changeIncludeSplits(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Count my share of splits"
+                className="px-3 items-center justify-center"
+                style={{ minHeight: 44 }}
+              >
+                <Text className="text-sm font-semibold text-primary">Turn on</Text>
+              </AnimatedPressable>
+            </View>
+          </View>
+        ) : null}
+        {splitTotal > 0 ? (
+          <AnimatedPressable
+            onPress={() => setShareOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="See how your split share is counted in the budget"
+            className="flex-row items-center justify-between px-4 mt-2 rounded-xl"
+            style={{ minHeight: 44, backgroundColor: 'rgba(0,0,0,0.05)' }}
+          >
+            <Text className="flex-1 text-sm text-on-surface mr-2">
+              Includes ₹{Math.round(splitTotal).toLocaleString('en-IN')} from your share of splits
+            </Text>
+            <Text className="text-sm font-semibold text-primary">See</Text>
+          </AnimatedPressable>
+        ) : null}
+        <SplitShareSheet visible={shareOpen} onClose={() => setShareOpen(false)} spends={budget.periodSpends ?? []} />
       </View>
     );
   }

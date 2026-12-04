@@ -3,6 +3,7 @@ import { getCurrentUserId } from './currentUser';
 import { markDataChanged } from './dataFreshness';
 import { withOfflineFallback } from './offlineCache';
 import { categoryMeta } from './categories';
+import { applySplitPref, getIncludeSplits } from './budgetPrefs';
 import {
   BudgetNumbers,
   BudgetSpend,
@@ -197,7 +198,10 @@ export async function loadBudgetSnapshot(): Promise<{ snapshot: BudgetSnapshot; 
     const spends = await fetchCountedSpends(userId, sinceForPrevious(budget.startDay, new Date()));
     return { budget, spends };
   });
-  return { snapshot: data, cachedAt };
+  // The split-share setting is applied after the (cached) read, so flipping it
+  // takes effect at once, online or offline.
+  const includeSplits = await getIncludeSplits();
+  return { snapshot: { ...data, spends: applySplitPref(data.spends, includeSplits) }, cachedAt };
 }
 
 /** The saved budget row only (no spends), or null. Throws when the read fails. */
@@ -214,5 +218,6 @@ export async function loadCurrentBudget(): Promise<UserBudget | null> {
 export async function loadSpendsForSetup(): Promise<CountedSpend[]> {
   const userId = await getCurrentUserId();
   if (!userId) return [];
-  return fetchCountedSpends(userId, new Date(Date.now() - 65 * 86_400_000).toISOString());
+  const all = await fetchCountedSpends(userId, new Date(Date.now() - 65 * 86_400_000).toISOString());
+  return applySplitPref(all, await getIncludeSplits());
 }
