@@ -20,7 +20,6 @@ import {
   periodLabel,
   plannerCopy,
   projection,
-  tomorrowFloor,
   whatIf,
 } from '../../lib/budget';
 import { budgetNumbersFor, loadBudgetSnapshot, type BudgetSnapshot } from '../../lib/budgets';
@@ -221,8 +220,8 @@ export default function MonthlyBudgetScreen() {
   const dayIndex = period.todayDay - period.startDay;
   const evenPerDay = monthly / period.daysTotal;
   const paceNow = pace(numbers);
-  // Recalculated from everything spent so far: what each day after today can have if today ends at its limit.
-  const fromTomorrowAmount = tomorrowFloor(numbers);
+  // Live: what is left after everything spent so far (today included), per day after today.
+  const fromTomorrowAmount = numbers.tomorrow;
   const fromTomorrow = numbers.isLastDay ? 'Fresh month' : `${rupees(fromTomorrowAmount ?? 0)} a day`;
   const evenFraction = Math.min(1, Math.max(0, paceNow.evenByToday / monthly));
 
@@ -324,8 +323,8 @@ export default function MonthlyBudgetScreen() {
             <View className="flex-row items-center justify-between mb-3">
               <Text className="font-semibold text-base text-on-surface">Each day this month</Text>
               {!isOverMonth && !numbers.isLastDay ? (
-                <View className="rounded-full px-2.5 py-1" style={{ backgroundColor: '#caead6' }}>
-                  <Text style={[{ fontSize: 12, fontWeight: '800', color: GREEN }, tabularNums]}>
+                <View className="rounded-full px-2.5 py-1" style={{ backgroundColor: '#caead6', flexShrink: 1, marginLeft: 8 }}>
+                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[{ fontSize: 12, fontWeight: '800', color: GREEN }, tabularNums]}>
                     {rupees(fromTomorrowAmount ?? 0)} a day from tomorrow
                   </Text>
                 </View>
@@ -338,7 +337,7 @@ export default function MonthlyBudgetScreen() {
               futurePerDay={isOverMonth || numbers.isLastDay ? undefined : fromTomorrowAmount ?? undefined}
             />
             <Text className="text-xs text-on-surface-variant mt-3">
-              Dashed line: the even amount, {rupees(Math.round(evenPerDay))} a day. Amber days went over it. Hollow bars are the days to come, at the amount you can spend each, updated with every expense.
+              Dashed line: the even amount, {rupees(Math.round(evenPerDay))} a day. Amber days went over it. Hollow bars are the days to come, at what each gets from what is left now. Every expense lowers them.
             </Text>
           </Card>
 
