@@ -11,7 +11,7 @@ import { CATEGORIES, categoryMeta } from '../../lib/categories';
 import { MEDICAL, SHOPPING } from '../../lib/sms/categorize';
 import { formatINR, tabularNums } from '../../lib/format';
 import { getCurrentUserId } from '../../lib/currentUser';
-import { loadAuto, loadPayeeCategories, loadSmsState } from '../../lib/sms/store';
+import { loadAuto, loadPayeeCategories, loadSmsState, setAutoSeen } from '../../lib/sms/store';
 import type { AutoItem } from '../../lib/sms/autoCore';
 import { PayeeCategories, Suggestion, categoryFor, setSplitAttempt, waitingSuggestions } from '../../lib/sms/storeCore';
 import { saveSmsState } from '../../lib/sms/store';
@@ -21,6 +21,7 @@ import {
   addAllAsMine,
   setSuggestionCategory,
   removeAutoAdded,
+  splitInsteadOfAuto,
   addSuggestionAsMine,
   undoBatch,
   markAddedWithoutSaving,
@@ -64,6 +65,8 @@ export default function PaymentsToAddScreen() {
       return;
     }
     setAutoItems((await loadAuto(id)).items);
+    // Looking at this screen counts as having seen what Kinlo added.
+    setAutoSeen(id, Date.now()).catch(() => {});
     setPayeeMap(await loadPayeeCategories(id));
     let state = await loadSmsState(id);
     let waiting = waitingSuggestions(state);
@@ -232,6 +235,16 @@ export default function PaymentsToAddScreen() {
     );
   };
 
+  const splitAuto = (a: AutoItem) =>
+    guard(a.id, async () => {
+      if (!uid) return;
+      await splitInsteadOfAuto(uid, a);
+      router.push({
+        pathname: '/expense/amount',
+        params: { prefillAmount: String(a.amount), prefillNote: a.payee ?? '' },
+      } as any);
+    });
+
   const onUndo = async () => {
     if (!undo) return;
     const u = undo;
@@ -372,20 +385,34 @@ export default function PaymentsToAddScreen() {
           <View className="mt-4">
             <Text className="text-base font-semibold text-on-surface mb-2">Added automatically ({autoItems.length})</Text>
             {autoItems.map((a) => (
-              <View key={a.id} className="bg-white rounded-2xl mb-2 px-4 py-3 flex-row items-center justify-between" style={{ opacity: busy === a.id ? 0.6 : 1 }}>
-                <View className="flex-1 pr-3">
-                  <Text numberOfLines={1} className="text-sm font-semibold text-on-surface">{a.payee || 'Payment'}</Text>
-                  <Text className="text-xs text-on-surface-variant">{whenLabel(a.occurredAt)}, {formatINR(a.amount)}</Text>
+              <View key={a.id} className="bg-white rounded-2xl mb-2 px-4 py-3" style={{ opacity: busy === a.id ? 0.6 : 1 }}>
+                <View className="flex-row items-center justify-between">
+                  <View className="flex-1 pr-3">
+                    <Text numberOfLines={1} className="text-sm font-semibold text-on-surface">{a.payee || 'Payment'}</Text>
+                    <Text className="text-xs text-on-surface-variant">{whenLabel(a.occurredAt)}</Text>
+                  </View>
+                  <Text style={[{ fontSize: 15, fontWeight: '700', color: '#d97706' }, tabularNums]}>{formatINR(a.amount)}</Text>
                 </View>
-                <AnimatedPressable
-                  onPress={() => removeAuto(a)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Remove ${formatINR(a.amount)} expense`}
-                  className="px-4 py-2 rounded-full"
-                  style={{ backgroundColor: '#f0eee9' }}
-                >
-                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#1c1c19' }}>Remove</Text>
-                </AnimatedPressable>
+                <View className="flex-row flex-wrap mt-2" style={{ gap: 8 }}>
+                  <AnimatedPressable
+                    onPress={() => splitAuto(a)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Split ${formatINR(a.amount)} instead`}
+                    className="px-4 py-2 rounded-full items-center justify-center"
+                    style={{ backgroundColor: '#f0eee9', minHeight: 40 }}
+                  >
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: '#1c1c19' }}>Split instead</Text>
+                  </AnimatedPressable>
+                  <AnimatedPressable
+                    onPress={() => removeAuto(a)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${formatINR(a.amount)} expense`}
+                    className="px-4 py-2 rounded-full items-center justify-center"
+                    style={{ backgroundColor: '#f0eee9', minHeight: 40 }}
+                  >
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: '#1c1c19' }}>Remove</Text>
+                  </AnimatedPressable>
+                </View>
               </View>
             ))}
           </View>

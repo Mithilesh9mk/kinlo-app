@@ -105,7 +105,7 @@ export function SmsDeclarationSheet({ visible, onClose, onEnabled }: Props) {
             </>
           ) : (
             <>
-              <Text className="font-headline text-lg font-bold text-on-surface mb-1">Catch UPI payments automatically</Text>
+              <Text className="font-headline text-lg font-bold text-on-surface mb-1">Let Kinlo suggest your UPI payments</Text>
               {view === 'short' ? (
                 <Text className="text-sm text-on-surface-variant mb-5">
                   Kinlo can read your bank and UPI debit messages on this phone and suggest them as expenses. You confirm each one with a tap. Messages stay on your phone, and only payments you add are saved. Adding them automatically is a separate setting that stays off unless you turn it on.

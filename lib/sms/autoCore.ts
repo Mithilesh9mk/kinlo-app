@@ -69,3 +69,9 @@ export function pruneAuto(state: AutoState, now: number): AutoState {
     .slice(0, AUTO_MAX_ITEMS);
   return items.length === state.items.length ? state : { ...state, items };
 }
+
+/** Auto-added since the user last looked: for the one-time "Kinlo added N payments" line. */
+export function unseenAuto(state: AutoState, seenAt: number): { count: number; total: number } {
+  const fresh = state.items.filter((i) => i.addedAt > seenAt);
+  return { count: fresh.length, total: fresh.reduce((sum, i) => sum + i.amount, 0) };
+}

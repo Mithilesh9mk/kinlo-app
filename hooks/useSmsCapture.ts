@@ -2,7 +2,8 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { getCurrentUserId } from '../lib/currentUser';
 import { CaptureStatus, captureStatus, scanNow } from '../lib/sms/capture';
-import { getCheckpoint, isOfferHidden, loadAuto, loadSmsState } from '../lib/sms/store';
+import { getAutoSeen, getCheckpoint, isOfferHidden, loadAuto, loadSmsState } from '../lib/sms/store';
+import { unseenAuto } from '../lib/sms/autoCore';
 import { waitingSuggestions } from '../lib/sms/storeCore';
 
 /** SMS capture as a screen sees it. 'unavailable' means: draw nothing SMS-related. */
@@ -14,6 +15,7 @@ export function useSmsCapture(opts: { scan?: boolean } = {}) {
   const [offerHidden, setOfferHidden] = useState(true);
   const [autoOn, setAutoOn] = useState(false);
   const [autoCount, setAutoCount] = useState(0);
+  const [unseen, setUnseen] = useState({ count: 0, total: 0 });
   const [uid, setUid] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -36,6 +38,7 @@ export function useSmsCapture(opts: { scan?: boolean } = {}) {
       const auto = await loadAuto(id);
       setAutoOn(auto.on);
       setAutoCount(auto.items.length);
+      setUnseen(unseenAuto(auto, await getAutoSeen(id)));
     } catch {
       /* SMS UI just stays as it was */
     }
@@ -47,5 +50,5 @@ export function useSmsCapture(opts: { scan?: boolean } = {}) {
     }, [refresh]),
   );
 
-  return { status, waiting, waitingTotal, lastCheckedAt, offerHidden, autoOn, autoCount, uid, refresh };
+  return { status, waiting, waitingTotal, lastCheckedAt, offerHidden, autoOn, autoCount, unseen, uid, refresh };
 }

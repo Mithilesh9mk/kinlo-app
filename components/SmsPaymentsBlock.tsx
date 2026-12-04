@@ -5,7 +5,8 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { AnimatedPressable } from './AnimatedPressable';
 import { SmsDeclarationSheet } from './SmsDeclarationSheet';
 import type { useSmsCapture } from '../hooks/useSmsCapture';
-import { hideOffer } from '../lib/sms/store';
+import { hideOffer, setAutoSeen } from '../lib/sms/store';
+import { formatINR } from '../lib/format';
 import { setAutoAdd } from '../lib/sms/actions';
 import { useAlert } from './AppAlert';
 
@@ -51,6 +52,35 @@ export function SmsPaymentsBlock({
     <>
       {sms.status === 'on' ? (
         <>
+          {sms.unseen.count > 0 ? (
+            <View className="flex-row items-center rounded-2xl px-4 py-3 mb-3 bg-secondary-container">
+              <AnimatedPressable
+                onPress={() => {
+                  if (sms.uid) setAutoSeen(sms.uid, Date.now()).catch(() => {});
+                  goToPayments();
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Review payments Kinlo added"
+                className="flex-1"
+              >
+                <Text className="text-sm font-semibold text-primary">
+                  Kinlo added {sms.unseen.count} payment{sms.unseen.count === 1 ? '' : 's'}, {formatINR(sms.unseen.total)}. Review
+                </Text>
+              </AnimatedPressable>
+              <AnimatedPressable
+                onPress={async () => {
+                  if (sms.uid) await setAutoSeen(sms.uid, Date.now());
+                  sms.refresh();
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss"
+                hitSlop={8}
+                className="pl-3"
+              >
+                <MaterialIcons name="close" size={18} color="#004c22" />
+              </AnimatedPressable>
+            </View>
+          ) : null}
           {!hideWaitingRow && (sms.waiting > 0 || sms.autoCount > 0) ? (
             <AnimatedPressable
               onPress={goToPayments}
@@ -95,7 +125,7 @@ export function SmsPaymentsBlock({
       ) : sms.status === 'needs_permission' || !sms.offerHidden ? (
         <View className="rounded-2xl p-4 mb-5 bg-surface-container">
           <Text className="text-base font-semibold text-on-surface">
-            {sms.status === 'needs_permission' ? 'SMS access is off' : 'Catch UPI payments automatically'}
+            {sms.status === 'needs_permission' ? 'SMS access is off' : 'Let Kinlo suggest your UPI payments'}
           </Text>
           <Text className="text-sm text-on-surface-variant mt-1">
             {sms.status === 'needs_permission'

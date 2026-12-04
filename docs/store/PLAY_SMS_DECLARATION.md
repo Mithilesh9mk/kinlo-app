@@ -8,6 +8,8 @@ For the Permissions Declaration Form (Policy, App content, Sensitive permissions
 ## Declared use case
 Core functionality: **SMS-based money management** (budgeting). Pick the closest exception shown in the form for financial/budget apps. If the form offers no exact match, choose "Other" and use the text below.
 
+In-app disclosure title: "Let Kinlo suggest your UPI payments" (the separate optional setting is called "Add payments automatically").
+
 ## Why the app cannot do this without READ_SMS (form text)
 Kinlo is a personal budgeting and expense-splitting app. A user sets a monthly budget and Kinlo shows how much they can spend today and tomorrow. Most of a user's spending happens in other UPI and banking apps, so Kinlo can only keep the budget accurate by reading the bank's debit alert messages on the phone. By default the user confirms every suggested expense with one tap. An optional setting, off until the user turns it on in Personal Spending with its own explanation, adds new payments automatically; each is labelled "Added automatically", appears in a review list, and can be removed. Without READ_SMS the user must type every payment by hand, which is the problem the feature solves.
 

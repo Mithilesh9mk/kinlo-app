@@ -11,7 +11,7 @@ import { disableCapture } from '../lib/sms/capture';
 import { countSmsPersonalTransactions, deleteSmsPersonalTransactions } from '../lib/personalTransactions';
 
 /**
- * Profile: the "Auto-add from SMS" switch and "Delete expenses added from SMS".
+ * Profile: the "Suggest payments from SMS" switch and "Delete expenses added from SMS".
  * Draws nothing in a build without SMS capture. Same row look as the
  * neighbouring "Auto-scan screenshots" switch.
  */
@@ -92,11 +92,11 @@ export function SmsProfileRows() {
             <MaterialIcons name="sms" size={20} color="#004c22" />
           </View>
           <View className="flex-1">
-            <Text className="font-semibold text-base text-on-surface">Auto-add from SMS</Text>
+            <Text className="font-semibold text-base text-on-surface">Suggest payments from SMS</Text>
             <Text className="text-xs text-on-surface-variant">
               {sms.status === 'needs_permission'
                 ? 'Allow SMS access to continue. Messages stay on your phone.'
-                : 'Suggests expenses from bank messages. Messages stay on your phone.'}
+                : `Messages stay on your phone. Auto-add: ${sms.autoOn ? 'on' : 'off'}, change in Personal Spending.`}
             </Text>
           </View>
         </View>

@@ -45,3 +45,13 @@ test('record is idempotent, remove drops one, prune drops old', () => {
   assert.equal(pruneAuto(st, T0 + 61 * 86_400_000).items.length, 0);
   assert.equal(removeAutoItem(st, 'a').items.length, 0);
 });
+
+test('unseen summary counts only what was added after the user last looked', async () => {
+  const { unseenAuto } = await import('../lib/sms/autoCore');
+  let st = turnAutoOn(emptyAuto(), T0);
+  st = recordAutoItem(st, { id: 'a', txId: 't1', amount: 100, payee: null, occurredAt: '', addedAt: T0 + 10 });
+  st = recordAutoItem(st, { id: 'b', txId: 't2', amount: 250, payee: null, occurredAt: '', addedAt: T0 + 20 });
+  assert.deepEqual(unseenAuto(st, 0), { count: 2, total: 350 });
+  assert.deepEqual(unseenAuto(st, T0 + 15), { count: 1, total: 250 });
+  assert.deepEqual(unseenAuto(st, T0 + 30), { count: 0, total: 0 });
+});
