@@ -1,0 +1,134 @@
+-- Kinlo 0076 DRY RUN. Paste the whole file into the Supabase SQL editor and run it.
+-- Everything happens inside one transaction that is ROLLED BACK at the end,
+-- so NOTHING is changed. The final result shows what 0076 would create.
+-- (Do not apply 0076 for real until the owner has said so in the thread.)
+BEGIN;
+
+-- Kinlo · 0076 · monthly budget table + SMS-sourced personal expenses
+--
+-- NOT APPLIED to any database yet. Idempotent: safe to run twice.
+-- Rollback: supabase/rollback/0076_rollback.sql
+-- Plan: "Kinlo plan: SMS expense capture and monthly budget", section 4.1.
+--
+-- 1. user_budgets: one row per user (monthly amount + the day the month starts).
+--    "Remove budget" in the app deletes the row. Private to the user, like
+--    personal_transactions. (see migration header re auth.users)
+-- 2. personal_transactions.source now also allows 'sms' (expenses the user
+--    confirmed from a bank/UPI debit SMS suggestion, a later release).
+--    Nothing writes 'sms' until that release ships; the budget UI does not need it.
+-- 3. personal_transactions.source_ref: one-way SHA-256 (64 hex chars) of the
+--    payment details, so the same payment cannot be added twice (two phones,
+--    reinstall). Required when source = 'sms', otherwise null.
+--    Unique per user while not null.
+--
+-- Not touched: transactions, splits, settlements, balances, sprout_stats, the
+-- personal log streak trigger (0060).
+--
+-- RLS lives in this file (the ensure_rls event trigger from 0013 force-enables
+-- RLS on new public tables; a table without policies looks permanently empty).
+
+
+-- 1. user_budgets -------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.user_budgets (
+  user_id          UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  monthly_amount   NUMERIC(12, 2) NOT NULL
+                     CONSTRAINT user_budgets_amount_check
+                     CHECK (monthly_amount > 0 AND monthly_amount <= 10000000),
+  currency         CHAR(3)  NOT NULL DEFAULT 'INR',
+  month_start_day  SMALLINT NOT NULL DEFAULT 1
+                     CONSTRAINT user_budgets_start_day_check
+                     CHECK (month_start_day BETWEEN 1 AND 28),
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.user_budgets ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS user_budgets_select ON public.user_budgets;
+CREATE POLICY user_budgets_select ON public.user_budgets FOR SELECT
+  USING (user_id = auth.uid());
+
+DROP POLICY IF EXISTS user_budgets_insert ON public.user_budgets;
+CREATE POLICY user_budgets_insert ON public.user_budgets FOR INSERT
+  WITH CHECK (user_id = auth.uid());
+
+DROP POLICY IF EXISTS user_budgets_update ON public.user_budgets;
+CREATE POLICY user_budgets_update ON public.user_budgets FOR UPDATE
+  USING (user_id = auth.uid())
+  WITH CHECK (user_id = auth.uid());
+
+DROP POLICY IF EXISTS user_budgets_delete ON public.user_budgets;
+CREATE POLICY user_budgets_delete ON public.user_budgets FOR DELETE
+  USING (user_id = auth.uid());
+
+-- Same posture as 0075: anon gets nothing; signed-in users get row access only
+-- (no TRUNCATE / REFERENCES / TRIGGER).
+REVOKE ALL ON public.user_budgets FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.user_budgets TO authenticated;
+
+DROP TRIGGER IF EXISTS user_budgets_touch_updated_at ON public.user_budgets;
+CREATE TRIGGER user_budgets_touch_updated_at
+  BEFORE UPDATE ON public.user_budgets
+  FOR EACH ROW
+  EXECUTE FUNCTION public.touch_updated_at();
+
+-- 2. personal_transactions.source allows 'sms' --------------------------------
+-- The original check was declared inline on the column, so its name is
+-- generated (personal_transactions_source_check on a normal install). Find any
+-- CHECK that covers exactly the "source" column and replace it.
+DO $$
+DECLARE
+  r record;
+BEGIN
+  FOR r IN
+    SELECT c.conname
+    FROM pg_constraint c
+    JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
+    WHERE c.conrelid = 'public.personal_transactions'::regclass
+      AND c.contype = 'c'
+      AND a.attname = 'source'
+      AND array_length(c.conkey, 1) = 1
+  LOOP
+    EXECUTE format('ALTER TABLE public.personal_transactions DROP CONSTRAINT %I', r.conname);
+  END LOOP;
+END $$;
+
+ALTER TABLE public.personal_transactions
+  DROP CONSTRAINT IF EXISTS personal_transactions_source_check;
+ALTER TABLE public.personal_transactions
+  ADD CONSTRAINT personal_transactions_source_check
+  CHECK (source IN ('manual', 'screenshot', 'sms'));
+
+-- 3. source_ref ----------------------------------------------------------------
+ALTER TABLE public.personal_transactions
+  ADD COLUMN IF NOT EXISTS source_ref TEXT;
+
+ALTER TABLE public.personal_transactions
+  DROP CONSTRAINT IF EXISTS personal_transactions_source_ref_check;
+ALTER TABLE public.personal_transactions
+  ADD CONSTRAINT personal_transactions_source_ref_check
+  CHECK (
+    (source = 'sms' AND source_ref IS NOT NULL AND source_ref ~ '^[0-9a-f]{64}$')
+    OR (source <> 'sms' AND source_ref IS NULL)
+  );
+
+CREATE UNIQUE INDEX IF NOT EXISTS personal_transactions_user_source_ref_uidx
+  ON public.personal_transactions (user_id, source_ref)
+  WHERE source_ref IS NOT NULL;
+
+
+
+-- Result (expected: rls_on = true, policies = 4, anon_can_read = false,
+-- source_check lists sms, sms_index = 1, rows_with_ref = 0):
+SELECT
+  (SELECT c.relrowsecurity FROM pg_class c WHERE c.oid = 'public.user_budgets'::regclass) AS rls_on,
+  (SELECT count(*) FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = 'user_budgets') AS policies,
+  has_table_privilege('anon', 'public.user_budgets', 'SELECT') AS anon_can_read,
+  (SELECT pg_get_constraintdef(oid) FROM pg_constraint
+    WHERE conrelid = 'public.personal_transactions'::regclass
+      AND conname = 'personal_transactions_source_check') AS source_check,
+  (SELECT count(*) FROM pg_indexes WHERE schemaname = 'public'
+      AND indexname = 'personal_transactions_user_source_ref_uidx') AS sms_index,
+  (SELECT count(*) FROM public.personal_transactions WHERE source_ref IS NOT NULL) AS rows_with_ref;
+
+ROLLBACK;
