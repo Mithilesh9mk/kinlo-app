@@ -3,11 +3,12 @@ import {
   PayeeCategories,
   Suggestion,
   categoryFor,
+  rememberPayeeCategory,
   markHandled,
   restoreWaiting,
   setSplitAttempt,
 } from './storeCore';
-import { loadAuto, loadPayeeCategories, loadSmsState, saveAuto, saveSmsState } from './store';
+import { loadAuto, loadPayeeCategories, loadSmsState, saveAuto, savePayeeCategories, saveSmsState } from './store';
 import { recordAutoItem, removeAutoItem, selectForAuto, turnAutoOff, turnAutoOn } from './autoCore';
 import { fetchMatchRecords } from './matchData';
 import { waitingSuggestions } from './storeCore';
@@ -179,4 +180,24 @@ export async function removeAutoAdded(uid: string, id: string, txId: string): Pr
   await deletePersonalTransaction(txId);
   await setState(uid, 'skipped', id);
   await saveAuto(uid, removeAutoItem(await loadAuto(uid), id));
+}
+
+/** Remember the category the user chose for a payee, so the next payment to it gets it. Never throws. */
+export async function learnPayeeCategory(uid: string, payee: string | null | undefined, category: string | null | undefined): Promise<void> {
+  try {
+    if (!payee || !payee.trim() || !category) return;
+    await savePayeeCategories(uid, rememberPayeeCategory(await loadPayeeCategories(uid), payee.trim(), category));
+  } catch {
+    /* learning is a convenience */
+  }
+}
+
+/** One-tap category change on a waiting payment: applies to it and is remembered for the payee. */
+export async function setSuggestionCategory(uid: string, s: Suggestion, category: string): Promise<void> {
+  const state = await loadSmsState(uid);
+  await saveSmsState(uid, {
+    ...state,
+    suggestions: state.suggestions.map((x) => (x.id === s.id ? { ...x, suggestedCategory: category } : x)),
+  });
+  await learnPayeeCategory(uid, s.payee, category);
 }
