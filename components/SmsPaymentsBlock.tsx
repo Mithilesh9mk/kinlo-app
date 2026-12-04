@@ -7,8 +7,6 @@ import { SmsDeclarationSheet } from './SmsDeclarationSheet';
 import type { useSmsCapture } from '../hooks/useSmsCapture';
 import { hideOffer, setAutoSeen } from '../lib/sms/store';
 import { formatINR } from '../lib/format';
-import { setAutoAdd } from '../lib/sms/actions';
-import { useAlert } from './AppAlert';
 
 /**
  * Personal Spending, under the budget: either the one-time offer to turn on
@@ -24,29 +22,11 @@ export function SmsPaymentsBlock({
   hideWaitingRow?: boolean;
 }) {
   const router = useRouter();
-  const { showAlert } = useAlert();
   const [sheet, setSheet] = useState(false);
 
   if (sms.status === 'unavailable') return null;
 
   const goToPayments = () => router.push('/finance/payments' as any);
-
-  const toggleAuto = () => {
-    if (!sms.uid) return;
-    const uid = sms.uid;
-    if (sms.autoOn) {
-      setAutoAdd(uid, false).then(() => sms.refresh());
-      return;
-    }
-    showAlert(
-      'Add payments automatically?',
-      'From now on, new bank payments are added to your personal spending and budget without asking. Payments already waiting stay for you to review. You can remove any of them later, and turn this off any time.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Turn on', onPress: () => setAutoAdd(uid, true).then(() => sms.refresh()) },
-      ],
-    );
-  };
 
   return (
     <>
@@ -97,30 +77,7 @@ export function SmsPaymentsBlock({
               <MaterialIcons name="chevron-right" size={22} color="#004c22" />
             </AnimatedPressable>
           ) : null}
-          {sms.waiting === 0 ? (
-            <Text className="text-xs text-on-surface-variant mb-3 px-1">
-              {sms.lastCheckedAt
-                ? `Watching for bank payments. Last checked ${new Date(sms.lastCheckedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).toLowerCase()}.`
-                : 'Watching for bank payments.'}
-            </Text>
-          ) : null}
-          <AnimatedPressable
-            onPress={toggleAuto}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: sms.autoOn }}
-            accessibilityLabel="Add payments automatically"
-            className="flex-row items-center justify-between rounded-2xl px-4 py-3 mb-5 bg-surface-container"
-          >
-            <View className="flex-1 pr-3">
-              <Text className="text-sm font-semibold text-on-surface">Add payments automatically</Text>
-              <Text className="text-xs text-on-surface-variant mt-0.5">
-                {sms.autoOn ? 'New payments are added for you. Remove any you do not want.' : 'Off: you confirm each payment with a tap.'}
-              </Text>
-            </View>
-            <View className={`w-12 h-6 rounded-full p-1 flex-row items-center ${sms.autoOn ? 'bg-primary justify-end' : 'bg-outline-variant/60 justify-start'}`}>
-              <View className="w-4 h-4 bg-white rounded-full shadow-sm" />
-            </View>
-          </AnimatedPressable>
+          <View className="mb-5" />
         </>
       ) : sms.status === 'needs_permission' || !sms.offerHidden ? (
         <View className="rounded-2xl p-4 mb-5 bg-surface-container">
