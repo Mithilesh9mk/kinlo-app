@@ -3,6 +3,19 @@
 Preview updates published with EAS Update. Newest first. Production has never received one of these.
 
 
+## 2026-12-04: Personal Spending this-month list, filters, All expenses page, split share popup; Statement filter and sort (PRs #65-#67)
+
+- Update group: `94feca5d-042e-4779-9faf-d6838b5467d4`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/94feca5d-042e-4779-9faf-d6838b5467d4))
+- Channel/branch: `preview`, platform android, runtime `2e1dcc0aaeee21cd07d3ac0df696b1ac835808ac` (SMS preview APK; fingerprint checked before publish).
+- Built from master commit `863b4c9` in a temporary LF clone (deleted after), with `KINLO_SMS=1` and the full `app.json`. Sonnet review first: no blockers. 322 tests passed (7 todo) and `tsc` was clean.
+- Known gap: personal + split share equals the budget's spent figure only when the budget starts on the 1st and the card is on Month.
+- Rollback target: `eab54411-7159-4009-bd53-c5c8302b61fc` (PR #63 spend question card).
+
+```powershell
+npx eas-cli update:republish --group eab54411-7159-4009-bd53-c5c8302b61fc --destination-branch preview --non-interactive
+```
+
 ## 2026-12-04: "Thinking of spending something today?" card with Calculate, below At this pace (PR #63)
 
 - Update group: `eab54411-7159-4009-bd53-c5c8302b61fc`
