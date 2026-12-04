@@ -3,6 +3,19 @@
 Preview updates published with EAS Update. Newest first. Production has never received one of these.
 
 
+## 2026-12-04: Personal Spending redesign (PRs #53-#57)
+
+- Update group: `f63275c0-c009-46c4-b7be-f7cfd34240e9`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/f63275c0-c009-46c4-b7be-f7cfd34240e9))
+- Channel/branch: `preview`, platform android, runtime `2e1dcc0aaeee21cd07d3ac0df696b1ac835808ac` (the SMS preview APK, build profile `preview-sms`, build `c6882e92`; fingerprint checked before publish).
+- Built from master commit `adecfb8` in a temporary LF clone (deleted after), with `KINLO_SMS=1` set. 302 tests passed (7 todo) and `tsc` was clean.
+- No `app.json` omission this time: the SMS APK was built with `versionCode` and `blockedPermissions` in `app.json`, so the full file matches its runtime. Leaving them out gives `5e20fb17`, which would not reach that APK.
+- Rollback target: `1fd39b42-5cee-4e1f-ad95-0e926df84ea1` (Auto-add setting, payee categories, UX review fixes; the latest update on this runtime just before this one).
+
+```powershell
+npx eas-cli update:republish --group 1fd39b42-5cee-4e1f-ad95-0e926df84ea1 --destination-branch preview --non-interactive
+```
+
 ## 2026-12-02: Tab bar lifted above the phone's navigation bar (PR #33)
 
 - Update group: `a8a7ff86-2c13-4865-9058-22d23298cb2f`
