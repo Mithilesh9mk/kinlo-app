@@ -99,6 +99,11 @@ export function istDayNumber(at: string | number | Date): number {
   return Math.floor((ms + IST_OFFSET_MS) / DAY_MS);
 }
 
+/** The instant (ms) an IST day number begins, i.e. 00:00 IST. */
+export function istDayStartMs(dayNumber: number): number {
+  return dayNumber * DAY_MS - IST_OFFSET_MS;
+}
+
 function civil(dayNumber: number): { y: number; m: number; d: number } {
   const dt = new Date(dayNumber * DAY_MS);
   return { y: dt.getUTCFullYear(), m: dt.getUTCMonth(), d: dt.getUTCDate() };
