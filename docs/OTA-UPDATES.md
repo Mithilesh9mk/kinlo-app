@@ -3,6 +3,19 @@
 Preview updates published with EAS Update. Newest first. Production has never received one of these.
 
 
+## 2026-12-05: Personal Spending card follows the budget period (PR #75)
+
+- Update group: `d1a23ed8-702f-499b-8b66-6018436da1ce`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/d1a23ed8-702f-499b-8b66-6018436da1ce))
+- Channel/branch: `preview`, platform android, runtime `2e1dcc0aaeee21cd07d3ac0df696b1ac835808ac` (SMS preview APK). JS only.
+- NOT built from master. Same base as the entry below: `89a0679` plus the PR #71 card change plus the PR #75 change (card total uses the budget start day, IST), in the temporary LF clone, with `runtimeVersion` pinned in the uncommitted `app.json`. PR #70's JS is still not included.
+- `tsc` was clean and `tests/budget.test.ts` passed (59). The full suite was not run. Not checked on a device.
+- Rollback target: `d99fa8c7-867b-484c-83df-e5a50f87a59f` (PR #71 raised card).
+
+```powershell
+npx eas-cli update:republish --group d99fa8c7-867b-484c-83df-e5a50f87a59f --destination-branch preview --non-interactive
+```
+
 ## 2026-12-05: Raised Personal Spending card on Home (PR #71)
 
 - Update group: `d99fa8c7-867b-484c-83df-e5a50f87a59f`
