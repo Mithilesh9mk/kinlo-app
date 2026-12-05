@@ -1,0 +1,6 @@
+{
+  "name": "kinlo-widget",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hands the monthly budget numbers to the Android home-screen widget. Nothing leaves the phone from here."
+}
