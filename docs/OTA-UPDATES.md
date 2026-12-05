@@ -3,6 +3,21 @@
 Preview updates published with EAS Update. Newest first. Production has never received one of these.
 
 
+## 2026-12-05: Raised Personal Spending card on Home (PR #71)
+
+- Update group: `d99fa8c7-867b-484c-83df-e5a50f87a59f`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/d99fa8c7-867b-484c-83df-e5a50f87a59f))
+- Channel/branch: `preview`, platform android, runtime `2e1dcc0aaeee21cd07d3ac0df696b1ac835808ac` (SMS preview APK). JS only.
+- NOT built from master. Built from `89a0679` (the PR #68 commit, the last OTA) plus only the PR #71 card change, in a temporary LF clone (deleted after). Master has since gained PR #70 (native widget plugin and bridge), so an update from master would target a different runtime and reach no phone until a new APK is built.
+- The local fingerprint never matched the APK's runtime, even at the APK's own commit `f12fb0f`, so `runtimeVersion` in the clone's `app.json` was pinned to `2e1dcc0a...` for this publish. That edit is not committed. EAS reported that runtime on publish.
+- `tsc` was clean. Tests were not run. Not checked on a device (no adb on the machine).
+- PR #70's JS is not in this update. It ships with the next APK build.
+- Rollback target: `5d8214ef-1a87-429a-908d-dcbe360b13c8` (PR #68 split-share switch).
+
+```powershell
+npx eas-cli update:republish --group 5d8214ef-1a87-429a-908d-dcbe360b13c8 --destination-branch preview --non-interactive
+```
+
 ## 2026-12-04: Auto-add, payee categories, UX review fixes (PRs #49, #50, #51, #52)
 
 - Update group: `1fd39b42-5cee-4e1f-ad95-0e926df84ea1`
