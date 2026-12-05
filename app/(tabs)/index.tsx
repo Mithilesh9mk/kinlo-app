@@ -1012,84 +1012,88 @@ export default function HomeScreen() {
           <AddNumberCard className="mt-1 mb-3" />
         </View>
 
-        {/* Personal Spending card — amber. While the first-run "Track your own
+        {/* Personal Spending card — soft lift. While the first-run "Track your own
             spending" hint is showing and there is nothing to report, the card
             would say the same thing, so it waits until the hint is dismissed
             or the first expense exists. */}
         {personalSummary !== null && !(showPersonal && personalSummary.count === 0) && (
           <View className="px-6 mb-4">
-            {/* Raised "slab": the outer View is the darker bottom edge (paddingBottom
-                reveals it) plus the drop shadow; the pressable is the amber face.
-                Plain Views only — no gradient lib, so this ships over the air. */}
+            {/* Raised on all four sides: the outer View is a sage rim plus a soft
+                glow and drop shadow; the face has light top/left and darker
+                bottom/right edges. Plain Views only, no gradient lib, so this
+                ships over the air. */}
             <View
               style={{
-                borderRadius: 20,
-                backgroundColor: '#b45309',
-                paddingBottom: 5,
-                shadowColor: '#b45309',
-                shadowOpacity: 0.45,
+                borderRadius: 22,
+                backgroundColor: '#dfe9cc',
+                padding: 3,
+                shadowColor: '#8a7a2a',
+                shadowOpacity: 0.3,
                 shadowRadius: 14,
-                shadowOffset: { width: 0, height: 8 },
-                elevation: 8,
+                shadowOffset: { width: 0, height: 6 },
+                elevation: 7,
               }}
             >
               <AnimatedPressable
                 onPress={() => router.push('/finance')}
                 accessibilityRole="button"
                 accessibilityLabel="Personal spending"
-                className="p-4 flex-row gap-4 items-center overflow-hidden"
-                style={[{ backgroundColor: '#f59e0b', borderRadius: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.45)' }]}
+                className="p-3.5 flex-row gap-3 items-center"
+                style={[{
+                  backgroundColor: '#fbf8e7',
+                  borderRadius: 19,
+                  borderWidth: 2,
+                  borderTopColor: '#ffffff',
+                  borderLeftColor: '#ffffff',
+                  borderRightColor: '#e3dcb4',
+                  borderBottomColor: '#d6cf9c',
+                }]}
               >
-                {/* Glossy highlight across the top half */}
-                <View
-                  pointerEvents="none"
-                  style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '45%', backgroundColor: 'rgba(255,255,255,0.22)' }}
-                />
                 <View
                   className="items-center justify-center"
                   style={{
-                    width: 52,
-                    height: 52,
-                    borderRadius: 16,
-                    backgroundColor: '#fff6e6',
-                    borderBottomWidth: 3,
-                    borderBottomColor: '#d6a24a',
+                    width: 50,
+                    height: 50,
+                    borderRadius: 15,
+                    backgroundColor: '#ffffff',
+                    borderWidth: 1,
+                    borderColor: '#dbe6c6',
                   }}
                 >
                   <MaterialIcons
                     name={personalSummary.count === 0 ? 'document-scanner' : 'account-balance-wallet'}
                     size={26}
-                    color="#b45309"
+                    color="#166534"
                   />
                 </View>
                 <View className="flex-1">
-                  {/* Label chip — dark pill on the amber face so the card's
-                      name is the first thing read, before the figure. */}
+                  {/* Label pill: amber with dark text, the first thing read,
+                      before the figure. */}
                   <View
                     className="flex-row items-center self-start mb-1.5"
-                    style={{ backgroundColor: '#2b1503', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}
+                    style={{ backgroundColor: '#f59e0b', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}
                   >
-                    <Text className="text-xs font-bold uppercase tracking-wider" style={{ color: '#fde68a' }}>Personal Spending</Text>
+                    <Text className="text-xs font-bold uppercase tracking-wider" style={{ color: '#2b1503' }}>Personal Spending</Text>
                   </View>
                   {/* Once there is data the card reports it instead of repeating
-                      a prompt the user has already acted on — that is what earns
+                      a prompt the user has already acted on, which is what earns
                       it a permanent slot on Home rather than being a first-run
                       nudge that disappears. */}
                   {personalSummary.count === 0 ? (
                     <>
-                      <Text className="font-bold text-base" numberOfLines={1} style={{ color: '#2b1503' }}>
+                      <Text className="font-bold text-base" numberOfLines={1} style={{ color: '#3b2204' }}>
                         Track your own money
                       </Text>
-                      <Text className="text-xs" numberOfLines={1} style={{ color: '#5c2f05' }}>
+                      <Text className="text-xs" numberOfLines={1} style={{ color: '#4a3a1a' }}>
                         Scan a screenshot to start
                       </Text>
                     </>
                   ) : (
                     <>
-                      <Text className="font-bold text-2xl" numberOfLines={1} style={[tabularNums, { color: '#2b1503' }]}>
+                      <Text className="font-bold text-2xl" numberOfLines={1} style={[tabularNums, { color: '#3b2204' }]}>
                         {formatINR(personalSummary.total)}
                       </Text>
-                      <Text className="text-xs" numberOfLines={1} style={{ color: '#5c2f05' }}>
+                      <Text className="text-xs" numberOfLines={1} style={{ color: '#4a3a1a' }}>
                         {personalSummary.count} expense{personalSummary.count === 1 ? '' : 's'} this month · only you
                       </Text>
                     </>
@@ -1097,9 +1101,9 @@ export default function HomeScreen() {
                 </View>
                 <View
                   className="items-center justify-center"
-                  style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#2b1503' }}
+                  style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#f59e0b' }}
                 >
-                  <MaterialIcons name="arrow-forward" size={18} color="#fde68a" />
+                  <MaterialIcons name="arrow-forward" size={18} color="#2b1503" />
                 </View>
               </AnimatedPressable>
             </View>
