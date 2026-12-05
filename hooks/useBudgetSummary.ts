@@ -4,6 +4,7 @@ import { BUDGET_ENABLED } from '../lib/featureFlags';
 import { BudgetCopy, BudgetNumbers, budgetCopy } from '../lib/budget';
 import { budgetNumbersFor, loadBudgetSnapshot, type CountedSpend } from '../lib/budgets';
 import { istDayNumber } from '../lib/budget';
+import { syncBudgetWidget } from '../lib/widgetSync';
 import {
   getIncludeSplits,
   getSplitHintShown,
@@ -58,6 +59,8 @@ export function useBudgetSummary() {
       }
       const n = budgetNumbersFor(snapshot);
       known.current = true;
+      // Keep the home-screen widget in step with what this screen now shows.
+      syncBudgetWidget({ numbers: n });
       if (!n) {
         setNumbers(null);
         setCopy(null);

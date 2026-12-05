@@ -27,6 +27,7 @@ import { getAssurance } from '../lib/mfa';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 import { resyncReminderNotifications } from '../lib/personalReminders';
 import { runDueRecurring } from '../lib/recurringExpenses';
+import { clearBudgetWidget, syncBudgetWidget } from '../lib/widgetSync';
 import '../global.css'; // NativeWind v4 requires importing the CSS
 
 // Keeps the native splash (app.json's expo-splash-screen config) on screen
@@ -311,6 +312,30 @@ export default function RootLayout() {
     });
     return () => sub.remove();
   }, [reminderUserId]);
+
+  // Home-screen widget budget line: refresh on launch and on every return to the
+  // foreground (throttled), only while signed in. Best-effort, never throws.
+  useEffect(() => {
+    if (!reminderUserId) return;
+    let lastSync = 0;
+    const sync = () => {
+      const now = Date.now();
+      if (now - lastSync < 30 * 1000) return;
+      lastSync = now;
+      syncBudgetWidget().catch(() => {});
+    };
+    sync();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') sync();
+    });
+    return () => sub.remove();
+  }, [reminderUserId]);
+
+  // Signed out (any path: Profile, MFA screen, account deletion): the widget must
+  // not keep showing the last person's budget.
+  useEffect(() => {
+    if (isReady && !session) clearBudgetWidget();
+  }, [isReady, session]);
 
   // LaunchSplash (below) hides the native splash and gates the whole tree until
   // isReady, so there is no separate loading view or hideAsync effect here.
