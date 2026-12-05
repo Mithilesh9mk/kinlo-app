@@ -1,0 +1,13 @@
+# Keep the graph to app code and current docs
+.claude/
+graphify-out/
+node_modules/
+/android/
+/ios/
+assets/
+docs/screenshots/
+docs/store/
+docs/character/
+supabase/rollback/
+*.zip
+package-lock.json
