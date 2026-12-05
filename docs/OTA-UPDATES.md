@@ -3,6 +3,15 @@
 Preview updates published with EAS Update. Newest first. Production has never received one of these.
 
 
+## 2026-12-05: Soft-lift card and budget period, for the new APK (PRs #75, #77)
+
+- Update group: `ae67967e-f318-426c-b17c-619c13d759b1`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/ae67967e-f318-426c-b17c-619c13d759b1))
+- Channel/branch: `preview`, platform android, runtime `4b2d3f71ebb486e813dde25ee30aac3dfdfb674a`: the new SMS preview APK (EAS build `cc55df54-3409-4ca6-8897-cef62d117907`, commit `555a33c`, includes PR #70's widget). JS only.
+- Built from master `9230c81` in a temporary LF clone, `app.json` exactly as committed. The local fingerprint matched the APK runtime this time, so nothing was pinned. `tsc` was clean. Tests were not run. Not checked on a device.
+- Why this exists: the two entries below targeted the OLD APK (runtime `2e1dcc0a...`), so a phone on the new APK never received them.
+- Rollback: there is no earlier update for this runtime. To pull it, publish master `555a33c` (the APK's own commit) to `preview`.
+
 ## 2026-12-05: Personal Spending card soft lift (PR #77)
 
 - Update group: `c4bc05c1-2839-4df8-83a5-5a2f6dd18636`
