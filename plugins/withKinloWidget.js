@@ -7,10 +7,11 @@
  *   Budget -> kinlo://budget                (tall layout only, see below)
  *
  * Four layouts (RemoteViews XML), chosen by size:
- *   mini  < 180dp wide: three icon-only buttons
+ *   mini  < 180dp wide (any height): three icon-only buttons
  *   row   180-320dp:    icon over label
  *   wide  >= 320dp:     icon beside label
- *   tall  >= 110dp high: budget left this month, Split, then Scan and Manual
+ *   tall  >= 180dp wide and >= 110dp high: budget left this month, then one row
+ *         of Split (with label), Scan and Manual (icons)
  * The thresholds live in KinloWidgetProvider.layoutFor() below and are mirrored,
  * with tests, in lib/widgetLayout.ts. Keep the two in step.
  *
@@ -86,18 +87,18 @@ ${LABEL_COMMON}
 
 // Icon left of label.
 const inlineCell = (id, icon, label, opts = {}) => {
-  const { weight = true, filled = false, size = 24, textSize = 13, height = 'match_parent', extra = '' } = opts;
+  const { weight = true, weightValue = 1, filled = false, size = 24, textSize = 13, height = 'match_parent', padH = 8, iconGap = 8, extra = '' } = opts;
   const color = filled ? '#004C22' : '#FFFFFF';
   return `
     <LinearLayout
         android:id="@+id/kinlo_widget_${id}"
         android:layout_width="${weight ? '0dp' : 'match_parent'}"
         android:layout_height="${height}"
-        android:minHeight="44dp"${weight ? '\n        android:layout_weight="1"' : ''}${extra}
+        android:minHeight="44dp"${weight ? '\n        android:layout_weight="${weightValue}"' : ''}${extra}
         android:orientation="horizontal"
         android:gravity="center"
-        android:paddingStart="8dp"
-        android:paddingEnd="8dp"
+        android:paddingStart="${padH}dp"
+        android:paddingEnd="${padH}dp"
         android:contentDescription="@string/kinlo_widget_cd_${id}"
         android:background="@drawable/${filled ? 'kinlo_widget_cell_filled' : 'kinlo_widget_cell'}">
         <ImageView
@@ -108,7 +109,7 @@ const inlineCell = (id, icon, label, opts = {}) => {
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="${iconGap}dp"
             android:text="@string/kinlo_widget_${label}"
             android:maxLines="1"
             android:ellipsize="end"
@@ -144,12 +145,20 @@ const LAYOUT_WIDE = root(
   ['split', 'scan', 'manual']
     .map((id) =>
       inlineCell(id, `kinlo_widget_ic_${id}`, id, {
-        extra: '\n        android:layout_marginStart="3dp"\n        android:layout_marginEnd="3dp"',
+        padH: 4,
+        iconGap: 6,
+        size: 22,
+        extra: '\n        android:layout_marginStart="2dp"\n        android:layout_marginEnd="2dp"',
       })
     )
     .join('')
 );
 
+// Tall: budget area on top, then ONE 44dp row of buttons. Arithmetic at 110dp:
+// 6 + 6 padding + 4 gap + 44 buttons = 60dp fixed, leaving 50dp for the budget text
+// (18sp line ~24dp + 12sp line ~16dp = 40dp). The widget is at least 180dp wide, so
+// Split (weight 2) keeps its label and Scan and Manual (weight 1) are icon only;
+// their contentDescription still names them.
 const LAYOUT_TALL = root(
   'vertical',
   'android:padding="6dp"',
@@ -159,10 +168,11 @@ const LAYOUT_TALL = root(
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
+        android:minHeight="40dp"
         android:orientation="vertical"
         android:gravity="center_vertical"
-        android:paddingStart="6dp"
-        android:paddingEnd="6dp">
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp">
         <TextView
             android:id="@+id/kinlo_widget_budget_main"
             android:layout_width="match_parent"
@@ -171,7 +181,7 @@ const LAYOUT_TALL = root(
             android:ellipsize="end"
             android:textColor="#FFFFFF"
             android:textStyle="bold"
-            android:textSize="16sp" />
+            android:textSize="18sp" />
         <TextView
             android:id="@+id/kinlo_widget_budget_sub"
             android:layout_width="match_parent"
@@ -181,30 +191,22 @@ const LAYOUT_TALL = root(
             android:textColor="#CCA6F4B5"
             android:textSize="12sp" />
     </LinearLayout>
-` +
-    inlineCell('split', 'kinlo_widget_ic_split', 'split', {
-      weight: false,
-      filled: true,
-      height: '48dp',
-      textSize: 14,
-      extra: '\n        android:layout_marginTop="4dp"',
-    }) +
-    `
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="44dp"
         android:layout_marginTop="4dp"
         android:orientation="horizontal">` +
-    inlineCell('scan', 'kinlo_widget_ic_scan', 'scan', {
+    inlineCell('split', 'kinlo_widget_ic_split', 'split', {
+      weightValue: 2,
+      filled: true,
       size: 20,
-      textSize: 13,
-      extra: '\n        android:layout_marginEnd="2dp"',
+      textSize: 14,
+      padH: 6,
+      iconGap: 6,
+      extra: '\n        android:layout_marginEnd="3dp"',
     }) +
-    inlineCell('manual', 'kinlo_widget_ic_manual', 'manual', {
-      size: 20,
-      textSize: 13,
-      extra: '\n        android:layout_marginStart="2dp"',
-    }) +
+    stackedCell('scan', 'kinlo_widget_ic_scan', 'scan', false, 24) +
+    stackedCell('manual', 'kinlo_widget_ic_manual', 'manual', false, 24) +
     `    </LinearLayout>
 `
 );
@@ -269,6 +271,7 @@ import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
+import android.content.res.Configuration
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -289,8 +292,8 @@ import org.json.JSONObject
  * Android 12+ (API 31): we hand the system a map of SizeF to RemoteViews and it
  * picks the entry that fits the widget's current size (the largest entry, by
  * area, whose width and height are both no bigger than the widget's). The key
- * is therefore the MINIMUM size a layout needs. Tall is listed at three widths
- * so that a tall widget never loses to a larger-area wide entry.
+ * is therefore the MINIMUM size a layout needs: mini (110,50), row (180,50),
+ * wide (320,50), tall (180,110).
  * Android 8 to 11: onUpdate and onAppWidgetOptionsChanged read the size and call
  * layoutFor().
  *
@@ -321,20 +324,25 @@ class ${WIDGET_CLASS} : AppWidgetProvider() {
 
     private fun update(context: Context, manager: AppWidgetManager, appWidgetId: Int, options: Bundle?) {
         val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Mirrors layoutFor(): the key is the minimum size a layout needs.
+            // The system takes the largest-area entry that fits, e.g. 340x120
+            // gets tall (19800) over wide (16000), 250x110 gets tall over row.
             RemoteViews(
                 mapOf(
                     SizeF(110f, 50f) to build(context, Kind.MINI),
                     SizeF(180f, 50f) to build(context, Kind.ROW),
                     SizeF(320f, 50f) to build(context, Kind.WIDE),
-                    SizeF(110f, 110f) to build(context, Kind.TALL),
-                    SizeF(180f, 110f) to build(context, Kind.TALL),
-                    SizeF(320f, 110f) to build(context, Kind.TALL)
+                    SizeF(180f, 110f) to build(context, Kind.TALL)
                 )
             )
         } else {
-            // Portrait: the widget is minWidth wide and maxHeight tall.
-            val width = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250) ?: 250
-            val height = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 70) ?: 70
+            // Portrait: the widget is MIN_WIDTH wide and MAX_HEIGHT tall.
+            // Landscape: MAX_WIDTH wide and MIN_HEIGHT tall.
+            val portrait = context.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
+            val widthKey = if (portrait) AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
+            val heightKey = if (portrait) AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
+            val width = options?.getInt(widthKey, 250) ?: 250
+            val height = options?.getInt(heightKey, 70) ?: 70
             build(context, layoutFor(width, height))
         }
         manager.updateAppWidget(appWidgetId, views)
@@ -348,7 +356,8 @@ class ${WIDGET_CLASS} : AppWidgetProvider() {
             Kind.TALL -> R.layout.kinlo_widget_tall
         }
         val views = RemoteViews(context.packageName, layout)
-        // Every layout has these three ids. Request codes are unique per action.
+        // Every layout has these three ids (the budget ids exist in tall only and are
+        // bound only for it). Request codes are unique per action: 1 to 3 buttons, 4 budget, 5 setup.
         views.setOnClickPendingIntent(R.id.kinlo_widget_split, link(context, 1, "kinlo://expense/amount"))
         views.setOnClickPendingIntent(R.id.kinlo_widget_scan, link(context, 2, "kinlo://finance?action=scan"))
         views.setOnClickPendingIntent(R.id.kinlo_widget_manual, link(context, 3, "kinlo://finance?action=manual"))
@@ -371,7 +380,7 @@ class ${WIDGET_CLASS} : AppWidgetProvider() {
 
     // ---- Budget area (tall layout only) -------------------------------------
 
-    private class BudgetLine(val main: String, val mainSp: Float, val sub: String?, val uri: String)
+    private class BudgetLine(val main: String, val mainSp: Float, val sub: String?, val uri: String, val setup: Boolean = false)
 
     private fun bindBudget(context: Context, views: RemoteViews) {
         val line = budgetLine(context)
@@ -387,11 +396,11 @@ class ${WIDGET_CLASS} : AppWidgetProvider() {
             R.id.kinlo_widget_budget,
             if (line.sub == null) line.main else line.main + ". " + line.sub
         )
-        views.setOnClickPendingIntent(R.id.kinlo_widget_budget, link(context, 4, line.uri))
+        views.setOnClickPendingIntent(R.id.kinlo_widget_budget, link(context, if (line.setup) 5 else 4, line.uri))
     }
 
     private fun budgetLine(context: Context): BudgetLine {
-        val setup = BudgetLine("Set a monthly budget", 16f, "See what's left at a glance", "kinlo://budget/setup")
+        val setup = BudgetLine("Set a monthly budget", 16f, "See what's left at a glance", "kinlo://budget/setup", true)
         val stored: String? = try {
             context.getSharedPreferences("kinlo_widget", Context.MODE_PRIVATE).getString("budget", null)
         } catch (e: Exception) {
@@ -403,14 +412,18 @@ class ${WIDGET_CLASS} : AppWidgetProvider() {
             when (o.optString("state")) {
                 "ok", "over" -> {
                     // Same IST day number as istDayNumber() in lib/budget.ts.
-                    val today = Math.floorDiv(System.currentTimeMillis() + 19_800_000L, 86_400_000L)
+                    val today = istDay(System.currentTimeMillis())
+                    val writtenDay = istDay(o.optLong("writtenAt", 0L))
                     if (today > o.optLong("periodEndDay", 0L)) {
                         BudgetLine("Open Kinlo to update your budget", 14f, null, "kinlo://budget")
                     } else if (o.optString("state") == "over") {
-                        BudgetLine(rupees(o.optLong("overBy")) + " over this month", 20f, "Resets next period", "kinlo://budget")
+                        BudgetLine(rupees(o.optLong("overBy")) + " over this month", 18f, if (writtenDay != today) "Open Kinlo for today's amount" else "Resets next period", "kinlo://budget")
                     } else {
-                        val sub = if (o.optBoolean("todayDone")) "Today's done" else rupees(o.optLong("leftToday")) + " left today"
-                        BudgetLine(rupees(o.optLong("leftMonth")) + " left this month", 20f, sub, "kinlo://budget")
+                        // The daily figure is only true on the day it was written.
+                        val sub = if (writtenDay != today) "Open Kinlo for today's amount"
+                        else if (o.optBoolean("todayDone")) "Today's done"
+                        else rupees(o.optLong("leftToday")) + " left today"
+                        BudgetLine(rupees(o.optLong("leftMonth")) + " left this month", 18f, sub, "kinlo://budget")
                     }
                 }
                 else -> setup
@@ -419,6 +432,8 @@ class ${WIDGET_CLASS} : AppWidgetProvider() {
             setup
         }
     }
+
+    private fun istDay(millis: Long): Long = Math.floorDiv(millis + 19_800_000L, 86_400_000L)
 
     // Indian grouping, whole rupees: 1234567 -> "₹12,34,567". Mirrors formatINR(n, { decimals: 0 }).
     private fun rupees(amount: Long): String {
@@ -431,11 +446,12 @@ class ${WIDGET_CLASS} : AppWidgetProvider() {
     companion object {
         // Keep in step with lib/widgetLayout.ts. Sizes in dp.
         private const val TALL_MIN_HEIGHT_DP = 110
+        private const val TALL_MIN_WIDTH_DP = 180
         private const val ROW_MIN_WIDTH_DP = 180
         private const val WIDE_MIN_WIDTH_DP = 320
 
         fun layoutFor(widthDp: Int, heightDp: Int): Kind = when {
-            heightDp >= TALL_MIN_HEIGHT_DP -> Kind.TALL
+            heightDp >= TALL_MIN_HEIGHT_DP && widthDp >= TALL_MIN_WIDTH_DP -> Kind.TALL
             widthDp < ROW_MIN_WIDTH_DP -> Kind.MINI
             widthDp < WIDE_MIN_WIDTH_DP -> Kind.ROW
             else -> Kind.WIDE

@@ -19,10 +19,13 @@ test('widgetLayoutFor: width buckets at short heights', () => {
   assert.equal(widgetLayoutFor(400, 109), 'wide');
 });
 
-test('widgetLayoutFor: height 110 and up is always tall', () => {
+test('widgetLayoutFor: tall needs height >= 110 and width >= 180', () => {
   assert.equal(widgetLayoutFor(250, 109), 'row');
   assert.equal(widgetLayoutFor(250, 110), 'tall');
-  assert.equal(widgetLayoutFor(110, 110), 'tall');
+  assert.equal(widgetLayoutFor(180, 110), 'tall');
+  assert.equal(widgetLayoutFor(179, 110), 'mini');
+  assert.equal(widgetLayoutFor(110, 110), 'mini');
+  assert.equal(widgetLayoutFor(110, 220), 'mini');
   assert.equal(widgetLayoutFor(400, 220), 'tall');
 });
 
