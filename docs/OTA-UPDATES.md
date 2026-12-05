@@ -3,6 +3,19 @@
 Preview updates published with EAS Update. Newest first. Production has never received one of these.
 
 
+## 2026-12-05: Personal Spending card soft lift (PR #77)
+
+- Update group: `c4bc05c1-2839-4df8-83a5-5a2f6dd18636`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/c4bc05c1-2839-4df8-83a5-5a2f6dd18636))
+- Channel/branch: `preview`, platform android, runtime `2e1dcc0aaeee21cd07d3ac0df696b1ac835808ac` (SMS preview APK). JS only.
+- NOT built from master. Same base as the entries below: `89a0679` plus PR #71, PR #75 and PR #77 (cream card with sage rim, amber label pill, replacing the amber slab), in the temporary LF clone, with `runtimeVersion` pinned in the uncommitted `app.json`. PR #70's JS is still not included.
+- `tsc` was clean. Tests were not re-run for this change (budget tests passed for PR #75). Not checked on a device.
+- Rollback target: `d1a23ed8-702f-499b-8b66-6018436da1ce` (PR #75 budget period).
+
+```powershell
+npx eas-cli update:republish --group d1a23ed8-702f-499b-8b66-6018436da1ce --destination-branch preview --non-interactive
+```
+
 ## 2026-12-05: Personal Spending card follows the budget period (PR #75)
 
 - Update group: `d1a23ed8-702f-499b-8b66-6018436da1ce`
