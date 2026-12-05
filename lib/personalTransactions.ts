@@ -3,6 +3,8 @@ import { newTransactionId } from './idempotency';
 import { getDeviceId } from './deviceId';
 import { getSessionUser } from './currentUser';
 import { markDataChanged } from './dataFreshness';
+import { loadCurrentBudget } from './budgets';
+import { istDayNumber, istDayStartMs, periodFor } from './budget';
 
 /**
  * Data access for personal (non-split) expenses — see
@@ -377,14 +379,23 @@ export async function listPersonalTransactions(opts?: { since?: Date }): Promise
  * rule identical is what stops this card from disagreeing with Insights.
  */
 export async function personalMonthSummary(): Promise<{ total: number; count: number }> {
-  const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  // Same period as the budget (start day, IST) so Home, Budget and Insights
+  // agree. No budget, or it fails to load: calendar month (start day 1).
+  let startDay = 1;
+  try {
+    const budget = await loadCurrentBudget();
+    if (budget) startDay = budget.startDay;
+  } catch {
+    // keep the calendar month
+  }
+  const period = periodFor(istDayNumber(new Date()), startDay);
 
   const { data, error } = await supabase
     .from('personal_transactions')
     .select('amount')
     .eq('status', 'confirmed')
-    .gte('occurred_at', monthStart.toISOString());
+    .gte('occurred_at', new Date(istDayStartMs(period.startDay)).toISOString())
+    .lt('occurred_at', new Date(istDayStartMs(period.endDay + 1)).toISOString());
 
   if (error) throw error;
 

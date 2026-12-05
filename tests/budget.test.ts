@@ -9,6 +9,7 @@ import {
   periodFor,
   previousPeriodFor,
   istDayNumber,
+  istDayStartMs,
   floor10,
   roundToNearest500,
   perDayPreview,
@@ -720,4 +721,12 @@ test('heroCopy: sub-line says only "Keep today under" when using the rest of tod
   assert.equal(c.primary, '₹20 left today');
   assert.equal(c.sub, 'Keep today under ₹20.');
   assert.deepEqual(c.cells[1], { label: 'From tomorrow', value: '₹320 a day', highlight: true });
+});
+
+test('istDayStartMs is 00:00 IST and brackets the period (personal card window)', () => {
+  const day = istDayNumber(new Date('2026-12-05T10:00:00Z'));
+  const period = periodFor(day, 25);
+  assert.equal(new Date(istDayStartMs(period.startDay)).toISOString(), '2026-11-24T18:30:00.000Z');
+  assert.equal(new Date(istDayStartMs(period.endDay + 1)).toISOString(), '2026-12-24T18:30:00.000Z');
+  assert.equal(period.daysTotal, 30);
 });
