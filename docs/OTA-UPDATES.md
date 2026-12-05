@@ -3,6 +3,81 @@
 Preview updates published with EAS Update. Newest first. Production has never received one of these.
 
 
+## 2026-12-04: Split-share switch in settings (off by default), hint, smoother settings sheet (PR #68)
+
+- Update group: `5d8214ef-1a87-429a-908d-dcbe360b13c8`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/5d8214ef-1a87-429a-908d-dcbe360b13c8))
+- Channel/branch: `preview`, platform android, runtime `2e1dcc0aaeee21cd07d3ac0df696b1ac835808ac` (SMS preview APK; fingerprint checked before publish).
+- Built from master commit `89a0679` in a temporary LF clone (deleted after), with `KINLO_SMS=1` and the full `app.json`. Sonnet review first: no blockers. 325 tests passed (7 todo) and `tsc` was clean.
+- Note: another session had published PR 68 a minute earlier as `a69a8bdb-09c0-42c8-abf1-3ff175aa3abd`. This update repeats it from master, so the two carry the same change.
+- Rollback target (to undo the switch): `94feca5d-042e-4779-9faf-d6838b5467d4` (PRs #65-#67).
+
+```powershell
+npx eas-cli update:republish --group 94feca5d-042e-4779-9faf-d6838b5467d4 --destination-branch preview --non-interactive
+```
+
+## 2026-12-04: Personal Spending this-month list, filters, All expenses page, split share popup; Statement filter and sort (PRs #65-#67)
+
+- Update group: `94feca5d-042e-4779-9faf-d6838b5467d4`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/94feca5d-042e-4779-9faf-d6838b5467d4))
+- Channel/branch: `preview`, platform android, runtime `2e1dcc0aaeee21cd07d3ac0df696b1ac835808ac` (SMS preview APK; fingerprint checked before publish).
+- Built from master commit `863b4c9` in a temporary LF clone (deleted after), with `KINLO_SMS=1` and the full `app.json`. Sonnet review first: no blockers. 322 tests passed (7 todo) and `tsc` was clean.
+- Known gap: personal + split share equals the budget's spent figure only when the budget starts on the 1st and the card is on Month.
+- Rollback target: `eab54411-7159-4009-bd53-c5c8302b61fc` (PR #63 spend question card).
+
+```powershell
+npx eas-cli update:republish --group eab54411-7159-4009-bd53-c5c8302b61fc --destination-branch preview --non-interactive
+```
+
+## 2026-12-04: "Thinking of spending something today?" card with Calculate, below At this pace (PR #63)
+
+- Update group: `eab54411-7159-4009-bd53-c5c8302b61fc`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/eab54411-7159-4009-bd53-c5c8302b61fc))
+- Channel/branch: `preview`, platform android, runtime `2e1dcc0aaeee21cd07d3ac0df696b1ac835808ac` (SMS preview APK; fingerprint checked before publish).
+- Built from master commit `f416db2` in a temporary LF clone (deleted after), with `KINLO_SMS=1` and the full `app.json`. 305 tests passed (7 todo) and `tsc` was clean.
+- Rollback target: `0b2a3ff1-85aa-45b9-b6d4-51698a518c71` (PRs #60, #62 live From tomorrow).
+
+```powershell
+npx eas-cli update:republish --group 0b2a3ff1-85aa-45b9-b6d4-51698a518c71 --destination-branch preview --non-interactive
+```
+
+## 2026-12-04: Live daily budget and From tomorrow on the card and budget page (PRs #60, #62)
+
+- Update group: `0b2a3ff1-85aa-45b9-b6d4-51698a518c71`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/0b2a3ff1-85aa-45b9-b6d4-51698a518c71))
+- Channel/branch: `preview`, platform android, runtime `2e1dcc0aaeee21cd07d3ac0df696b1ac835808ac` (SMS preview APK; fingerprint checked before publish).
+- Built from master commit `5eade69` in a temporary LF clone (deleted after), with `KINLO_SMS=1` and the full `app.json`. Reviewed with Sonnet first: PR #60 alone was held because its From tomorrow equalled the daily budget while under budget; PR #62 fixed that and its own review found no blockers. 305 tests passed (7 todo) and `tsc` was clean.
+- Rollback target: `2db0ca18-2689-4e59-b09e-84c2002a4701` (PR #59 daily budget and left today).
+
+```powershell
+npx eas-cli update:republish --group 2db0ca18-2689-4e59-b09e-84c2002a4701 --destination-branch preview --non-interactive
+```
+
+## 2026-12-04: Daily budget and left today on the card and budget page (PR #59, not yet merged)
+
+- Update group: `2db0ca18-2689-4e59-b09e-84c2002a4701`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/2db0ca18-2689-4e59-b09e-84c2002a4701))
+- Channel/branch: `preview`, platform android, runtime `2e1dcc0aaeee21cd07d3ac0df696b1ac835808ac` (SMS preview APK; fingerprint checked before publish).
+- Built from PR #59 head `17876e3` (one commit on top of master `adecfb8`) in a temporary LF clone (deleted after), with `KINLO_SMS=1` and the full `app.json`. Published at the owner's request before merging. 302 tests passed (7 todo) and `tsc` was clean.
+- Rollback target: `f63275c0-c009-46c4-b7be-f7cfd34240e9` (Personal Spending redesign, PRs #53-#57).
+
+```powershell
+npx eas-cli update:republish --group f63275c0-c009-46c4-b7be-f7cfd34240e9 --destination-branch preview --non-interactive
+```
+
+## 2026-12-04: Personal Spending redesign (PRs #53-#57)
+
+- Update group: `f63275c0-c009-46c4-b7be-f7cfd34240e9`
+  ([dashboard](https://expo.dev/accounts/mithilesh9/projects/kinlo/updates/f63275c0-c009-46c4-b7be-f7cfd34240e9))
+- Channel/branch: `preview`, platform android, runtime `2e1dcc0aaeee21cd07d3ac0df696b1ac835808ac` (the SMS preview APK, build profile `preview-sms`, build `c6882e92`; fingerprint checked before publish).
+- Built from master commit `adecfb8` in a temporary LF clone (deleted after), with `KINLO_SMS=1` set. 302 tests passed (7 todo) and `tsc` was clean.
+- No `app.json` omission this time: the SMS APK was built with `versionCode` and `blockedPermissions` in `app.json`, so the full file matches its runtime. Leaving them out gives `5e20fb17`, which would not reach that APK.
+- Rollback target: `1fd39b42-5cee-4e1f-ad95-0e926df84ea1` (Auto-add setting, payee categories, UX review fixes; the latest update on this runtime just before this one).
+
+```powershell
+npx eas-cli update:republish --group 1fd39b42-5cee-4e1f-ad95-0e926df84ea1 --destination-branch preview --non-interactive
+```
+
 ## 2026-12-04: Auto-add, payee categories, UX review fixes (PRs #49, #50, #51, #52)
 
 - Update group: `1fd39b42-5cee-4e1f-ad95-0e926df84ea1`
