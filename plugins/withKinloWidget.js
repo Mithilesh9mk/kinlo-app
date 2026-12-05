@@ -94,7 +94,7 @@ const inlineCell = (id, icon, label, opts = {}) => {
         android:id="@+id/kinlo_widget_${id}"
         android:layout_width="${weight ? '0dp' : 'match_parent'}"
         android:layout_height="${height}"
-        android:minHeight="44dp"${weight ? '\n        android:layout_weight="${weightValue}"' : ''}${extra}
+        android:minHeight="44dp"${weight ? `\n        android:layout_weight="${weightValue}"` : ''}${extra}
         android:orientation="horizontal"
         android:gravity="center"
         android:paddingStart="${padH}dp"
