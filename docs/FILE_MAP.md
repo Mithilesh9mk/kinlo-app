@@ -1,6 +1,6 @@
 # Kinlo — Task → File Map
 
-Generated from GRAPH_REPORT.md on 2026-10-15; update when adding files. Open this when the prompt names no file; read only the listed files. Paths are relative to repo root. `[id]`/`(tabs)` are literal folder/file names.
+Hand-kept task map; update when adding files. For anything not listed, use `graphify query`. Open this when the prompt names no file; read only the listed files. Paths are relative to repo root. `[id]`/`(tabs)` are literal folder/file names.
 
 ## Screens & flows
 | Task keywords | Primary | Related | Gotchas |
@@ -53,7 +53,7 @@ Others (lower risk): `SwipeableRow.tsx`, `ParetoChart.tsx`, `OfflineBanner.tsx`,
 `delete-account/index.ts`, `push-notify/index.ts`, `parse-receipt/index.ts` (shared `deno.json`). Local edits do nothing until `supabase functions deploy <name>`.
 
 ## Database migrations (`supabase/migrations/`, new numbered file only; 0050 is an intentional gap)
-Read the file header before touching a policy. Full list in GRAPH_REPORT.md.
+Read the file header before touching a policy. Full list: `ls supabase/migrations`.
 | Topic | Files |
 |---|---|
 | Schema reconcile, isolation, RLS | `0001_reconcile_schema`, `0002_user_isolation`, `0008_fix_rls_recursion`, `0013_capture_undeclared_objects`, `0024_grant_tidy_and_drop_orphans`, `0030_constraint_hygiene` |
