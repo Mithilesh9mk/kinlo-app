@@ -11,7 +11,7 @@ Preview updates published with EAS Update. Newest first. Production has never re
 - Build FINISHED. EAS runtime: `1cf7ac967b92d06f6c3946c4b94cf3f9479b07f4`. The local fingerprint with `KINLO_SMS=1` was `c224c69f45fd4754520c9519ce8e1fe4a767fd27`, so they do NOT match: future OTAs for this APK must pin `runtimeVersion` to `1cf7ac96...` (as in the earlier entries).
 - New native packages: `react-native-keyboard-controller` 1.21.6, `expo-haptics` ~56.0.3, `react-native-svg` 15.15.4, `@expo/ui` ~56.0.26, plus the `kinlo-sms` refund reader.
 - Flags turned on in this build: `M3E_ENABLED`, `HOME_BUDGET_LINE_ENABLED`, `RECAP_ENABLED`, `REFUNDS_ENABLED`, `TAGS_ENABLED`, `MERCHANT_RULES_ENABLED`, `MONTH_COMPARE_ENABLED`, `QUICK_ADD_ENABLED`, `SUBSCRIPTIONS_ENABLED`, `SMS_REFUNDS_ENABLED`. Any of them can be turned off later by OTA.
-- `tsc` clean, suite 568 tests, 561 pass, 0 fail, 7 todo. Not yet checked on a device. Released as `v1.0.0-preview.2`. `pf2/integration` is not on `master` yet; later OTAs for this runtime are logged on that branch.
+- `tsc` clean, suite 568 tests, 561 pass, 0 fail, 7 todo. The owner has since tested it on their phone. The embedded bundle crashes on opening Profile; OTA group `c54cef0e-b452-414f-aff2-5bc1df9e4080` fixes it. Released as `v1.0.0-preview.2`. `pf2/integration` is not on `master` yet; later OTAs for this runtime are logged on that branch.
 
 ## 2026-12-05: Soft-lift card and budget period, for the new APK (PRs #75, #77)
 
