@@ -4,7 +4,7 @@
 
 Kinlo is an Android app (Expo / React Native) backed by Supabase. It handles shared expenses (who owes whom, settling up, debt simplification) and personal spending, including AI receipt scanning.
 
-[**⬇ Download the preview APK**](https://github.com/Mithilesh9mk/kinlo-app/releases/latest/download/Kinlo-preview-1.0.0.apk) · Android · about 100 MB
+[**⬇ Download the preview APK**](https://github.com/Mithilesh9mk/kinlo-app/releases/latest/download/Kinlo-preview-1.0.0.apk) · Android · about 115 MB
 
 Open source under the [MIT licence](LICENSE). Reuse the code with credit; the Kinlo name and branding aren't included (see [BRANDING.md](BRANDING.md)).
 
@@ -46,7 +46,9 @@ Open source under the [MIT licence](LICENSE). Reuse the code with credit; the Ki
 
 > You can sign in with Google or with email. Sign in with Apple isn't available yet.
 
-This is a preview build (EAS `preview` profile) and gets over-the-air updates. It isn't on the Play Store yet.
+This is a preview build (EAS `preview-sms` profile) and gets over-the-air updates. It isn't on the Play Store yet.
+
+This build declares the Android Read SMS permission for optional SMS capture of bank and UPI payments. Capture is off until you turn it on, and message text is never uploaded or stored.
 
 ## Tech stack
 
