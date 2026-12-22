@@ -3,15 +3,15 @@
 Preview updates published with EAS Update. Newest first. Production has never received one of these.
 
 
-## 2026-12-13: NEW APK build (finance v2, M3 Expressive, keyboard, SMS refunds, native touches)
+## 2026-12-22: NEW APK build (finance v2, M3 Expressive, SMS capture, add-expense fixes)
 
-- EAS build `619e631b-fb04-4300-bf17-3809508b616c`, profile `preview-sms` (channel `preview`, APK)
-  ([logs](https://expo.dev/accounts/mithilesh9/projects/kinlo/builds/619e631b-fb04-4300-bf17-3809508b616c)).
-- Built from `pf2/integration` `9b883ad` in a temporary LF clone (`core.autocrlf=false`, `npm ci`).
-- Build FINISHED. EAS runtime: `1cf7ac967b92d06f6c3946c4b94cf3f9479b07f4`. The local fingerprint with `KINLO_SMS=1` was `c224c69f45fd4754520c9519ce8e1fe4a767fd27`, so they do NOT match: future OTAs for this APK must pin `runtimeVersion` to `1cf7ac96...` (as in the earlier entries).
-- New native packages: `react-native-keyboard-controller` 1.21.6, `expo-haptics` ~56.0.3, `react-native-svg` 15.15.4, `@expo/ui` ~56.0.26, plus the `kinlo-sms` refund reader.
-- Flags turned on in this build: `M3E_ENABLED`, `HOME_BUDGET_LINE_ENABLED`, `RECAP_ENABLED`, `REFUNDS_ENABLED`, `TAGS_ENABLED`, `MERCHANT_RULES_ENABLED`, `MONTH_COMPARE_ENABLED`, `QUICK_ADD_ENABLED`, `SUBSCRIPTIONS_ENABLED`, `SMS_REFUNDS_ENABLED`. Any of them can be turned off later by OTA.
-- `tsc` clean, suite 568 tests, 561 pass, 0 fail, 7 todo. The owner has since tested it on their phone. The embedded bundle crashes on opening Profile; OTA group `c54cef0e-b452-414f-aff2-5bc1df9e4080` fixes it. Released as `v1.0.0-preview.2`. `pf2/integration` is not on `master` yet; later OTAs for this runtime are logged on that branch.
+- EAS build `6c264d5e-5a47-478b-a75c-fee306371d10`, profile `preview-sms` (channel `preview`, APK)
+  ([logs](https://expo.dev/accounts/mithilesh9/projects/kinlo/builds/6c264d5e-5a47-478b-a75c-fee306371d10)).
+- Built from `pf2/integration` `fd177dd` in a temporary LF clone (`core.autocrlf=false`, `npm ci`). That branch is not on `master` yet.
+- Runtime `1cf7ac967b92d06f6c3946c4b94cf3f9479b07f4`. OTAs for it must be published from that code, not from `master`.
+- 115,765,779 bytes. `tsc` clean, suite 580 tests, 573 pass, 0 fail, 7 todo. Checked on the owner's phone: Profile opens, a circle expense saves, the number pad returns, an unfinished expense resumes.
+- Released as `v1.0.0-preview.2`.
+
 
 ## 2026-12-05: Soft-lift card and budget period, for the new APK (PRs #75, #77)
 
