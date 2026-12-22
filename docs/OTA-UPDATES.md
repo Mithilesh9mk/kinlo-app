@@ -3,6 +3,16 @@
 Preview updates published with EAS Update. Newest first. Production has never received one of these.
 
 
+## 2026-12-22: NEW APK build (finance v2, M3 Expressive, SMS capture, add-expense fixes)
+
+- EAS build `6c264d5e-5a47-478b-a75c-fee306371d10`, profile `preview-sms` (channel `preview`, APK)
+  ([logs](https://expo.dev/accounts/mithilesh9/projects/kinlo/builds/6c264d5e-5a47-478b-a75c-fee306371d10)).
+- Built from `pf2/integration` `fd177dd` in a temporary LF clone (`core.autocrlf=false`, `npm ci`). That branch is not on `master` yet.
+- Runtime `1cf7ac967b92d06f6c3946c4b94cf3f9479b07f4`. OTAs for it must be published from that code, not from `master`.
+- 115,765,779 bytes. `tsc` clean, suite 580 tests, 573 pass, 0 fail, 7 todo. Checked on the owner's phone: Profile opens, a circle expense saves, the number pad returns, an unfinished expense resumes.
+- Released as `v1.0.0-preview.2`.
+
+
 ## 2026-12-05: Soft-lift card and budget period, for the new APK (PRs #75, #77)
 
 - Update group: `ae67967e-f318-426c-b17c-619c13d759b1`

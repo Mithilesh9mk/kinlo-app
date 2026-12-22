@@ -7,7 +7,7 @@
  * picks the store by device). No code change needed.
  */
 export const PREVIEW_APK_URL =
-  'https://github.com/Mithilesh9mk/kinlo-app/releases/download/v1.0.0-preview/Kinlo-preview-1.0.0.apk';
+  'https://github.com/Mithilesh9mk/kinlo-app/releases/latest/download/Kinlo-preview-1.0.0.apk';
 
 export function getAppDownloadUrl(): string {
   const configured = (process.env.EXPO_PUBLIC_KINLO_DOWNLOAD_URL || '').trim();
